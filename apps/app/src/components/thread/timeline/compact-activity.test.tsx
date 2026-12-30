@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it } from "vitest";
+import type { AgentMessageProps } from "@get-bb/plugin/ui";
+import { afterEach, expect, it, vi } from "vitest";
 import type { ActiveThinking } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
@@ -127,7 +128,9 @@ it("keeps approvals, background controls, notices, failures and interruptions ou
   ]);
 });
 
-function transcript() {
+function transcript(
+  message?: (props: AgentMessageProps) => React.ReactElement,
+) {
   setPluginSlotRegistrations(
     "owner",
     makePluginRegistrationSet({
@@ -137,6 +140,7 @@ function transcript() {
           providerId: "demo",
           icon: () => null,
           activity: "compact",
+          message,
         },
       ],
     }),
@@ -204,6 +208,69 @@ it("keeps a single disclosure open as thinking streams, tools run and the answer
   expect(disclosure.textContent).not.toContain("steps");
   fireEvent.click(disclosure);
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("frames the owner's conversation across work and turns without taking over other providers", () => {
+  const view = transcript(
+    ({ message, previousMessage, nextMessage, content, actions }) => (
+      <div
+        data-testid={"frame-" + message.role}
+        data-before={previousMessage?.id}
+        data-after={nextMessage?.id}
+      >
+        {content}
+        {actions}
+      </div>
+    ),
+  );
+  const prompt = conversationRow({
+    role: "user",
+    id: "question",
+    text: "Hello",
+    seq: 1,
+  });
+  const response = conversationRow({
+    id: "answer",
+    text: "**Ready**",
+    turnId: "another",
+    seq: 5,
+  });
+  const rows = [prompt, tool, response];
+  const { container, rerender } = render(view(rows));
+  expect(screen.getByTestId("frame-user").dataset.after).toBe("answer");
+  expect(screen.getByTestId("frame-assistant").dataset.before).toBe("question");
+  expect(
+    screen.getByTestId("frame-assistant").querySelector("strong")?.textContent,
+  ).toBe("Ready");
+  expect(container.querySelectorAll("time")).toHaveLength(0);
+  expect(screen.getByRole("button", { name: /Worked/ })).toBeTruthy();
+  expect(
+    screen.getAllByRole("button", { name: "Message actions" }),
+  ).toHaveLength(2);
+  rerender(view(rows, false, null, "unrelated"));
+  expect(screen.queryByTestId("frame-assistant")).toBeNull();
+  expect(container.querySelectorAll("time")).toHaveLength(2);
+});
+
+it("keeps the native answer and actions if a provider frame fails", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const view = transcript(() => {
+      throw new Error("Bad message frame");
+    });
+    const { container } = render(
+      view([conversationRow({ id: "fallback", text: "Still here", seq: 9 })]),
+    );
+    expect(screen.getByText("Still here")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Message actions" }),
+    ).toBeTruthy();
+    expect(container.querySelector("time")).toBeTruthy();
+  } finally {
+    warn.mockRestore();
+    error.mockRestore();
+  }
 });
 
 it("does not let an unrelated icon override change the thread's display", () => {

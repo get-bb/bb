@@ -13,6 +13,7 @@ type AgentPresentation = Omit<ProviderIcon, "providerKind"> & {
   /** Fold runs of reasoning and tools into one disclosure. Use a flat
    * completed turn display to keep notices between runs visible. */
   activity?: "compact";
+  message?: import("react").ComponentType<Core.AgentMessageProps>;
 };
 
 type ShellMembers = Calls<CoreCalls["shell"]> & {

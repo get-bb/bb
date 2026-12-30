@@ -61,6 +61,7 @@ interface MessageActionBarProps {
   timestamp: number;
   alignment: "start" | "end";
   underBubble?: boolean;
+  menuOnly?: boolean;
   mobileActionDisplay: "inline" | "overflow";
   actions: MessageActions;
   metadata?: ReactNode;
@@ -340,6 +341,7 @@ export function MessageActionBar({
   timestamp,
   alignment,
   underBubble = false,
+  menuOnly = false,
   mobileActionDisplay,
   actions: source,
   metadata,
@@ -360,7 +362,8 @@ export function MessageActionBar({
     () => actions.filter((action) => action.placement === "inline"),
     [actions],
   );
-  const usesOverflowOnly = isCompactTouch && mobileActionDisplay === "overflow";
+  const usesOverflowOnly =
+    menuOnly || (isCompactTouch && mobileActionDisplay === "overflow");
   const {
     slotRef: measureSlotRef,
     rowRef,
@@ -411,17 +414,21 @@ export function MessageActionBar({
     ],
   );
 
-  const rowPositionClass = cn(
-    ACTION_ROW_POSITION_CLASS,
-    alignment === "end"
-      ? BUBBLE_ALIGN_OFFSET_CLASS
-      : cn("left-0", PROSE_ALIGN_INSET_CLASS),
-  );
-  const slotClass = cn(
-    "relative w-full",
-    alignment === "start" && underBubble && "left-2",
-    alignment === "end" && BUBBLE_ALIGN_INSET_CLASS,
-  );
+  const rowPositionClass = menuOnly
+    ? "flex items-center"
+    : cn(
+        ACTION_ROW_POSITION_CLASS,
+        alignment === "end"
+          ? BUBBLE_ALIGN_OFFSET_CLASS
+          : cn("left-0", PROSE_ALIGN_INSET_CLASS),
+      );
+  const slotClass = menuOnly
+    ? "w-fit"
+    : cn(
+        "relative w-full",
+        alignment === "start" && underBubble && "left-2",
+        alignment === "end" && BUBBLE_ALIGN_INSET_CLASS,
+      );
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -442,7 +449,7 @@ export function MessageActionBar({
                   type="button"
                   className={cn(
                     ACTION_BUTTON_CLASS,
-                    HOVER_REVEAL_CLASS,
+                    !menuOnly && HOVER_REVEAL_CLASS,
                     MOBILE_INLINE_ACTION_CLASS,
                     inlineCount > 0 && OVERFLOW_TRIGGER_TIGHTEN_CLASS,
                     "data-[state=open]:text-foreground data-[state=open]:opacity-100",

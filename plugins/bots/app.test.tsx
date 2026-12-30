@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { Shell } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { ChatMessage } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
 import { Preferences, ScheduledWork } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
@@ -30,10 +31,48 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   });
   const [slot] = addedTo(app, Shell, "agentPresentation");
   expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
+  expect(slot.message).toBe(ChatMessage);
   renderSlot({ component: slot.threadHeader! }, { threadId: "saved" });
   expect(
     screen.queryByRole("button", { name: "Edit bot appearance" }),
   ).toBeNull();
+});
+
+it("groups nearby messages by speaker and reintroduces time after a pause or midnight", () => {
+  const start = new Date(2026, 6, 1, 18, 0).getTime();
+  const first = { id: "first", createdAt: start, role: "assistant" as const };
+  const message = (
+    createdAt: number,
+    role: "user" | "assistant",
+    previous = first,
+  ) => (
+    <ChatMessage
+      message={{ id: "second", createdAt, role }}
+      threadId="demo"
+      previousMessage={previous}
+      nextMessage={null}
+      content="Body"
+      actions={<button>Menu</button>}
+    />
+  );
+  const { container, rerender } = render(message(start + 1000, "assistant"));
+  expect(container.querySelector("[data-continued]")).toBeTruthy();
+  expect(container.querySelector("time")).toBeNull();
+  expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
+  rerender(message(start + 2000, "user"));
+  expect(container.querySelector("[data-continued]")).toBeNull();
+  expect(container.querySelector("time")).toBeNull();
+  rerender(message(start + 1800000, "assistant"));
+  expect(container.querySelector("time")?.dateTime).toBe(
+    new Date(start + 1800000).toISOString(),
+  );
+  const midnight = new Date(2026, 6, 2, 0, 0).getTime();
+  rerender(
+    message(midnight, "assistant", { ...first, createdAt: midnight - 500 }),
+  );
+  expect(container.querySelector("time")?.dateTime).toBe(
+    new Date(midnight).toISOString(),
+  );
 });
 
 it("previews a new character without mutating the saved look on cancel", () => {

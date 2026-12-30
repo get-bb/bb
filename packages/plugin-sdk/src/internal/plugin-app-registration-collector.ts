@@ -5,6 +5,7 @@ import {
 } from "./app-slots.js";
 import type { ClientBinding } from "../client.js";
 import { applyGraphApp, parseGraphAppEntry } from "./graph-app.js";
+import type { AgentMessageProps } from "./graph-types.js";
 import type { GraphService } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 import type { Transport } from "../service.js";
@@ -302,6 +303,7 @@ export type CollectedPluginProviderIconRegistration = Omit<
 > & {
   providerKind: PluginProviderIconRegistration["providerKind"] | "all";
   activity?: "compact";
+  message?: ComponentType<AgentMessageProps>;
 };
 
 const BARE_KEY_SHORTCUT_MESSAGE =
@@ -1841,7 +1843,19 @@ export function collectPluginAppRegistrations(
           (providerKind !== "agent" || activity !== "compact")
         )
           throw new Error('Only agent providers support activity: "compact"');
+        const message =
+          "apiVersion" in definition && "message" in registration
+            ? registration.message
+            : undefined;
+        if (message !== undefined && providerKind !== "agent")
+          throw new Error("Only agent providers support a message renderer");
         collected.providerIcons.push({
+          ...(message !== undefined && {
+            message: requireComponent<ComponentType<AgentMessageProps>>(
+              kind,
+              message,
+            ),
+          }),
           ...(activity === "compact" && { activity }),
           providerKind,
           providerId,

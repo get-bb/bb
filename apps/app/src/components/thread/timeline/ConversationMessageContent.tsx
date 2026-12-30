@@ -1,4 +1,5 @@
 import {
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -56,6 +57,7 @@ import {
   closeUnterminatedMarkdownCodeSpan,
   USER_MESSAGE_CHAR_CAP,
 } from "@bb/client-core";
+import { AgentMessageContext, AgentMessageFrame } from "./AgentMessageFrame.js";
 import { turnRequestLabel } from "@bb/client-core";
 import { resolveStreamingMarkdown } from "./streaming-markdown-split.js";
 import { TurnRequestLabel } from "./TurnRequestLabel.js";
@@ -405,8 +407,29 @@ function UserConversationMessage({
   const mutePrefixLength = computeMutedPrefixLength(initiator, text);
   const messageText = text.trim();
   const requestLabel = turnRequestLabel(turnRequest);
-
-  return (
+  const content = (
+    <>
+      {messageText ? (
+        <CollapsibleMessageText
+          mentions={mentions}
+          resolveMentionLink={resolveMentionLink}
+          linkRouting={linkRouting}
+          text={text}
+          mutePrefixLength={mutePrefixLength || undefined}
+        />
+      ) : (
+        <p className="text-muted-foreground">Sent attachments</p>
+      )}
+      <ConversationAttachments
+        align={side}
+        filePaths={attachmentItems.filePaths}
+        fileDetails={attachmentItems.fileDetails}
+        imageItems={attachmentItems.imageItems}
+        projectId={projectId}
+      />
+    </>
+  );
+  const native = (
     <div className="w-full" data-message-column="">
       <div
         className={cn(
@@ -445,24 +468,7 @@ function UserConversationMessage({
             </div>
           )}
           <div className="max-w-full rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground">
-            {messageText ? (
-              <CollapsibleMessageText
-                mentions={mentions}
-                resolveMentionLink={resolveMentionLink}
-                linkRouting={linkRouting}
-                text={text}
-                mutePrefixLength={mutePrefixLength || undefined}
-              />
-            ) : (
-              <p className="text-muted-foreground">Sent attachments</p>
-            )}
-            <ConversationAttachments
-              align={side}
-              filePaths={attachmentItems.filePaths}
-              fileDetails={attachmentItems.fileDetails}
-              imageItems={attachmentItems.imageItems}
-              projectId={projectId}
-            />
+            {content}
           </div>
           <MessageActionBar
             timestamp={timestamp}
@@ -475,6 +481,16 @@ function UserConversationMessage({
         </div>
       </div>
     </div>
+  );
+  if (sender !== null || initiator !== "user" || requestLabel) return native;
+  return (
+    <AgentMessageFrame
+      content={content}
+      actions={actions}
+      metadata={actionMetadata}
+    >
+      {native}
+    </AgentMessageFrame>
   );
 }
 
@@ -542,8 +558,10 @@ function AssistantConversationMessage({
     slotMessage,
     openDirectiveWorkspaceFile,
   );
+  const frame = useContext(AgentMessageContext);
   const markdown = (
     <MarkdownPreview
+      wideBlockLayout={frame ? "contained" : "breakout"}
       allowHtml
       content={liveMarkdown}
       incrementalBlocks
@@ -553,14 +571,8 @@ function AssistantConversationMessage({
     />
   );
 
-  return (
-    <div
-      className={cn(
-        "group/message w-full text-sm font-normal leading-relaxed",
-        PROSE_COLUMN_INSET_CLASS,
-      )}
-      data-message-column="assistant"
-    >
+  const content = (
+    <>
       <SelectableMessageProse onSelect={onSelectProse}>
         <StreamingMarkdownContext.Provider value={streaming}>
           <MessageCodeFences message={slotMessage} streaming={streaming}>
@@ -574,6 +586,17 @@ function AssistantConversationMessage({
         imageItems={attachmentItems.imageItems}
         projectId={projectId}
       />
+    </>
+  );
+  const native = (
+    <div
+      className={cn(
+        "group/message w-full text-sm font-normal leading-relaxed",
+        PROSE_COLUMN_INSET_CLASS,
+      )}
+      data-message-column="assistant"
+    >
+      {content}
       {showActions ? (
         <MessageActionBar
           timestamp={timestamp}
@@ -584,6 +607,16 @@ function AssistantConversationMessage({
         />
       ) : null}
     </div>
+  );
+  if (!showActions) return native;
+  return (
+    <AgentMessageFrame
+      content={content}
+      actions={actions}
+      metadata={actionMetadata}
+    >
+      {native}
+    </AgentMessageFrame>
   );
 }
 
