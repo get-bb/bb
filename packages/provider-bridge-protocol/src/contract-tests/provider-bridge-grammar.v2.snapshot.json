@@ -37,6 +37,7 @@
     },
     "input.provider": {
       "kind": "required",
+      "providerItemId": "optional",
       "text": "required",
       "parentRef": "optional"
     },
