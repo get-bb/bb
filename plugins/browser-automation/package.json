@@ -21,6 +21,9 @@
       "skills"
     ]
   },
+  "exports": {
+    "./contract": "./contracts.ts"
+  },
   "scripts": {
     "build": "node ../../apps/cli/dist/index.js plugin build",
     "typecheck": "tsrs --noEmit",

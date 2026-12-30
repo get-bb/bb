@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { expect, onTestFinished, test } from "vitest";
+import { patch } from "./contract.js";
 import { createStore, migrations } from "./store.js";
 
 function setup() {
@@ -99,4 +100,34 @@ test("existing looks become Plush without disturbing memory or scheduled work", 
   expect(store.looks("alice")).toEqual({ bot: saved.look });
   expect(store.read("bot", "alice")).toEqual(saved);
   expect(store.due(60000)).toHaveLength(1);
+});
+
+test("legacy profiles keep web search only and tool edits survive restart without rescheduling", () => {
+  const { db, store } = setup();
+  store.update("bot", "alice", { schedule }, 0);
+  db.exec("UPDATE bots SET settings=json_remove(settings,'$.capabilities')");
+  const defaults = {
+    webSearch: true,
+    machines: false,
+    filesystem: false,
+    shell: false,
+    skills: false,
+    browser: false,
+    pluginTools: false,
+    subagents: false,
+  };
+  expect(store.read("bot", "alice").capabilities).toEqual(defaults);
+  store.update("bot", "alice", { capabilities: { webSearch: false } });
+  store.update("bot", "alice", { capabilities: { browser: true } });
+  const restart = createStore(db);
+  expect(restart.read("bot", "alice")).toMatchObject({
+    capabilities: { ...defaults, webSearch: false, browser: true },
+    nextAt: 60000,
+  });
+  expect(restart.read("other", "alice").capabilities).toEqual(defaults);
+});
+
+test("capability patches reject unknown tools and non-boolean grants", () => {
+  expect(() => patch.parse({ capabilities: { all: true } })).toThrow();
+  expect(() => patch.parse({ capabilities: { shell: "false" } })).toThrow();
 });

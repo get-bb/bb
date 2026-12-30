@@ -8,7 +8,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppearanceEditor } from "./src/appearance.js";
-import type { Look } from "./src/contract.js";
+import { Preferences } from "./app.js";
+import { initial, type Look } from "./src/contract.js";
 
 afterEach(cleanup);
 const click = (name: string) =>
@@ -59,4 +60,37 @@ it("keeps the draft on a failed save and commits exactly the chosen appearance o
   click("Save");
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(save).toHaveBeenLastCalledWith([1, 3, 1, 3]);
+});
+
+it("saves only toggled tools so unrelated edits cannot restore revoked access", () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const value = initial("thr_moss");
+  value.capabilities.shell = true;
+  render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
+
+  const toggle = (name: string) =>
+    fireEvent.click(screen.getByRole("checkbox", { name }));
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+  expect(screen.getByText(/approve each use/)).toBeTruthy();
+  toggle("Web search");
+  toggle("Files");
+  toggle("Browser Automation");
+  toggle("Subagents");
+  toggle("Subagents");
+  click("Save");
+  expect(save).toHaveBeenCalledWith({
+    capabilities: { webSearch: false, filesystem: true, browser: true },
+  });
+});
+
+it("omits tool access when only instructions change", () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  render(
+    <Preferences value={initial("thr_pip")} onSave={save} onCancel={vi.fn()} />,
+  );
+  fireEvent.change(screen.getByLabelText("Instructions"), {
+    target: { value: "Be brief" },
+  });
+  click("Save");
+  expect(save).toHaveBeenCalledWith({ persona: "Be brief" });
 });

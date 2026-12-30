@@ -1,6 +1,17 @@
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  FIXTURE_TOOLS,
+  writeToolFixture,
+} from "../helpers/plugin-tool-fixture.js";
 import { it, expect, vi } from "vitest";
 import {
   installAiServices,
+  installBbHarness,
+  connectMachine,
+  loadHostHandlers,
+  type Machine,
   installBbHarnessPlugin,
   lastAnswer,
   setSeam,
@@ -14,6 +25,7 @@ import {
   waitFor,
   createServerPlacedThread,
   send,
+  storedRows,
   waitForStatus,
   waitForTimeline,
 } from "../helpers/server-placed.js";
@@ -172,3 +184,125 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await harness.cleanup();
   }
 }, 60000);
+
+it("scopes native tools to one bot, requires one approval per invocation, and receives its child report", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  const dir = await mkdtemp(join(tmpdir(), "bots-tools-"));
+  let machine: Machine | undefined;
+  try {
+    setSeam({ echo: { tokensPerSecond: 5000 } });
+    const log = join(dir, "fixture.log");
+    await writeFile(log, "");
+    const fixture = await harness.pluginService.installPath(
+      await writeToolFixture(dir, { log }),
+    );
+    expect(fixture.statusDetail ?? fixture.status).toBe("running");
+    await installAiServices(harness);
+    await installBbHarness(harness, "direct");
+    const bots = await harness.pluginService.install("builtin:bots", {
+      kind: "root",
+    });
+    expect(bots.statusDetail ?? bots.status).toBe("running");
+    await loadHostHandlers();
+    machine = connectMachine(harness, "orchard", {
+      dataDir: join(dir, "machine"),
+    });
+    const args = { machine: "orchard", command: "printf ripe" };
+    const { id } = await createServerPlacedThread(
+      harness,
+      "bots",
+      toolLine("bash", args),
+    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(machine.methods).not.toContain("commandStart");
+    const update = (capabilities: Record<string, boolean>) =>
+      api(harness, "POST", "/plugins/services/call", {
+        service: "bots",
+        member: "update",
+        id,
+        input: { capabilities },
+      });
+    async function ask(
+      name: string,
+      input: Record<string, unknown>,
+      allow = true,
+      whilePending?: () => Promise<unknown>,
+    ) {
+      await send(harness, id, toolLine(name, input));
+      const pending = await waitFor(
+        "permission to use " + name,
+        async () => {
+          const list = await api<
+            {
+              id: string;
+              status: string;
+              payload: { questions: { prompt: string }[] };
+            }[]
+          >(harness, "GET", "/threads/" + id + "/interactions");
+          return list.find((q) => q.status === "pending");
+        },
+        10000,
+      );
+      expect(pending.payload.questions[0]?.prompt).toContain(name);
+      await whilePending?.();
+      await api(
+        harness,
+        "POST",
+        "/threads/" + id + "/interactions/" + pending.id + "/resolve",
+        {
+          kind: "user_answer",
+          answers: { authorize: { selected: [allow ? "allow" : "deny"] } },
+        },
+      );
+      await waitForStatus(harness, id, "idle", 12000);
+      return lastAnswer(harness, id);
+    }
+    await update({ shell: true, pluginTools: true, subagents: true });
+    const second = await createServerPlacedThread(
+      harness,
+      "bots",
+      toolLine("bash", args),
+    );
+    await waitForStatus(harness, second.id, "idle", 10000);
+    expect(await ask("bash", args, false)).toContain("declined");
+    expect(
+      await ask("bash", args, true, () => update({ shell: false })),
+    ).toContain("disabled");
+    expect(machine.methods).not.toContain("commandStart");
+    await update({ shell: true });
+    expect(await ask("bash", args)).toContain("ripe");
+    expect(
+      machine.methods.filter((name) => name === "commandStart"),
+    ).toHaveLength(1);
+    expect(await ask(FIXTURE_TOOLS.note, { text: "pears" })).toContain(
+      "noted: pears",
+    );
+    expect(await readFile(log, "utf8")).toContain("note " + id + " pears");
+    await ask("delegate", { title: "Garden helper", prompt: "pick a pear" });
+    const notice = await waitFor(
+      "child report",
+      () =>
+        storedRows(harness, id).find(
+          (row) => row.data.systemMessageKind === "child-completed",
+        ),
+      20000,
+    );
+    expect(JSON.stringify(notice.data)).toContain("pick a pear");
+    await waitForStatus(harness, id, "idle", 10000);
+    const children = await api<
+      { id: string; parentThreadId: string; providerId: string }[]
+    >(harness, "GET", "/threads?parentThreadId=" + id);
+    const child = children.find((t) => t.parentThreadId === id);
+    expect(child?.providerId).toBe("bb-harness");
+    expect(await ask("delegated_work", {})).toContain(child!.id);
+  } finally {
+    setSeam({});
+    machine?.stop();
+    await stop();
+    await harness.cleanup();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 90000);

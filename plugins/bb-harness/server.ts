@@ -1,9 +1,13 @@
+import { BrowserAutomation } from "bb-plugin-browser-automation/contract";
+import { browserTool, delegationTools } from "./src/agent-actions.js";
+import { createAgentRuntime } from "./src/agent-runtime.js";
 import { HarnessAgents } from "./contract.js";
 import { agentBridge } from "./src/agent-bridge.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import {
+  type Client,
   Agents,
   Environments,
   Hosts,
@@ -18,15 +22,13 @@ import { AgentSkills, Sdk } from "@get-bb/plugin/bb-only";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";
-import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
+import { type PiBridge } from "./src/bridge.js";
 import {
   EXPERIMENT_KEY,
   PROVIDER_ID,
   providerDeclaration,
   SDK_SKILL,
 } from "./src/declaration.js";
-import { largeWindowOverrides } from "./src/compact-at.js";
-import { CACHE_RETENTION } from "./src/cache-lifetimes.js";
 import {
   createIdleCompaction,
   IDLE_AFTER_MS,
@@ -45,11 +47,7 @@ import { SIGN_INS_TAG, SignInsService } from "./src/sign-ins/contract.js";
 import { createSignIns, signInsService } from "./src/sign-ins/service.js";
 import { systemPromptFor } from "./src/system-prompt.js";
 import { createBbTool } from "./src/bb-tool.js";
-import {
-  createServerHarness,
-  testSeam,
-  type ServerHarness,
-} from "./src/harness.js";
+import { testSeam, type ServerHarness } from "./src/harness.js";
 import { MachineHost } from "./src/machine-contract.js";
 import { createMachineTools, createStopLedger } from "./src/machine-tools.js";
 import { createMachines } from "./src/machines.js";
@@ -71,8 +69,6 @@ import { createJobTools } from "./src/job-tools.js";
 import { createScriptJobs } from "./src/script-jobs.js";
 import { createScriptOutputs } from "./src/script-outputs.js";
 import { createScriptSpool } from "./src/script-spool.js";
-import { createPluginTools } from "./src/plugin-tools.js";
-import { createPromptSections } from "./src/prompt-sections.js";
 import { pictureSight } from "./src/read-pictures.js";
 import { createShownPictures } from "./src/shown-pictures.js";
 import { createSkillTool } from "./src/skill-tool.js";
@@ -94,7 +90,13 @@ const inject = [
   Storage,
   Threads,
 ] as const;
-const optional = [AgentSkills, AiServices, PoolRoute, UsageSources] as const;
+const optional = [
+  BrowserAutomation,
+  AgentSkills,
+  AiServices,
+  PoolRoute,
+  UsageSources,
+] as const;
 const provides = [SignInsService, HarnessAgents] as const;
 const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
 
@@ -275,42 +277,60 @@ function apply(
     sight: (model) => pictureSight(agentModels.models, model),
     shrink: (bytes, limits) => pictureShrinker.shrink(bytes, limits),
   });
-  const machineTools = createMachineTools({
-    attachments,
-    client: ctx.bbHarnessMachine,
-    machines,
-    stops,
-    threadOf: (conversationId) => threadOf(conversationId),
-    projectOf: async (threadId) => (await ctx.threads.get(threadId)).projectId,
-    made: {
-      machines: (threadId) =>
-        ctx.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
-      environments: (threadId) =>
-        ctx.environments.list({
-          heldBy: `thread:${threadId}`,
-          limit: 100,
-        }),
-      machineName: async (hostId) =>
-        (await ctx.hosts.get(hostId).catch(() => null))?.name ?? hostId,
-    },
-    log: (message, detail) => {
-      log(message, detail);
-    },
-    waits: testSeam,
-    callerEnded: (callId) => {
-      const parent = parentCallIdOf(callId);
-      return parent !== undefined && scripts.hasEnded(parent);
-    },
-    scriptStopped: (callId) => {
-      const parent = parentCallIdOf(callId);
-      return parent === undefined ? undefined : jobs.stopRequested(parent);
-    },
-    scriptDeadline: (callId) => {
-      const parent = parentCallIdOf(callId);
-      const life = parent === undefined ? undefined : jobs.lifetimeOf(parent);
-      return life?.limit === "job" ? life.deadline : undefined;
-    },
-  });
+  function machineSet(
+    bindings: Pick<
+      Parameters<typeof createMachineTools>[0],
+      "attachments" | "stops" | "threadOf"
+    >,
+    scriptsEnabled = false,
+  ) {
+    return createMachineTools({
+      ...bindings,
+      client: ctx.bbHarnessMachine,
+      machines,
+      projectOf: async (threadId) =>
+        (await ctx.threads.get(threadId)).projectId,
+      made: {
+        machines: (threadId) =>
+          ctx.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
+        environments: (threadId) =>
+          ctx.environments.list({
+            heldBy: `thread:${threadId}`,
+            limit: 100,
+          }),
+        machineName: async (hostId) =>
+          (await ctx.hosts.get(hostId).catch(() => null))?.name ?? hostId,
+      },
+      log: (message, detail) => {
+        log(message, detail);
+      },
+      waits: testSeam,
+      ...(scriptsEnabled
+        ? {
+            callerEnded: (callId) => {
+              const parent = parentCallIdOf(callId);
+              return parent !== undefined && scripts.hasEnded(parent);
+            },
+            scriptStopped: (callId) => {
+              const parent = parentCallIdOf(callId);
+              return parent === undefined
+                ? undefined
+                : jobs.stopRequested(parent);
+            },
+            scriptDeadline: (callId) => {
+              const parent = parentCallIdOf(callId);
+              const life =
+                parent === undefined ? undefined : jobs.lifetimeOf(parent);
+              return life?.limit === "job" ? life.deadline : undefined;
+            },
+          }
+        : {}),
+    });
+  }
+  const machineTools = machineSet(
+    { attachments, stops, threadOf: (id) => threadOf(id) },
+    true,
+  );
   const harnesses = new Set<ServerHarness>();
   const threadOf = async (
     conversationId: ConversationId,
@@ -335,19 +355,29 @@ function apply(
       agentsGetSkills = false;
     };
   });
-  const skillTool = createSkillTool({
-    enabled: () => agentsGetSkills,
-    skills: () => ctx.skills,
-    threadOf,
-    projectOf: async (conversationId) => {
-      const threadId = await threadOf(conversationId);
-      return threadId === undefined
-        ? undefined
-        : (await ctx.threads.get(threadId)).projectId;
-    },
-    machines,
-    client: ctx.bbHarnessMachine,
+  let browser: Client<typeof BrowserAutomation> | undefined;
+  ctx.inject([BrowserAutomation], ({ browserAutomation }) => {
+    browser = browserAutomation;
+    return () => {
+      browser = undefined;
+    };
   });
+  const skillFor = (
+    threadOf: Parameters<typeof createSkillTool>[0]["threadOf"],
+  ) =>
+    createSkillTool({
+      enabled: () => agentsGetSkills,
+      skills: () => ctx.skills,
+      threadOf,
+      projectOf: async (conversationId) => {
+        const threadId = await threadOf(conversationId);
+        return threadId === undefined
+          ? undefined
+          : (await ctx.threads.get(threadId)).projectId;
+      },
+      machines,
+      client: ctx.bbHarnessMachine,
+    });
   const webSearch = createWebSearchTool({
     signIn: (providerId, signal) =>
       agentModels.credentialFor(providerId, signal),
@@ -360,7 +390,7 @@ function apply(
     ...createJobTools(jobs),
     outputs.tool,
     bbTool,
-    skillTool,
+    skillFor(threadOf),
   ].map((entry) => ({
     ...entry,
     tool: asAgentOf(threadOf, ctx.people.actAs, entry.tool),
@@ -392,6 +422,14 @@ function apply(
         actAs: ctx.people.actAs,
         shrink: (bytes, limits) => pictureShrinker.shrink(bytes, limits),
         search: webSearch,
+        resources(bindings) {
+          return {
+            machines: machineSet(bindings),
+            skills: skillFor(bindings.threadOf),
+            browser: browserTool(() => browser, machines),
+            subagents: delegationTools(ctx.threads),
+          };
+        },
         log,
         pickers,
         active: agents,
@@ -472,106 +510,44 @@ function apply(
         ...toolsExtension,
         hooks: [...toolsExtension.hooks, ...idle.hooks],
       };
-      const promptSections = createPromptSections({
-        harness: () => server.current(),
-        resolveModel: (ref) =>
-          agentModels.models.getModel(ref.provider, ref.modelId),
-        install: (extension) => {
-          server.install(extension);
-        },
-      });
-      const server = createServerHarness({
+      const { server, bridge } = createAgentRuntime({
         directory,
-        extensions: [
-          ownTools,
-          ...codeMode.extensions,
-          promptSections.coreExtension,
-        ],
-        resolveModels: () => agentModels.models,
-        compaction: {
-          modelOverrides: largeWindowOverrides(() => agentModels.models),
-          ...(testSeam().keepRecentTokens === undefined
-            ? {}
-            : { keepRecentTokens: testSeam().keepRecentTokens }),
-        },
-        stream: { cacheRetention: CACHE_RETENTION },
-        onReport: reportProblem(log),
-        onReopenedLate: () => {
-          void bridge.reconcileAfterLateReopen().catch((error: unknown) => {
-            log(
-              "leftover work was not stopped after the storage came back",
-              error,
-            );
-          });
-        },
-        log,
-      });
-      harnesses.add(server);
-      attachments.use(host);
-      const bridge: PiBridge = createPiBridge({
-        harness: server,
         host,
+        models: agentModels,
+        attachments,
         log,
-        presenters: new Map([
-          ...tools.map((entry) => [entry.tool.name, entry.presenter] as const),
-          [SCRIPT_TOOL_NAME, SCRIPT_PRESENTER],
-        ]),
-        stops,
-        stopLeftover: machineTools.stopLeftover,
-        agent: {
-          settingsFor: (options, current) =>
-            agentModels.settingsFor(options, current),
-          contextWindowOf: agentModels.contextWindowOf,
-          sessionOptionsFor: (model) => agentModels.accountOptionsFor(model),
-        },
-        nested,
-        idle,
-        jobs,
-        outputs,
-        messageFor: attachments.messageFor,
-        pluginTools: createPluginTools({
-          callTool: (request) => host.callTool(request),
-          threadOf: (conversationId) => server.threadOf(conversationId),
-          install: (extension) => {
-            server.install(extension);
-          },
-          ownToolNames: new Set([
-            ...tools.map((entry) => entry.tool.name),
-            SCRIPT_TOOL_NAME,
+        signal: ctx.signal,
+        extensions: [ownTools, ...codeMode.extensions],
+        keepRecentTokens: testSeam().keepRecentTokens,
+        pluginCall: (request) => host.callTool(request),
+        bridge: {
+          presenters: new Map([
+            ...tools.map(
+              (entry) => [entry.tool.name, entry.presenter] as const,
+            ),
+            [SCRIPT_TOOL_NAME, SCRIPT_PRESENTER],
           ]),
-          log,
-        }),
-        restorePrompt: (harness, conversationId) =>
-          promptSections.restore(harness, conversationId),
-        agentChange: async ({
-          conversation,
-          model,
-          pluginToolExtensions,
-          instructions,
-        }) => {
+          stops,
+          stopLeftover: machineTools.stopLeftover,
+          nested,
+          idle,
+          jobs,
+          outputs,
+        },
+        async prepare({ pluginToolExtensions, instructions }) {
           const mode = toCodeMode(ctx.settings.toolMode);
           scriptWorkers = ctx.settings.scriptWorkers;
           const toolExtensions = [ownTools, ...pluginToolExtensions];
-          const codeChange = codeMode.agentChange(mode, toolExtensions);
-          const prompt = await promptSections.prepareTurn({
-            conversation,
-            model,
-            mode,
-            core: systemPromptFor(mode, { webSearch: true }),
-            more: instructions,
-            toolExtensions,
-          });
-          const baseExtensions = Array.isArray(codeChange.extensions)
-            ? codeChange.extensions
-            : [];
           return {
-            ...codeChange,
-            extensions: [...baseExtensions, ...prompt.extensions],
-            instructions: null,
-            environmentUpdate: prompt.environmentUpdate,
+            mode,
+            toolExtensions,
+            more: instructions,
+            core: systemPromptFor(mode, { webSearch: true }),
+            change: codeMode.agentChange(mode, toolExtensions),
           };
         },
       });
+      harnesses.add(server);
       bridges.add(bridge);
       const refreshPickers = (): void => host.modelsChanged();
       pickers.add(refreshPickers);

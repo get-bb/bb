@@ -1,6 +1,7 @@
 import { defineService, method } from "@get-bb/plugin";
 import { z } from "zod";
 
+export { previewDirective } from "./preview-directive.js";
 export const idSchema = z.string().min(1).max(160);
 export const sessionIdSchema = z.string().uuid();
 export const sessionSchema = z

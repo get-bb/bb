@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import type {
   ConversationId,
+  Conversation,
+  Extension,
   ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
@@ -10,14 +12,32 @@ import type {
   ServerBridge,
   ServerBridgeHost,
 } from "@get-bb/plugin";
-import { settingsSchema, turnSchema, type AgentProfile } from "../contract.js";
+import {
+  settingsSchema,
+  turnSchema,
+  type AgentProfile,
+  type AgentTool as ProfileTool,
+  type AgentDocuments,
+} from "../contract.js";
 import { agentHooks } from "./agent-hooks.js";
-import { createPromptSections } from "./prompt-sections.js";
-import { createServerHarness, type ServerHarness } from "./harness.js";
-import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
-import { createAttachments, type AttachmentsArgs } from "./attachments.js";
-import { largeWindowOverrides } from "./compact-at.js";
-import { CACHE_RETENTION } from "./cache-lifetimes.js";
+import { createAgentRuntime } from "./agent-runtime.js";
+import { agentFlow } from "./agent-flow.js";
+import { agentDocuments } from "./agent-documents.js";
+import { agentAccess, type Capability } from "./agent-access.js";
+import { createShownPictures } from "./shown-pictures.js";
+import { splitInstructionSections } from "./system-prompt.js";
+import {
+  createStopLedger,
+  type MachineTools,
+  type StopLedger,
+} from "./machine-tools.js";
+import { type ServerHarness } from "./harness.js";
+import { type PiBridge } from "./bridge.js";
+import {
+  createAttachments,
+  type Attachments,
+  type AttachmentsArgs,
+} from "./attachments.js";
 import { pictureSight } from "./read-pictures.js";
 import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
 import type { AgentTool } from "./tools.js";
@@ -34,6 +54,16 @@ interface Runtime {
   check(threadId: string): Promise<void>;
   shrink: AttachmentsArgs["shrink"];
   search: AgentTool;
+  resources?(bindings: {
+    attachments: Attachments;
+    stops: StopLedger;
+    threadOf: ServerHarness["threadOf"];
+  }): {
+    machines: MachineTools;
+    skills: AgentTool;
+    browser: ProfileTool;
+    subagents: ProfileTool[];
+  };
   log: (message: string, detail?: unknown) => void;
   pickers: Set<() => void>;
   active: Map<string, Promise<PiBridge | null>>;
@@ -82,8 +112,7 @@ export function agentBridge(args: Runtime): ServerBridge {
     sight: (model) => pictureSight(models.models, model),
     shrink: args.shrink,
   });
-  attachments.use(host);
-  const { stream, ...settings } = settingsSchema.parse(profile.settings ?? {});
+  const settings = settingsSchema.parse(profile.settings ?? {});
   const instructions = z.string().parse(profile.instructions);
   async function scoped<T>(
     id: ConversationId,
@@ -96,137 +125,240 @@ export function agentBridge(args: Runtime): ServerBridge {
     signal.throwIfAborted();
     return value;
   }
-  const tools: AgentTool[] = [];
-  if (profile.webSearch === true) {
-    const { tool, presenter } = args.search;
+  const stops = createStopLedger();
+  const resources = args.resources?.({ stops, attachments, threadOf });
+  const actions = new Map<string, Capability>();
+  const customNames = new Set<string>();
+  const access = agentAccess(profile, host, actions, customNames, scoped);
+  const presenters = new Map<string, AgentTool["presenter"]>();
+  const groups = new Map<Capability, ToolRegistration[]>();
+  const customTools: ToolRegistration[] = [];
+  function add({ tool, presenter }: AgentTool, key?: Capability) {
+    if (presenters.has(tool.name))
+      throw new Error("Duplicate agent tool: " + tool.name);
+    presenters.set(tool.name, presenter);
+    if (!key) {
+      customNames.add(tool.name);
+      customTools.push(tool);
+      return;
+    }
+    actions.set(tool.name, key);
+    const tools = groups.get(key) ?? [];
     tools.push({
-      presenter,
-      tool: {
-        ...tool,
-        execute: (input, api, context) =>
-          scoped(api.conversationId, () => tool.execute(input, api, context)),
-      },
+      ...tool,
+      execute: (input, api, context) =>
+        scoped(api.conversationId, async (thread) => {
+          await access.check(thread, key);
+          signal.throwIfAborted();
+          context.abortSignal?.throwIfAborted();
+          return tool.execute(input, api, context);
+        }),
     });
+    groups.set(key, tools);
   }
-  for (const custom of profile.tools ?? []) {
+
+  async function withDocuments<T>(
+    conversation: Conversation,
+    abort: AbortSignal,
+    run: (docs: AgentDocuments, lease: AbortSignal) => Promise<T>,
+  ) {
+    const lifetime = new AbortController();
+    const lease = AbortSignal.any([abort, lifetime.signal]);
+    try {
+      lease.throwIfAborted();
+      return await run(agentDocuments(conversation, lease), lease);
+    } finally {
+      lifetime.abort();
+    }
+  }
+  function typedTool(custom: ProfileTool, capability?: Capability) {
     const options = toolSchema.parse(custom);
-    if (tools.some((t) => t.tool.name === options.name))
-      throw new Error("Duplicate agent tool: " + options.name);
     const tool: ToolRegistration = {
       ...options,
       parameters: structuredClone(custom.parameters),
-      execute: (input, api, context) =>
-        scoped(api.conversationId, async (threadId) => {
-          const callSignal = context.abortSignal
+      async execute(input, api, context) {
+        const invoke = async (threadId: string) => {
+          const conversation = await server.conversationOf(threadId);
+          if (conversation?.id !== api.conversationId)
+            throw new Error("Detached conversation");
+          const abort = context.abortSignal
             ? AbortSignal.any([signal, context.abortSignal])
             : signal;
-          callSignal.throwIfAborted();
-          const result = resultSchema.parse(
-            await custom.execute(input, {
-              threadId,
-              callId: api.callId,
-              signal: callSignal,
-              output(text) {
-                callSignal.throwIfAborted();
-                api.output(text);
-              },
-            }),
+          return withDocuments(
+            conversation,
+            abort,
+            async (documents, lease) => {
+              const { model } = await api.agent(context);
+              if (!model) throw new Error("No active model");
+              lease.throwIfAborted();
+              const result = resultSchema.parse(
+                await custom.execute(input, {
+                  threadId,
+                  documents,
+                  model: { ...model },
+                  callId: api.callId,
+                  signal: lease,
+                  output(text) {
+                    lease.throwIfAborted();
+                    api.output(text);
+                  },
+                }),
+              );
+              lease.throwIfAborted();
+              const { text, isError, terminate } =
+                typeof result === "string" ? { text: result } : result;
+              return {
+                output: [{ type: "text" as const, text }],
+                ...(isError ? { isError } : {}),
+                ...(terminate ? { control: { terminate } } : {}),
+              };
+            },
           );
-          callSignal.throwIfAborted();
-          const { text, isError, terminate } =
-            typeof result === "string" ? { text: result } : result;
-          return {
-            output: [{ type: "text", text }],
-            ...(isError ? { isError } : {}),
-            ...(terminate ? { control: { terminate } } : {}),
-          };
-        }),
-    };
-    tools.push({ tool, presenter: DEFAULT_TOOL_PRESENTER });
-  }
-  const extension = {
-    name: "bb.restricted-agent",
-    tools: tools.map(({ tool }) => tool),
-    hooks: [attachments.hook, ...agentHooks(profile.hooks ?? {}, scoped)],
-  };
-  const prompts = createPromptSections({
-    harness: () => server.current(),
-    resolveModel: (ref) => models.models.getModel(ref.provider, ref.modelId),
-    install: (ext) => server.install(ext),
-  });
-  let bridge: PiBridge;
-  function mount() {
-    server = createServerHarness({
-      directory,
-      extensions: [extension, prompts.coreExtension],
-      settings,
-      resolveModels: () => models.models,
-      compaction: { modelOverrides: largeWindowOverrides(() => models.models) },
-      stream: { cacheRetention: CACHE_RETENTION, ...stream },
-      onReport: reportProblem(log),
-      onReopenedLate: () => {
-        if (!signal.aborted)
-          void bridge
-            .reconcileAfterLateReopen()
-            .catch((e) => log("Agent recovery failed", e));
+        };
+        if (!capability) return scoped(api.conversationId, invoke);
+        const threadId = await threadOf(api.conversationId);
+        if (!threadId) throw new Error("Detached conversation");
+        return invoke(threadId);
       },
+    };
+    add({ tool, presenter: DEFAULT_TOOL_PRESENTER }, capability);
+  }
+  add(args.search, "webSearch");
+  if (resources) {
+    for (const entry of resources.machines.tools) {
+      switch (entry.tool.name) {
+        case "machines":
+        case "thread_environments":
+          add(entry, "machines");
+          break;
+        case "bash":
+          add(entry, "shell");
+          break;
+        case "read":
+        case "write":
+        case "edit":
+        case "save_attachment":
+          add(entry, "filesystem");
+          break;
+      }
+    }
+    add(resources.skills, "skills");
+    typedTool(resources.browser, "browser");
+    for (const tool of resources.subagents) typedTool(tool, "subagents");
+  }
+  for (const custom of profile.tools ?? []) typedTool(custom);
+
+  const shown = createShownPictures({
+    write: (id, picture) => attachments.write(id, picture),
+    log,
+  });
+  const extension: Extension = {
+    name: "bb.restricted-agent",
+    tools: customTools,
+    hooks: [
+      attachments.hook,
+      ...shown.hooks,
+      ...agentHooks(profile.hooks ?? {}, scoped),
+      access.approval,
+    ],
+  };
+  const base = profile.flow
+    ? [extension, agentFlow(profile.flow, scoped, signal)]
+    : [extension];
+  const toolsets = Array.from(groups, ([key, tools]) => ({
+    key,
+    extension: { name: "bb.agent-tools." + key, tools },
+  }));
+  async function permissions(thread: string) {
+    await allowed(thread);
+    return args.actAs({ thread }, () => access.enabled(thread));
+  }
+  function mount() {
+    const runtime = createAgentRuntime({
+      directory,
+      models,
       log,
-    });
-    bridge = createPiBridge({
-      harness: server,
+      signal,
+      settings,
+      attachments,
       host: {
         ...host,
         emit(id, deltas) {
           if (!signal.aborted) host.emit(id, deltas);
         },
       },
-      log,
-      presenters: new Map(
-        tools.map(({ tool, presenter }) => [tool.name, presenter]),
-      ),
-      agent: {
-        settingsFor: (options, current) => models.settingsFor(options, current),
-        contextWindowOf: models.contextWindowOf,
-        sessionOptionsFor: (model) => models.accountOptionsFor(model),
+      extensions: [...base, ...toolsets.map((group) => group.extension)],
+      bridge: {
+        presenters,
+        stops,
+        stopLeftover: resources?.machines.stopLeftover,
       },
-      messageFor: attachments.messageFor,
-      restorePrompt: prompts.restore,
-      agentChange: async ({ conversation, model }) => {
-        const turn = turnSchema.parse(
-          (await scoped(conversation.id, (thread) =>
-            profile.prepareTurn?.(thread, { ...model }),
-          )) ?? {},
-        );
-        const prompt = await prompts.prepareTurn({
-          conversation,
-          model,
-          mode: "direct",
-          core: instructions,
-          more: Object.entries(turn.sections ?? {}).map(([key, content]) => ({
-            key: "agent-" + key,
-            content,
-          })),
-          toolExtensions: [extension],
+      async pluginCall(request) {
+        const thread = request.threadId;
+        await allowed(thread);
+        return args.actAs({ thread }, async () => {
+          await access.check(thread, "pluginTools");
+          signal.throwIfAborted();
+          request.signal?.throwIfAborted();
+          return host.callTool(request);
         });
-        signal.throwIfAborted();
-        const environmentUpdate = [
-          prompt.environmentUpdate,
-          turn.context &&
-            "<turn-context>\n" + turn.context + "\n</turn-context>",
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+      },
+      async prepare({
+        conversation,
+        model,
+        pluginToolExtensions,
+        instructions: extra,
+      }) {
+        const { turn, enabled } = await scoped(
+          conversation.id,
+          async (thread) => {
+            const enabled = await access.enabled(thread);
+            const turn = await withDocuments(
+              conversation,
+              signal,
+              async (documents) =>
+                turnSchema.parse(
+                  (await profile.prepareTurn?.(
+                    thread,
+                    { ...model },
+                    documents,
+                  )) ?? {},
+                ),
+            );
+            return { turn, enabled };
+          },
+        );
+        const more = Object.entries(turn.sections ?? {}).map(
+          ([key, content]) => ({ key: "agent-" + key, content }),
+        );
+        if (enabled.pluginTools)
+          more.push(
+            ...splitInstructionSections(extra).filter(
+              (section) =>
+                section.key.startsWith("plugin_") &&
+                section.key.includes("_tool_"),
+            ),
+          );
+        const toolExtensions = [
+          ...base,
+          ...toolsets.filter(({ key }) => enabled[key]).map((t) => t.extension),
+          ...(enabled.pluginTools ? pluginToolExtensions : []),
+        ];
         return {
-          instructions: null,
-          extensions: [extension, ...prompt.extensions],
-          environmentUpdate: environmentUpdate || undefined,
-          maxTurns: turn.maxTurns ?? null,
-          compaction: turn.compaction ?? null,
+          core: instructions,
+          mode: "direct",
+          more,
+          toolExtensions,
+          context: turn.context,
+          change: {
+            maxTurns: turn.maxTurns ?? null,
+            compaction: turn.compaction ?? null,
+          },
         };
       },
     });
-
-    return bridge;
+    server = runtime.server;
+    return runtime.bridge;
   }
   const ready = Promise.resolve(closing.get(directory)).then(() =>
     signal.aborted ? null : mount(),
@@ -250,6 +382,7 @@ export function agentBridge(args: Runtime): ServerBridge {
     active.delete(providerId);
     lifetime.abort();
     stopping = ready.then(async (runtime) => {
+      resources?.machines.dispose();
       await runtime?.dispose?.();
     });
     closing.set(directory, stopping);
@@ -282,8 +415,12 @@ export function agentBridge(args: Runtime): ServerBridge {
       return (await live()).threadResume(p);
     },
     async turnStart(p) {
-      await allowed(p.threadId);
-      return (await live()).turnStart(p);
+      const enabled = await permissions(p.threadId);
+      return (await live()).turnStart(
+        enabled.pluginTools
+          ? p
+          : { ...p, dynamicTools: [], dynamicToolNamespaces: [] },
+      );
     },
     async threadStop(p) {
       return (await live()).threadStop(p);

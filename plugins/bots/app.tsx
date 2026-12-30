@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Shell, Threads, ThreadsView, type Client } from "@get-bb/plugin";
 import { definePlugin, useObserve } from "@get-bb/plugin/app";
 import { InfoSection, THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
 import {
   Bots,
   generatedLook,
+  type BotCapabilities,
   type Changes,
   type Profile,
 } from "./src/contract.js";
@@ -24,7 +25,49 @@ function Glyph() {
   );
 }
 
-function Preferences({
+const tools: {
+  key: keyof BotCapabilities;
+  name: string;
+  detail: string;
+}[] = [
+  { key: "webSearch", name: "Web search", detail: "Search the public web." },
+  {
+    key: "machines",
+    name: "Machines",
+    detail: "List your accessible machines and their status.",
+  },
+  {
+    key: "filesystem",
+    name: "Files",
+    detail:
+      "Read and write files and save attachments on any accessible machine.",
+  },
+  {
+    key: "shell",
+    name: "Shell",
+    detail: "Run unrestricted commands on any accessible machine.",
+  },
+  { key: "skills", name: "Skills", detail: "List and read available skills." },
+  {
+    key: "browser",
+    name: "Browser Automation",
+    detail:
+      "Run trusted scripts with machine access in a headless browser session.",
+  },
+  {
+    key: "pluginTools",
+    name: "Plugin tools",
+    detail: "Use all agent-facing tools from installed plugins.",
+  },
+  {
+    key: "subagents",
+    name: "Subagents",
+    detail:
+      "Delegate work to bb harness. Its own permissions can exceed this bot’s.",
+  },
+];
+
+export function Preferences({
   value,
   onSave,
   onCancel,
@@ -33,6 +76,7 @@ function Preferences({
   onSave: (patch: Changes) => Promise<void>;
   onCancel: () => void;
 }) {
+  const id = useId();
   const [enabled, setEnabled] = useState(!!value.schedule);
   return (
     <form
@@ -45,6 +89,13 @@ function Preferences({
         if (text("persona") !== value.persona)
           changes.persona = text("persona");
         if (text("memory") !== value.memory) changes.memory = text("memory");
+        for (const { key } of tools) {
+          const checked = form.has(key);
+          if (checked !== value.capabilities[key]) {
+            changes.capabilities ??= {};
+            changes.capabilities[key] = checked;
+          }
+        }
         const schedule = enabled
           ? { minutes: Number(text("minutes")), prompt: text("prompt") }
           : null;
@@ -73,6 +124,28 @@ function Preferences({
           placeholder="Notes to remember across turns"
         />
       </label>
+      <fieldset className="bots-tools">
+        <legend>Tool access</legend>
+        <p>
+          Except for web search, you must approve each use, even during
+          scheduled check-ins.
+        </p>
+        {tools.map(({ key, name, detail }) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              name={key}
+              aria-label={name}
+              aria-describedby={id + key}
+              defaultChecked={value.capabilities[key]}
+            />
+            <span>
+              {name}
+              <small id={id + key}>{detail}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
       <label>
         <input
           type="checkbox"
@@ -175,6 +248,14 @@ function ProfileSection({
                   {value.memory}
                 </p>
               )}
+              <p>
+                <strong>Tool access</strong>
+                <br />
+                {tools
+                  .filter(({ key }) => value.capabilities[key])
+                  .map(({ name }) => name)
+                  .join(", ") || "None"}
+              </p>
               {value.schedule ? (
                 <>
                   <p>

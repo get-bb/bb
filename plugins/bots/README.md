@@ -14,6 +14,25 @@ A scheduled check is a visible message in the **same conversation** and consumes
 
 Pause prevents new checks, not work already submitted. Use normal thread controls to stop a turn or remove a queued message. Archiving pauses the schedule. Deleting a thread removes its Bot settings and unlinks the conversation; this isn't a guarantee of physical erasure of all model history.
 
+## Tool access
+
+Under **Info → Bot → Edit bot**, toggle individual tools, then **Save**.
+Only web search starts enabled. You can also run
+`bb bots update <thread> '{"capabilities":{"machines":true,"filesystem":true}}'`.
+Each new tool call beyond search requires confirmation with the proposed
+arguments, including during scheduled check-ins. Deny or stop unexpected
+requests. Disable a tool to prevent future calls; already started work may
+continue. To discover machine names, enable Machines alongside Files or Shell.
+Browser Automation requires the corresponding plugin and a full-access machine.
+Browser scripts are trusted JavaScript on that machine, not sandboxed page code.
+
+Subagents creates a visible bb harness child, which can have broader permissions
+than the Bot. Approving delegation authorizes that child's work and usage,
+not just a single tool call inside the child. Results arrive in the same Bot
+conversation via bb parent notifications. Follow the child in the thread list.
+Bot settings and schedules are independent of the Pi document holding recent
+delegation IDs. Bots do not automatically run extra verification passes.
+
 ## Scope
 
 The Bot has web search (when supported by your account) and a settings tool. In-chat changes to the thread title, a memory note, or the recurring check require an explicit answer. It doesn't inherit the normal harness's machine access, shell, bb SDK, or arbitrary plugin tools. Notes and instructions are sent to the model on future turns. Don't store secrets here. The interval is in minutes; this isn't a calendar scheduler.
@@ -22,7 +41,7 @@ The server plugin consumes `HarnessAgents` from `@get-bb/plugins/bb-harness` wit
 
 ## Prompt caching
 
-The policy and tool declarations stay fixed. Title, persona, notes and recurring
+The policy stays fixed. Changes to enabled tools or installed plugin schemas may reset the provider cache. Title, persona, notes and recurring
 check are independently updated [harness prompt sections](../bb-harness/README.md#keep-the-prefix-stable).
 The UTC time travels with each new input, not in the system prefix. Old messages
 keep their original time. A change to a note does not erase it from prior turns.

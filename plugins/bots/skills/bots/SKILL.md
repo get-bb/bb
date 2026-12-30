@@ -1,6 +1,6 @@
 ---
 name: bots
-description: "Creates and manages a personal Bot thread, its appearance, notes, and recurring check-in. Use for the Bot provider; use automations for standalone jobs."
+description: "Creates and manages a personal Bot thread, its appearance, notes, tool access, and recurring check-in. Use for the Bot provider; use automations for standalone jobs."
 ---
 
 # Bots
@@ -18,5 +18,11 @@ bb bots update <thread> '{"look":[0,0,0,2]}'
 ```
 
 Only the fields supplied change. Memory is replaced, not appended. The four look indices select character, color, expression and motion in the editor's order, starting at zero. The service is `bots`: read `profile(threadId)` and call `update(threadId, changes)`.
+
+## Tool access
+
+Inspect `capabilities` before changing tool access. Only web search starts enabled. At the owner's request, change just the named switches, e.g. `bb bots update <thread> '{"capabilities":{"machines":true,"filesystem":true}}'`. The boolean keys are `webSearch`, `machines`, `filesystem`, `shell`, `skills`, `browser`, `pluginTools`, and `subagents`. Every toolset except web search needs separate confirmation for each call, scheduled or not. Shell and browser scripts run trusted code on a machine. Plugin tools act with the owner's access. Subagents launch visible bb harness children with independent tool access and usage; reports return automatically. Never approve on the owner's behalf.
+
+## Pausing checks
 
 Pausing prevents future submissions, not work already queued or running. Archive pauses the schedule. After unarchiving, resume with `{"paused":false}`. Missed checks coalesce. A submitted check is not proof that the model finished; inspect the conversation.

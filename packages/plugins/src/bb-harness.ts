@@ -1,6 +1,11 @@
 export {
   HarnessAgents,
   agentTool,
+  defineAgentDocument,
+  type AgentDocument,
+  type AgentDocuments,
+  type AgentCapabilities,
+  type AgentFlow,
   type AgentProfile,
   type AgentHooks,
   type AgentSettings,

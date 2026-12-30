@@ -442,7 +442,7 @@ import { z } from "zod";
 const serverBridge = (host: ServerBridgeHost) =>
   ctx.bbHarnessAgents.createBridge(host, {
     instructions: "Help the owner plan this project.",
-    webSearch: true,
+    capabilities: { webSearch: true },
     async prepareTurn(threadId) {
       const thread = await ctx.threads.get(threadId);
       return {
@@ -480,7 +480,7 @@ is opt-in. The thread must belong to the provider and act for the owner.
 
 - `instructions` is static. Keep tool names, order, descriptions and schemas
   stable too. Providers may include all of these in their cache key.
-- `prepareTurn(threadId, model)` runs on a new submission, not on every
+- `prepareTurn(threadId, model, documents)` runs on a new submission, not on every
   tool round or retry. Its `sections` field is a **complete** map
   (lowercase keys starting with a letter, up to 64 letters, digits, hyphens
   or underscores). Include the human-readable label in the content.
@@ -506,7 +506,7 @@ is opt-in. The thread must belong to the provider and act for the owner.
   settings, including exact `provider/modelId` overrides. Omit either to reset
   to the runtime defaults. Use the bb picker for model and reasoning choices.
 - `agentTool` converts an object schema to JSON Schema and parses arguments
-  with Zod before execution. Tools get `threadId`, `callId`, an abort
+  with Zod before execution. Tools get `threadId`, `callId`, `model`, `documents`, an abort
   `signal`, and `output(text)` for progress. Return text or
   `{text, isError?, terminate?}`. A round terminates without another model
   request only if every call asks to terminate. Set `outputLimits` and
@@ -521,6 +521,92 @@ is opt-in. The thread must belong to the provider and act for the owner.
   the built-in summarizer. Hooks run with thread authority, not raw access
   to provider requests, Pi storage, or credentials.
 
+### Toolsets, permissions and delegation
+
+Set `capabilities` to an object or a function of the thread ID returning one.
+Omitted capabilities are off. For example, `capabilities: async id => (await read(id)).capabilities`.
+The runtime selects tools when accepting a turn and checks permission again
+at execution. Keep this stable between turns: changing a set of tool
+declarations can invalidate a provider's prefix cache.
+
+| Capability  | Model-facing tools                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| webSearch   | web_search                                                                                                   |
+| machines    | machines, thread_environments                                                                                |
+| filesystem  | read, write, edit, save_attachment                                                                           |
+| shell       | bash                                                                                                         |
+| skills      | skill                                                                                                        |
+| browser     | browser: open, run, close for a thread-owned headless BB Browser Automation session on a full-access machine |
+| pluginTools | dynamic tools offered by installed plugins for this provider and thread                                      |
+| subagents   | delegate, delegated_work                                                                                     |
+
+Except for web search, the harness asks the owner to approve each built-in or
+dynamic call with its arguments. Oversized requests are refused rather than
+truncated. Permission is rechecked after approval, even on a scheduled turn.
+Disabling a tool does not undo or cancel work already started. This is not
+a sandbox. Shell and browser scripts can run code on a machine, and plugin
+tools act with the caller's access. Custom tools are trusted plugin code;
+the author must implement any approval policy for them.
+
+Delegation uses visible bb child threads with native parent notifications,
+not an invisible worker session. The child gets the standard bb harness
+provider, model and account route and **its own** tool permissions. It does
+not inherit the parent's capability restrictions. The child ID is recorded
+in a conversation document (last 32); access to output also checks current
+parentage. Spawning and recording the ID are not one transaction. Don't retry
+an uncertain spawn: inspect the native thread tree.
+
+### Durable conversation state
+
+```ts
+import { defineAgentDocument } from "@get-bb/plugins/bb-harness";
+
+const work = defineAgentDocument({
+  name: "work",
+  schema: z.strictObject({ steps: z.array(z.string()) }),
+  initial: () => ({ steps: [] }),
+});
+
+// Inside a tool's execute callback:
+const before = await documents.read(work);
+await documents.update(work, ({ steps }) => ({ steps: [...steps, "review"] }));
+```
+
+The third argument to `prepareTurn` and the tool context both expose
+`documents`. Handles expire with the callback. The name is local to the Pi
+conversation; use a lowercase key like a section key. Reserve `harness-delegations` for the subagent tools. Use strict JSON objects,
+synchronous updaters and schemas that validate without changing values.
+Updates serialize in Pi commits, not a separate read/write pair. They survive
+compaction and restart. A new conversation starts fresh. Keep identity and
+schedules that should survive a conversation replacement in plugin storage.
+A document update isn't atomic with a network request or tool completion.
+
+### Bounded continuation and post-run work
+
+```ts
+flow: {
+  maxContinuations: 2,
+  async onYield(threadId, answer) {
+    const missing = await checkRequiredSteps(threadId, answer.text);
+    if (missing.length) return { continue: "Address: " + missing.join(", ") };
+  },
+  async afterRun(threadId, run) {
+    await journal.upsert(run.key, { threadId, text: run.text });
+  },
+}
+```
+
+Unlike the best-effort `onRunEnd` observer, these run as Pi tasks.
+`onYield` can request another model pass within the **same** run. It requires
+a limit of 1–32 continuations per input. Each pass may incur cost and may
+start additional tool rounds; `maxTurns` is a separate tool-round limit.
+No continuation is enabled by default. This is not a hidden output channel.
+`afterRun` is available alone and runs after a successful answer or terminating
+tool round, not on failure. Observe `signal` and make external effects
+idempotent with the stable `key`: callbacks may replay on recovery. The
+harness and plugin providers share the same runtime builder for storage,
+model resolution, prompt preparation, attachments, tool restoration and recovery.
+
 ### What stays in bb harness
 
 The service is a projection of Pi Durable 1.12, not a second Pi session API.
@@ -530,12 +616,12 @@ The plugin can set policy without owning the runtime or needing a Pi dependency.
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Harness settings                        | `settings` plus per-turn compaction; the harness assembles extensions.                                         |
 | Agent model and thinking level          | The bb picker chooses them. `prepareTurn` sees the resolved provider and model ID.                             |
-| Tool registry and model-visible tools   | Fix the offered tools at mount. Gate calls in `beforeTool` rather than changing schemas each turn.             |
+| Tool registry and model-visible tools   | Register custom tools once. Select built-ins via `capabilities`; use `beforeTool` for additional gates.        |
 | Request manipulation                    | Use sections and turn context, not provider payload rewrites, headers or credentials.                          |
 | Execution environment and durable tasks | No working directory, nested Pi task graph, raw document transactions or private provider handles are exposed. |
 
 Migrating from the branch's first implementation: replace the dynamic
 `instructions(threadId)` callback with a fixed string and `prepareTurn`,
 replace `action` with `tools: [agentTool(...)]`, and explicitly select
-`webSearch: true` if needed. The first turn after switching prompt formats
+`capabilities: { webSearch: true }` if needed. The first turn after switching prompt formats
 can establish a new prefix. It doesn't start a new conversation.

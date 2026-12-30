@@ -53,6 +53,7 @@
     "@types/react-dom": "^19.3.0",
     "bb-plugin-account-pool": "workspace:*",
     "bb-plugin-bb--provider-usage": "workspace:*",
+    "bb-plugin-browser-automation": "workspace:*",
     "cron-parser": "^5.10.7",
     "hono": "4.13.23",
     "jsdom": "^29.1.1",

@@ -38,7 +38,11 @@ export function createStore(db: Database.Database) {
   const update = db.transaction(
     (key: string, owner: string, change: Changes, now = Date.now()) => {
       const old = read(key, owner);
-      const p = profile.parse({ ...old, ...change });
+      const p = profile.parse({
+        ...old,
+        ...change,
+        capabilities: { ...old.capabilities, ...change.capabilities },
+      });
       const rescheduled =
         change.schedule !== undefined || change.paused !== undefined;
       if (rescheduled)

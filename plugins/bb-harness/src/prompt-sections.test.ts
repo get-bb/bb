@@ -23,7 +23,11 @@ import {
 import { obj, str } from "@earendil-works/pi-schema";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { agentTool, type AgentProfile } from "../contract.js";
+import {
+  defineAgentDocument,
+  agentTool,
+  type AgentProfile,
+} from "../contract.js";
 import { agentBridge } from "./agent-bridge.js";
 import { createBbTool } from "./bb-tool.js";
 import { CACHE_RETENTION } from "./cache-lifetimes.js";
@@ -1625,6 +1629,50 @@ describe("wire payloads on Tier 3 models (freeze-and-append + compaction)", () =
 });
 
 describe("plugin agent bridge on the wire", () => {
+  it("closes document leases, retains updates between turns and bounds replayable verification passes", async () => {
+    const counter = defineAgentDocument({
+      name: "steps",
+      schema: z.strictObject({ n: z.int() }),
+      initial: () => ({ n: 0 }),
+    });
+    const seen: number[] = [];
+    let stale: (() => Promise<unknown>) | undefined;
+    const completed = vi.fn();
+    const verify = vi.fn(() => ({ continue: "Verify the result once." }));
+    const ref = { provider: "anthropic", modelId: "claude-opus-5-5" };
+    const rig = fixture(ref, {
+      instructions: "Count steps.",
+      async prepareTurn(_, __, documents) {
+        seen.push((await documents.read(counter)).n);
+        return {};
+      },
+      tools: [
+        agentTool({
+          name: "step",
+          description: "Take one step.",
+          input: z.strictObject({}),
+          async execute(_, { documents, model }) {
+            expect(model).toMatchObject(ref);
+            await documents.update(counter, ({ n }) => ({ n: n + 1 }));
+            stale = () => documents.read(counter);
+            return "done";
+          },
+        }),
+      ],
+      flow: { maxContinuations: 1, onYield: verify, afterRun: completed },
+    });
+    try {
+      rig.calls.set("first", { name: "step", id: "call_step", input: {} });
+      await rig.run("first", "second");
+      await vi.waitFor(() => expect(completed).toHaveBeenCalledTimes(2));
+      expect(seen).toEqual([0, 1]);
+      expect(verify).toHaveBeenCalledTimes(2);
+      expect(rig.captured).toHaveLength(5);
+      await expect(stale!()).rejects.toThrow();
+    } finally {
+      await rig.close();
+    }
+  });
   function fixture(ref: ModelRef, profile: AgentProfile) {
     const directory = mkdtempSync(join(tmpdir(), "agent-bridge-"));
     const captured: CapturedRequest[] = [];

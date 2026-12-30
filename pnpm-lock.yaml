@@ -4419,6 +4419,9 @@ importers:
       bb-plugin-bb--provider-usage:
         specifier: workspace:*
         version: link:../provider-usage
+      bb-plugin-browser-automation:
+        specifier: workspace:*
+        version: link:../browser-automation
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7

@@ -5,6 +5,28 @@ import {
   type ServerBridge,
 } from "@get-bb/plugin";
 import { z } from "zod";
+import type { AgentDocuments } from "./agent-document-contract.js";
+import type { AgentFlow } from "./agent-flow-contract.js";
+export {
+  defineAgentDocument,
+  type AgentDocument,
+  type AgentDocuments,
+} from "./agent-document-contract.js";
+export type { AgentFlow } from "./agent-flow-contract.js";
+
+export const capabilitySchema = z
+  .strictObject({
+    webSearch: z.boolean(),
+    machines: z.boolean(),
+    filesystem: z.boolean(),
+    shell: z.boolean(),
+    skills: z.boolean(),
+    browser: z.boolean(),
+    pluginTools: z.boolean(),
+    subagents: z.boolean(),
+  })
+  .partial();
+export type AgentCapabilities = z.infer<typeof capabilitySchema>;
 
 const count = z.int().nonnegative();
 const duration = z.int().positive();
@@ -81,6 +103,8 @@ export type AgentSettings = z.infer<typeof settingsSchema>;
 export interface AgentToolContext {
   threadId: string;
   callId: string;
+  documents: AgentDocuments;
+  model: { provider: string; modelId: string };
   signal: AbortSignal;
   output(text: string): void;
 }
@@ -178,8 +202,12 @@ export interface AgentProfile {
   prepareTurn?(
     threadId: string,
     model: { provider: string; modelId: string },
+    documents: AgentDocuments,
   ): MaybeAsync<AgentTurn>;
-  webSearch?: boolean;
+  capabilities?:
+    | AgentCapabilities
+    | ((threadId: string) => MaybeAsync<AgentCapabilities>);
+  flow?: AgentFlow;
   tools?: readonly AgentTool[];
   settings?: AgentSettings;
   hooks?: AgentHooks;

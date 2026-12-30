@@ -26,6 +26,27 @@ export const schedule = z
     prompt: z.string().trim().min(1).max(2000),
   })
   .strict();
+const capabilities = z.strictObject({
+  webSearch: z.boolean(),
+  machines: z.boolean(),
+  filesystem: z.boolean(),
+  shell: z.boolean(),
+  skills: z.boolean(),
+  browser: z.boolean(),
+  pluginTools: z.boolean(),
+  subagents: z.boolean(),
+});
+export type BotCapabilities = z.infer<typeof capabilities>;
+export const defaultCapabilities: BotCapabilities = {
+  webSearch: true,
+  machines: false,
+  filesystem: false,
+  shell: false,
+  skills: false,
+  browser: false,
+  pluginTools: false,
+  subagents: false,
+};
 const configuration = z
   .object({
     look: appearance,
@@ -35,9 +56,12 @@ const configuration = z
     paused: z.boolean(),
   })
   .strict();
-export const patch = configuration.partial().strict();
+export const patch = configuration
+  .extend({ capabilities: capabilities.partial() })
+  .partial();
 export type Changes = z.infer<typeof patch>;
 export const profile = configuration.extend({
+  capabilities: capabilities.default(defaultCapabilities),
   nextAt: z.number().nullable(),
   lastAt: z.number().nullable(),
   lastResult: z.string(),
@@ -46,6 +70,7 @@ export type Profile = z.infer<typeof profile>;
 export function initial(key: string): Profile {
   return {
     look: generatedLook(key),
+    capabilities: { ...defaultCapabilities },
     persona: "",
     memory: "",
     schedule: null,
@@ -55,21 +80,25 @@ export function initial(key: string): Profile {
     lastResult: "",
   };
 }
-export const Bots = defineService("bots", {
-  appearances: state({
-    output: z.record(z.string(), appearance),
-    description: "Saved bot appearances by thread.",
-  }),
-  profile: state({
-    id,
-    output: profile,
-    description: "Settings and last scheduled check for a bot.",
-  }),
-  update: method({
-    id,
-    input: patch,
-    output: profile,
-    description:
-      "Change this bot’s appearance, instructions, notes, or check-in.",
-  }),
-});
+export const Bots = defineService(
+  "bots",
+  {
+    appearances: state({
+      output: z.record(z.string(), appearance),
+      description: "Saved bot appearances by thread.",
+    }),
+    profile: state({
+      id,
+      output: profile,
+      description: "Settings and last scheduled check for a bot.",
+    }),
+    update: method({
+      id,
+      input: patch,
+      output: profile,
+      description:
+        "Edit this bot’s look, instructions, notes, tools, or check-in.",
+    }),
+  },
+  { version: "1.1" },
+);
