@@ -10,7 +10,7 @@ function setup() {
   onTestFinished(() => {
     db.close();
   });
-  for (const migration of migrations.slice(0, -1)) db.exec(migration);
+  for (const migration of migrations.slice(0, 6)) db.exec(migration);
   const profile = {
     ...initial("bot"),
     memory: "Keep pinned",
@@ -24,7 +24,8 @@ function setup() {
   db.prepare(
     "INSERT INTO bot_memory_files VALUES('collision','alice',?,1,?)",
   ).run(userFile, Buffer.from("Do not overwrite"));
-  db.exec(migrations.at(-1)!);
+  db.exec(migrations[6]);
+  db.exec(migrations[7]);
   const computer = createMemoryComputer(db);
   const store = createStore(db);
   function current(id = "bot") {
@@ -69,15 +70,8 @@ test("moves old preferences once, retains pin and disabled state and never repla
     learned: "Do not overwrite",
     legacyLearned: false,
   });
-  store.update(
-    "bot",
-    "alice",
-    { goal: "Test", followUp: { at: 300000, prompt: "Check" } },
-    0,
-  );
-  expect(store.claim("bot", "alice", 300000, 300000)).not.toBeNull();
   await run("rm USER.md");
-  store.update("bot", "alice", { quiet: false });
+  store.update("bot", "alice", { persona: "Polite" });
   expect(createStore(db).read("bot", "alice")).toMatchObject({
     memory: "Keep pinned",
     learned: "",
@@ -135,7 +129,7 @@ test("full homes keep legacy notes and reject new writes without partial setting
   db.exec(
     "UPDATE bots SET settings=json_set(settings,'$.learned','old') WHERE thread='bot'",
   );
-  db.exec(migrations.at(-1)!);
+  db.exec(migrations[6]);
   expect(current()).toMatchObject({ learned: "old", legacyLearned: true });
 });
 

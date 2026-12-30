@@ -30,8 +30,7 @@
   white-space: pre-wrap;
 }
 .bots-profile button,
-.bots-profile textarea,
-.bots-profile :is(input[type="number"], input[type="datetime-local"]) {
+.bots-profile textarea {
   border-radius: 7px;
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   padding: 5px 9px;
@@ -48,8 +47,7 @@
   margin-bottom: 11px;
   font-weight: 500;
 }
-.bots-fields textarea,
-.bots-fields :is(input[type="number"], input[type="datetime-local"]) {
+.bots-fields textarea {
   display: block;
   margin-top: 5px;
   width: 100%;
@@ -88,24 +86,15 @@
   max-height: 12em;
   overflow: auto;
 }
-.bots-timing {
-  margin-top: 14px;
-}
-.bots-timing p {
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
 .bots-fields input[type="checkbox"] {
   accent-color: var(--foreground);
 }
-.bots-timing,
 .bots-tools {
   min-width: 0;
   margin-bottom: 12px;
   border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   padding-bottom: 6px;
 }
-.bots-timing legend,
 .bots-tools legend {
   font-weight: 600;
 }
@@ -141,8 +130,7 @@
     width: 36px;
     height: 36px;
   }
-  .bots-fields textarea,
-  .bots-fields :is(input[type="number"], input[type="datetime-local"]) {
+  .bots-fields textarea {
     font-size: 16px;
   }
 }

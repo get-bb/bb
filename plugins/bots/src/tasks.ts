@@ -3,7 +3,8 @@ import { z } from "zod";
 const timestamp = z.int().positive().max(8640000000000000);
 const spec = z.strictObject({
   title: z.string().trim().min(1).max(120),
-  instructions: z.string().trim().min(1).max(2000),
+  description: z.string().trim().min(1).max(2000),
+  code: z.string().trim().min(1).max(16384),
   at: timestamp.optional(),
   everyMinutes: z.int().min(5).max(525600).optional(),
 });
@@ -19,14 +20,21 @@ export const command = z.discriminatedUnion("action", [
   }),
 ]);
 export type Command = z.infer<typeof command>;
-export const report = z.strictObject({
-  outcome: z.enum(["checked", "completed", "blocked"]),
-  summary: z.string().trim().min(1).max(1000),
+export const programState = z
+  .record(z.string(), z.json())
+  .refine(
+    (value) => new TextEncoder().encode(JSON.stringify(value)).length <= 65536,
+    "Task state exceeds 64 KiB of JSON.",
+  );
+export const decision = z.strictObject({
+  message: z.string().trim().min(1).max(8000).optional(),
+  complete: z.boolean(),
 });
-export type Report = z.infer<typeof report>;
+export type Decision = z.infer<typeof decision>;
 export const task = key.extend({
   title: spec.shape.title,
-  instructions: spec.shape.instructions,
+  description: spec.shape.description,
+  code: spec.shape.code,
   everyMinutes: spec.shape.everyMinutes,
   nextAt: timestamp,
   status: z.enum(["active", "paused", "blocked", "completed", "cancelled"]),
@@ -41,18 +49,20 @@ export const task = key.extend({
 });
 export type Task = z.infer<typeof task>;
 export const storedTask = task.extend({
+  state: programState,
   run: z
     .strictObject({
       id: z.string(),
       startedAt: timestamp,
       afterSeq: z.int().nonnegative(),
-      report: report.optional(),
+      phase: z.enum(["executing", "prepared", "sending"]),
+      wake: decision.optional(),
     })
     .nullable(),
 });
 export type StoredTask = z.infer<typeof storedTask>;
-export function publicTask(t: StoredTask): Task {
-  return { ...t, run: t.run ? { startedAt: t.run.startedAt } : null };
+export function publicTask({ state: _, run, ...item }: StoredTask): Task {
+  return { ...item, run: run ? { startedAt: run.startedAt } : null };
 }
 
 export function finished(t: Task) {

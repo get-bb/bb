@@ -21,13 +21,6 @@ export function generatedLook(thread: string): Look {
     1 + (((h >>> 16) & 255) % 3),
   ];
 }
-export const followUp = z.strictObject({
-  at: z.number().int().positive().max(8640000000000000),
-  prompt: z.string().trim().min(1).max(2000),
-});
-export type FollowUp = z.infer<typeof followUp>;
-export const goal = z.string().trim().max(2000);
-export const followUpLimit = 3;
 export const learnedLimit = 8000;
 export const learning = z.string().trim().min(1).max(1000);
 const capabilities = z.strictObject({
@@ -56,9 +49,6 @@ export const defaultCapabilities: BotCapabilities = {
 const additions = {
   autoMemory: z.boolean(),
   learned: z.string().max(learnedLimit),
-  goal,
-  followUp: followUp.nullable(),
-  quiet: z.boolean(),
 };
 const configuration = z
   .object({
@@ -66,7 +56,6 @@ const configuration = z
     look: appearance,
     persona: z.string().max(2000),
     memory: z.string().max(8000),
-    paused: z.boolean(),
   })
   .strict();
 export const patch = configuration
@@ -83,12 +72,6 @@ export const profile = configuration.extend({
     .default(defaultCapabilities),
   autoMemory: additions.autoMemory.default(true),
   learned: additions.learned.default(""),
-  goal: additions.goal.default(""),
-  followUp: additions.followUp.default(null),
-  quiet: additions.quiet.default(true),
-  followUpBudget: z.number().int().min(0).max(followUpLimit).default(0),
-  lastAt: z.number().nullable(),
-  lastResult: z.string(),
 });
 export type Profile = z.infer<typeof profile>;
 export function initial(key: string): Profile {
@@ -96,9 +79,6 @@ export function initial(key: string): Profile {
     look: generatedLook(key),
     persona: "",
     memory: "",
-    paused: false,
-    lastAt: null,
-    lastResult: "",
   });
 }
 export const memoryCommand = z.strictObject({
@@ -138,15 +118,14 @@ export const Bots = defineService(
     profile: state({
       id,
       output: profile,
-      description: "Settings and last dispatch for a bot.",
+      description: "Settings for a bot.",
     }),
     update: method({
       id,
       input: patch,
       output: profile,
-      description:
-        "Edit this bot’s look, instructions, memory, tools, goal or follow-up.",
+      description: "Edit this bot’s look, instructions, memory or tools.",
     }),
   },
-  { version: "2.3" },
+  { version: "3.0" },
 );

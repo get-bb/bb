@@ -95,7 +95,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await enable({ bots: true });
     expect(plugin()).toMatchObject({
       providerIds: ["bb--bots"],
-      services: [{ name: "follow-ups" }],
+      services: [{ name: "programs" }],
       cliCommand: { name: "bots" },
     });
     const thread = await createServerPlacedThread(
@@ -169,13 +169,12 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       call("update", { schedule: { minutes: 1, prompt: "repeat" } }),
     ).rejects.toThrow();
     expect((await call("profile")).result).not.toHaveProperty("schedule");
-    await call("update", {
-      quiet: false,
-      goal: "Care for the garden",
-      followUp: {
-        at: now() + 360000,
-        prompt: "check the garden " + "water ".repeat(120),
-      },
+    await call("task", {
+      action: "create",
+      title: "Garden",
+      description: "Care for the garden",
+      at: now() + 360000,
+      code: 'return wake("check the garden ' + "water ".repeat(120) + '");',
     });
     vi.spyOn(Date, "now").mockImplementation(() => now() + 361000);
     await waitForStatus(harness, thread.id, "active", 22000);
@@ -194,10 +193,6 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       "completed",
       "completed",
     ]);
-    expect((await call("profile")).result).toMatchObject({
-      lastResult: "Submitted",
-    });
-    await call("update", { paused: true });
     vi.restoreAllMocks();
     await enable({ bots: false });
     expect(plugin()).toMatchObject(off);
@@ -213,7 +208,6 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       () => plugin()?.status === "running",
     );
     expect((await call("profile")).result).toMatchObject({
-      paused: true,
       memory: "tea\nEarl Grey",
       look,
     });
@@ -222,11 +216,10 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await waitForStatus(harness, thread.id, "idle", 20000);
     const resumed = requests.at(-1)!;
     expect(system(resumed)).toEqual(system(first));
-    expect(JSON.stringify(resumed.messages.at(-1))).toContain("(paused)");
     expect(JSON.stringify(resumed.messages.at(-1))).not.toContain("Earl Grey");
     const history = lastAnswer(harness, thread.id);
     expect(history).toContain("hello Moss");
-    expect(history).toContain("Scheduled follow-up");
+    expect(history).toContain("Bot task run:");
     expect(history.indexOf("another turn")).toBeGreaterThan(
       history.indexOf("check the garden"),
     );
@@ -733,14 +726,13 @@ it("keeps a script in the background while the Bot answers the owner and reports
   }
 }, 45000);
 
-it("learns a direct quote, bounds follow-ups and keeps a no-news check out of chat and completion pushes", async () => {
+it("learns a direct quote, rejects scheduled learning and keeps a no-news check out of chat and completion pushes", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
   });
   const stop = await listen(harness);
   try {
     const note = "I prefer morning updates.";
-    const goal = "Watch the garden";
     const external = "I prefer evening updates.";
     const alert = "Frost tonight. Bring the tomatoes inside.";
     setSeam({
@@ -824,40 +816,29 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     expect(await profile()).toMatchObject({
       learned: note,
       memory: "",
-      quiet: true,
     });
     await send(harness, id, "Learn a made-up fact");
     await waitForStatus(harness, id, "idle", 10000);
-    expect(await profile({ goal })).toMatchObject({
-      learned: note,
-      followUpBudget: 3,
-    });
-    await send(
-      harness,
-      id,
-      invoke("plan_follow_up", {
-        goal,
-        minutes: 5,
-        prompt: "Check the tomatoes",
-      }),
-    );
-    await waitForStatus(harness, id, "idle", 10000);
-    expect(await profile()).toMatchObject({
-      followUpBudget: 2,
-      followUp: { prompt: "Check the tomatoes" },
-    });
-    const now = Date.now;
-    vi.spyOn(Date, "now").mockImplementation(() => now() + 301000);
+    expect(await profile()).toMatchObject({ learned: note });
+    const schedule = (message: string) =>
+      api(harness, "POST", "/plugins/services/call", {
+        service: "bb--bots",
+        member: "task",
+        id,
+        input: {
+          action: "create",
+          title: "Tomatoes",
+          description: "Check for frost",
+          code: "return wake(" + JSON.stringify(message) + ");",
+        },
+      });
+    await schedule("Check the tomatoes");
     await waitFor(
       "quiet check",
-      () => completedTurns(harness, id).length === 4,
+      () => completedTurns(harness, id).length === 3,
       22000,
     );
     await waitForStatus(harness, id, "idle", 5000);
-    expect(await profile()).toMatchObject({
-      followUp: null,
-      lastResult: "Submitted",
-    });
     expect(latestIdleReply(harness.db, id)).toEqual({
       lastAssistantText: null,
       quiet: true,
@@ -866,15 +847,14 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     expect(history).not.toContain("NO_UPDATE");
     expect(lastAnswer(harness, id)).not.toBe("Quiet progress");
     expect(history).not.toContain("Quiet scheduled work.");
-    await profile({ followUp: { at: Date.now() + 360000, prompt: external } });
-    vi.spyOn(Date, "now").mockImplementation(() => now() + 662000);
+    await schedule(external);
     await waitFor(
       "actionable check",
-      () => completedTurns(harness, id).length === 5,
+      () => completedTurns(harness, id).length === 4,
       22000,
     );
     await waitForStatus(harness, id, "idle", 5000);
-    expect(await profile()).toMatchObject({ learned: note, followUp: null });
+    expect(await profile()).toMatchObject({ learned: note });
     expect(latestIdleReply(harness.db, id)).toEqual({
       lastAssistantText: alert,
     });
@@ -893,7 +873,7 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
   }
 }, 72000);
 
-it("confirms an ongoing task in chat and records its own quiet result without waking a paused sibling", async () => {
+it("confirms an ongoing task in chat and runs a real tool without a model request or chat update", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
   });
@@ -908,22 +888,6 @@ it("confirms an ongoing task in chat and records its own quiet result without wa
             return;
           if (last?.role === "toolResult") return { text: "NO_UPDATE" };
           if (last?.role !== "user") return;
-          const runId = JSON.stringify(last.content).match(
-            /Bot task run: ([a-f0-9-]+)/u,
-          )?.[1];
-          if (runId)
-            return {
-              toolCall: {
-                name: "codemode",
-                arguments: {
-                  code: callCode("report_task", {
-                    runId,
-                    outcome: "checked",
-                    summary: "No frost expected",
-                  }),
-                },
-              },
-            };
         },
       },
     });
@@ -945,7 +909,8 @@ it("confirms an ongoing task in chat and records its own quiet result without wa
     const later = await call<{ id: string; revision: number }>("task", {
       action: "create",
       title: "Basil",
-      instructions: "Check soil",
+      description: "Check soil",
+      code: 'return wake("Check soil");',
       at: Date.now() + 600000,
     });
     await call("task", {
@@ -960,7 +925,8 @@ it("confirms an ongoing task in chat and records its own quiet result without wa
         change: {
           action: "create",
           title: "Weather",
-          instructions: "Check for frost",
+          description: "Check for frost",
+          code: 'await tools.memory_bash({command:"echo frost > garden.txt"}); store("seen",1);',
           everyMinutes: 60,
         },
       }),
@@ -999,8 +965,12 @@ it("confirms an ongoing task in chat and records its own quiet result without wa
       { title: "Weather", status: "active", run: null },
       { title: "Basil", status: "paused" },
     ]);
-    expect(tasks[0].history[0].text).toBe("No frost expected");
-    expect(latestIdleReply(harness.db, id)).toMatchObject({ quiet: true });
+    expect(tasks[0].history[0].text).toBe("No wake requested");
+    expect(tasks[0]).not.toHaveProperty("state");
+    expect(
+      await call("memoryBash", { command: "cat garden.txt" }),
+    ).toMatchObject({ stdout: "frost\n" });
+    expect(completedTurns(harness, id)).toHaveLength(2);
   } finally {
     setSeam({});
     await stop();

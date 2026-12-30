@@ -5,7 +5,8 @@ import {
   finished,
   storedTask,
   type Command,
-  type Report,
+  programState,
+  type Decision,
   type StoredTask,
 } from "./tasks.js";
 
@@ -115,7 +116,9 @@ export function taskStore(db: Database.Database) {
             id: crypto.randomUUID(),
             revision: 0,
             title: op.title,
-            instructions: op.instructions,
+            description: op.description,
+            code: op.code,
+            state: {},
             everyMinutes: op.everyMinutes,
             nextAt: op.at ?? now,
             status: "active",
@@ -147,7 +150,9 @@ export function taskStore(db: Database.Database) {
           break;
         case "edit":
           t.title = op.title;
-          t.instructions = op.instructions;
+          t.description = op.description;
+          if (t.code !== op.code) t.state = {};
+          t.code = op.code;
           t.everyMinutes = op.everyMinutes;
           t.nextAt = op.at ?? now;
           text = "Edited";
@@ -166,6 +171,14 @@ export function taskStore(db: Database.Database) {
           text = "Cancelled";
           break;
       }
+      if (
+        t.run &&
+        t.run.phase !== "sending" &&
+        (op.action === "pause" || op.action === "cancel")
+      ) {
+        t.run = null;
+        text += " during a run; verify any tool effects";
+      }
       return saveTask(thread, owner, t, now, text);
     },
   ).immediate;
@@ -176,17 +189,84 @@ export function taskStore(db: Database.Database) {
       const found = next.get(thread, owner, now);
       if (!found) return null;
       const t = parse(found);
-      t.run = { id: crypto.randomUUID(), startedAt: now, afterSeq };
+      t.run = {
+        phase: "executing",
+        id: crypto.randomUUID(),
+        startedAt: now,
+        afterSeq,
+      };
       return saveTask(thread, owner, t, now, "Check started");
     },
   ).immediate;
-  const record = db.transaction(
-    (thread: string, owner: string, runId: string, report: Report) => {
+  function finish(
+    thread: string,
+    owner: string,
+    t: StoredTask,
+    now: number,
+    text: string,
+    complete: boolean,
+    failed = false,
+  ) {
+    t.run = null;
+    if (t.status === "active") {
+      if (failed) t.status = "blocked";
+      else if (complete || !t.everyMinutes) t.status = "completed";
+      else {
+        const period = t.everyMinutes * 60000;
+        t.nextAt +=
+          Math.max(1, Math.floor((now - t.nextAt) / period) + 1) * period;
+      }
+    }
+    return saveTask(thread, owner, t, now, text.slice(0, 2000), true);
+  }
+  const commitProgram = db.transaction(
+    (
+      thread: string,
+      owner: string,
+      runId: string,
+      state: Record<string, unknown>,
+      decision: Decision,
+      now = Date.now(),
+    ) => {
       const t = current(thread, owner);
-      if (!t?.run || t.run.id !== runId || t.run.report || finished(t))
-        throw new Error("No matching task run.");
-      t.run.report = report;
-      return saveTask(thread, owner, t, Date.now());
+      if (
+        !t?.run ||
+        t.run.id !== runId ||
+        t.run.phase !== "executing" ||
+        t.status !== "active"
+      )
+        return false;
+      t.state = programState.parse(state);
+      if (!decision.message) {
+        finish(
+          thread,
+          owner,
+          t,
+          now,
+          decision.complete ? "Program completed" : "No wake requested",
+          decision.complete,
+        );
+        return false;
+      }
+      t.run.phase = "prepared";
+      t.run.wake = decision;
+      saveTask(thread, owner, t, now);
+      return true;
+    },
+  ).immediate;
+  const sending = db.transaction(
+    (thread: string, owner: string, runId: string, now = Date.now()) => {
+      const t = current(thread, owner);
+      if (
+        !t?.run ||
+        t.run.id !== runId ||
+        t.run.phase !== "prepared" ||
+        t.status !== "active"
+      )
+        return null;
+      t.run.phase = "sending";
+      t.run.startedAt = now;
+      return saveTask(thread, owner, t, now);
     },
   ).immediate;
   const settle = db.transaction(
@@ -199,25 +279,14 @@ export function taskStore(db: Database.Database) {
     ) => {
       const t = current(thread, owner);
       if (!t?.run || t.run.id !== runId) return false;
-      const report = result.failed ? undefined : t.run.report;
-      t.run = null;
-      if (!finished(t)) {
-        if (!report || report.outcome === "blocked") t.status = "blocked";
-        else if (report.outcome === "completed" || !t.everyMinutes)
-          t.status = "completed";
-        else {
-          const period = t.everyMinutes * 60000;
-          t.nextAt +=
-            Math.max(1, Math.floor((now - t.nextAt) / period) + 1) * period;
-        }
-      }
-      saveTask(
+      finish(
         thread,
         owner,
         t,
         now,
-        (report?.summary || result.text).slice(0, 2000),
-        true,
+        result.text,
+        !!t.run.wake?.complete,
+        result.failed,
       );
       return true;
     },
@@ -246,7 +315,8 @@ export function taskStore(db: Database.Database) {
     change,
     current,
     claim,
-    record,
+    commitProgram,
+    sending,
     settle,
     archive,
     running(thread: string) {

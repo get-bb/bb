@@ -14,7 +14,6 @@ import {
   Bots,
   defaultCapabilities,
   generatedLook,
-  followUpLimit,
   learnedLimit,
   type BotCapabilities,
   type Changes,
@@ -86,13 +85,6 @@ const tools: {
   },
 ];
 
-function localTime(at: number) {
-  const date = new Date(at);
-  return new Date(at - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-}
-
 export function Preferences({
   value,
   onSave,
@@ -105,11 +97,6 @@ export function Preferences({
   const id = useId();
   const [access, setAccess] = useState(value.capabilities);
   const [learned, setLearned] = useState(value.learned);
-  const [goal, setGoal] = useState(value.goal);
-  const [plan, setPlan] = useState<boolean>();
-  const goalChanged = goal.trim() !== value.goal;
-  const planned = !!goal.trim() && (plan ?? (!goalChanged && !!value.followUp));
-  const originalTime = value.followUp ? localTime(value.followUp.at) : "";
   return (
     <form
       className="bots-fields"
@@ -121,28 +108,12 @@ export function Preferences({
         for (const key of ["persona", "memory"] as const) {
           if (text(key) !== value[key].trim()) changes[key] = text(key);
         }
-        for (const key of ["autoMemory", "quiet"] as const) {
-          if (form.has(key) !== value[key]) changes[key] = form.has(key);
-        }
+        if (form.has("autoMemory") !== value.autoMemory)
+          changes.autoMemory = form.has("autoMemory");
         if (learned !== value.learned) {
           changes.expectedLearned = value.learned;
           changes.learned = learned.trim();
         }
-        if (goalChanged) changes.goal = goal.trim();
-        if (planned) {
-          const when = text("followUpTime");
-          const prompt = text("followUpPrompt");
-          const at =
-            value.followUp && when === originalTime
-              ? value.followUp.at
-              : new Date(when).getTime();
-          if (
-            goalChanged ||
-            at !== value.followUp?.at ||
-            prompt !== value.followUp.prompt
-          )
-            changes.followUp = { at, prompt };
-        } else if (value.followUp) changes.followUp = null;
         for (const { key } of tools) {
           const checked = access[key];
           if (checked !== value.capabilities[key]) {
@@ -199,67 +170,6 @@ export function Preferences({
           Clear learned notes
         </button>
       )}
-      <fieldset className="bots-timing">
-        <legend>Goal and follow-ups</legend>
-        <p>
-          Each follow-up uses your model account.{" "}
-          {value.paused && "Paused until you resume."}
-        </p>
-        <label>
-          Ongoing goal
-          <textarea
-            name="goal"
-            value={goal}
-            onChange={(e) => setGoal(e.target.value)}
-            maxLength={2000}
-            placeholder="Watch for frost until harvest"
-          />
-        </label>
-        <p>
-          A goal lets the bot plan up to {followUpLimit} follow-ups, one at a
-          time. Changing or clearing the goal cancels its pending follow-up.
-        </p>
-        {goal.trim() && (
-          <>
-            <label>
-              <input
-                type="checkbox"
-                checked={planned}
-                onChange={(e) => setPlan(e.target.checked)}
-              />{" "}
-              One-time follow-up
-            </label>
-            {planned && (
-              <>
-                <label>
-                  Follow up at (local time)
-                  <input
-                    type="datetime-local"
-                    name="followUpTime"
-                    required
-                    defaultValue={originalTime}
-                  />
-                </label>
-                <p>Choose a time 5 minutes to 30 days from now.</p>
-                <label>
-                  Follow-up prompt
-                  <textarea
-                    name="followUpPrompt"
-                    maxLength={2000}
-                    required
-                    defaultValue={value.followUp?.prompt}
-                  />
-                </label>
-              </>
-            )}
-          </>
-        )}
-        <label>
-          <input name="quiet" type="checkbox" defaultChecked={value.quiet} />{" "}
-          Quiet follow-ups
-        </label>
-        <p>Turn off to see every follow-up prompt and reply.</p>
-      </fieldset>
       <fieldset className="bots-tools">
         <legend>Tool access</legend>
         {tools.some(({ key }) => !value.capabilities[key]) && (
@@ -273,9 +183,9 @@ export function Preferences({
         )}
         <p>
           Like bb harness, enabled tools can run without asking, including on
-          follow-ups. Machine limits still apply. These switches select tools,
-          not a sandbox. For example, Shell can still read files when Files is
-          off.
+          scheduled runs. Machine limits still apply. These switches select
+          tools, not a sandbox. For example, Shell can still read files when
+          Files is off.
         </p>
         {tools.map(({ key, name, detail }) => (
           <label key={key}>
@@ -303,64 +213,6 @@ export function Preferences({
         <button type="submit">Save</button>
       </div>
     </form>
-  );
-}
-
-export function FollowUps({
-  value,
-  onSave,
-}: {
-  value: Profile;
-  onSave: (changes: Changes) => Promise<void>;
-}) {
-  return (
-    <>
-      {value.goal && (
-        <p>
-          <strong>Ongoing goal</strong>
-          <br />
-          {value.goal}
-          <br />
-          <small>Automatic follow-ups left: {value.followUpBudget}</small>
-        </p>
-      )}
-      {value.goal && !value.followUp && <p>No follow-up planned</p>}
-      {value.followUp && (
-        <>
-          <p>
-            <strong>
-              Follow-up · {new Date(value.followUp.at).toLocaleString()}
-            </strong>
-            <br />
-            {value.followUp.prompt}
-          </p>
-          <button onClick={() => void onSave({ followUp: null })}>
-            Cancel follow-up
-          </button>
-        </>
-      )}
-      {value.lastAt !== null && (
-        <p>
-          {value.lastResult} · {new Date(value.lastAt).toLocaleString()}
-        </p>
-      )}
-      {(value.goal || value.paused) && (
-        <>
-          <p>
-            {value.paused
-              ? value.followUp
-                ? "Paused · overdue follow-ups run on resume"
-                : "Paused"
-              : value.quiet
-                ? "Quiet follow-ups"
-                : "All follow-ups visible"}
-          </p>
-          <button onClick={() => void onSave({ paused: !value.paused })}>
-            {value.paused ? "Resume" : "Pause"} follow-ups
-          </button>{" "}
-        </>
-      )}
-    </>
   );
 }
 
@@ -461,7 +313,6 @@ function ProfileSection({
                   <p>{enabled.map(({ name }) => name).join(", ") || "None"}</p>
                 </details>
               )}
-              <FollowUps value={value} onSave={save} />
             </>
           )
         ) : snapshot.status === "error" ? (
