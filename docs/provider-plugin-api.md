@@ -168,7 +168,12 @@ Still experimental on the declaration (see api_to_audit.md):
   Use it for immutable launch facts shared by all hosts, not user settings or
   machine-local state. It participates in bridge process identity, so
   changing it starts a new bridge process for the next runtime.
-- `experimental_visibility` — `"always"` (default) or `"installed"`, which
+- `experimental_visibility` (new API: `visibility`) — `"linked"` for a provider whose
+  threads are created by its own plugin, not offered for new conversations.
+  Linked providers must reserve top-level `input.provider` for verified imports
+  from the thread creator. Their timeline presents those as user messages,
+  not system steers. Existing threads and explicit requests still resolve the
+  provider; visibility is not an access check. Other choices are `"always"` (default) or `"installed"`, which
   lists the provider on a host only when its bridge's `provider/health` status
   is not `not_installed`. Such a declaration must support health; bridge
   failures hide only that provider.

@@ -304,6 +304,7 @@ export type CollectedPluginProviderIconRegistration = Omit<
   providerKind: PluginProviderIconRegistration["providerKind"] | "all";
   activity?: "compact";
   message?: ComponentType<AgentMessageProps>;
+  timelineFooter?: ComponentType<{ threadId: string }>;
 };
 
 const BARE_KEY_SHORTCUT_MESSAGE =
@@ -1849,7 +1850,18 @@ export function collectPluginAppRegistrations(
             : undefined;
         if (message !== undefined && providerKind !== "agent")
           throw new Error("Only agent providers support a message renderer");
+        const footer =
+          "apiVersion" in definition && "timelineFooter" in registration
+            ? registration.timelineFooter
+            : undefined;
+        if (footer !== undefined && providerKind !== "agent")
+          throw new Error("Only agent providers support a timeline footer");
         collected.providerIcons.push({
+          ...(footer !== undefined && {
+            timelineFooter: requireComponent<
+              ComponentType<{ threadId: string }>
+            >(kind, footer),
+          }),
           ...(message !== undefined && {
             message: requireComponent<ComponentType<AgentMessageProps>>(
               kind,

@@ -1641,9 +1641,13 @@ export function validatePluginProviderDeclaration(
     );
   }
   const visibility = declaration.experimental_visibility ?? "always";
-  if (visibility !== "always" && visibility !== "installed") {
+  if (
+    visibility !== "always" &&
+    visibility !== "installed" &&
+    visibility !== "linked"
+  ) {
     throw new Error(
-      `provider "${id}" experimental_visibility must be "always" or "installed"`,
+      `provider "${id}" experimental_visibility must be "always", "installed" or "linked"`,
     );
   }
   if (visibility === "installed" && !normalizedMaintenance.health) {

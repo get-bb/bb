@@ -267,6 +267,10 @@ bb server and reaches machines only through its tools, so a thread needs no
 project and no machine. It defaults on for early adopters. While it is off, the
 bb harness plugin registers nothing and its threads can be read but not
 continued.
+`bb settings experiment dots true` enables the built-in Dots plugin. Connect
+ChatGPT and add individual conversations in Settings → Plugins → Dots. Turning
+it off stops sync without deleting imported threads.
+
 `bots` adds Bot to the model picker for personal threads with memory, goals and
 scheduled check-ins. It requires `bbHarness` and a single-user bb. Enable it
 with `bb settings experiment bots true`. Turning it off stops new check-ins

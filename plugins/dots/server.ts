@@ -1,0 +1,749 @@
+import {
+  People,
+  Http,
+  Threads,
+  Providers,
+  Background,
+  Cli,
+  Storage,
+  type ServerBridgeTurnStartParams,
+} from "@get-bb/plugin";
+import { definePlugin, defineCli, cliCommand } from "@get-bb/plugin/server";
+import { engineAsset, resources } from "./src/engine-assets";
+import { resourcePath } from "./src/orbit";
+import { requirePrivate } from "./src/privacy";
+import { randomUUID } from "node:crypto";
+import { Dots, bootstrap, type Dot, type Link } from "./contract";
+import { client, DotsError, reason, type Binding } from "./src/api";
+import { createCalls } from "./src/calls";
+import { createLive } from "./src/live";
+import { createAuth, type Session } from "./src/auth";
+import { createBridge, defaultModel } from "./src/bridge";
+import { migrations, store } from "./src/store";
+
+export default definePlugin({
+  experiment: "dots",
+  inject: [Http, People, Threads, Providers, Background, Cli, Storage],
+  provides: [Dots],
+  apply(ctx) {
+    let catalog:
+      | { session: AbortSignal; expires: number; values: Promise<Dot[]> }
+      | undefined;
+    function directory(session: Session, force = false) {
+      if (
+        !catalog ||
+        catalog.session !== session.signal ||
+        force ||
+        catalog.expires <= Date.now()
+      ) {
+        const values = client(session, ctx.signal).list();
+        catalog = {
+          session: session.signal,
+          expires: Date.now() + 300000,
+          values,
+        };
+        void values.catch(() => {
+          if (catalog?.values === values) catalog = undefined;
+        });
+      }
+      return catalog.values;
+    }
+    for (const asset of Object.keys(resources) as (keyof typeof resources)[]) {
+      let request: ReturnType<typeof engineAsset> | undefined;
+      ctx.http.route(
+        "GET",
+        resourcePath + asset,
+        async () => {
+          await owner();
+          if (!auth.status().connected)
+            return new Response(null, { status: 403 });
+          try {
+            request ??= engineAsset(asset, ctx.signal);
+            const bytes = await request;
+            return new Response(bytes, {
+              headers: {
+                "Content-Type": "application/octet-stream",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, max-age=31536000, immutable",
+              },
+            });
+          } catch {
+            request = undefined;
+            return new Response(null, { status: 502 });
+          }
+        },
+        { auth: "local" },
+      );
+    }
+    const db = ctx.storage.sqlite();
+    ctx.storage.migrate(db, migrations);
+    const rooms = store(db);
+    let runner: ReturnType<typeof createBridge> | undefined;
+    const issues = new Map<string, string>();
+    const pending = new Map<
+      string,
+      { owner: string; binding: Binding; signal: AbortSignal }
+    >();
+    const adding = new Set<string>();
+    async function owner() {
+      await ctx.people.requireOwner();
+      const who = (await ctx.people.list()).find((person) => person.isOwner);
+      if (!who) throw new DotsError("The bb owner is unavailable.");
+      return who.id;
+    }
+    async function target(thread: string) {
+      const t = await ctx.threads.get(thread);
+      if (t.providerId !== ctx.pluginId || t.archivedAt !== null)
+        throw new DotsError("Not an active Dots thread.");
+      const who = await owner();
+      await requirePrivate(who, await ctx.people.list(), (id) =>
+        ctx.people.actAs(
+          id,
+          async () => (await ctx.people.role({ thread })) !== null,
+        ),
+      );
+      return t;
+    }
+    async function access(thread: string) {
+      return ctx.people.actAs({ thread }, async () => {
+        const id = await owner();
+        const { status } = await target(thread);
+        return {
+          owner: id,
+          idle:
+            status === "idle" ||
+            (status === "error" && rooms.get(thread, id)?.syncing === true),
+        };
+      });
+    }
+    const calls = createCalls(linked, target, ctx.signal, (thread) =>
+      runner?.wake(thread),
+    );
+    ctx.effect(() => () => {
+      void calls.end();
+    });
+    const live = createLive(
+      (thread) => provided.refresh("typing", thread),
+      (thread) => runner?.wake(thread),
+    );
+    ctx.effect(() => () => live.stop());
+    const auth = createAuth(ctx.storage.directory(), () => {
+      catalog = undefined;
+      void calls.end();
+      live.stop();
+      provided.refresh("status");
+      provided.refresh("list");
+      for (const thread of rooms.threads()) {
+        runner?.wake(thread);
+        refresh(thread);
+      }
+      provided.refresh("links");
+    });
+    ctx.effect(() => () => auth.dispose());
+    function refresh(thread: string) {
+      provided.refresh("links");
+      provided.refresh("profile", thread);
+      provided.refresh("reactions", thread);
+      provided.refresh("typing", thread);
+      provided.refresh("recent", thread);
+      provided.refresh("activity", thread);
+    }
+    async function api(signal: AbortSignal) {
+      if (!auth.status().connected)
+        throw new DotsError("Sign in under Settings → Plugins → Dots.");
+      return client(await auth.read(), AbortSignal.any([ctx.signal, signal]));
+    }
+    async function list() {
+      await owner();
+      if (!auth.status().connected) return [];
+      try {
+        const session = await auth.read();
+        const dots = await directory(session, true);
+        session.signal.throwIfAborted();
+        for (const thread of rooms.threads())
+          provided.refresh("profile", thread);
+        return dots;
+      } catch (e) {
+        throw new Error(reason(e));
+      }
+    }
+    async function profile(thread: string) {
+      const who = await owner();
+      if (!auth.status().connected) return null;
+      const b = rooms.get(thread, who)?.binding;
+      if (!b) return null;
+      await target(thread);
+      const session = await auth.read();
+      if (b.user !== session.user || b.account !== session.account) return null;
+      const dots = await directory(session).catch(() => []);
+      await target(thread);
+      if (session.signal.aborted) return null;
+      const current = dots.find(
+        (d) => d.id === b.dot.id && d.shared === b.dot.shared,
+      );
+      return current ?? b.dot;
+    }
+    async function activity(thread: string) {
+      const who = await owner();
+      await target(thread);
+      const b = rooms.get(thread, who)?.binding;
+      if (!b || !auth.status().connected) return null;
+      try {
+        const remote = await api(ctx.signal);
+        await remote.verify();
+        await remote.check(b);
+        return await remote.activity(b);
+      } catch (e) {
+        throw new Error(reason(e));
+      }
+    }
+    async function recent(thread: string) {
+      const who = await owner();
+      await target(thread);
+      const b = rooms.get(thread, who)?.binding;
+      if (!b || !auth.status().connected) return [];
+      try {
+        const remote = await api(ctx.signal);
+        await remote.verify();
+        await remote.check(b);
+        const { items } = await remote.history(b);
+        return items.map(({ text, id, mine, at, reactions }) => ({
+          id,
+          text,
+          mine,
+          at,
+          reactions,
+        }));
+      } catch (e) {
+        throw new Error(reason(e));
+      }
+    }
+    async function links() {
+      const who = await owner();
+      const result: Record<string, Link> = Object.create(null);
+      if (!auth.status().connected) return result;
+      const session = await auth.read();
+      for (const threadId of rooms.threads()) {
+        const saved = rooms.get(threadId, who);
+        if (
+          !saved ||
+          saved.binding.account !== session.account ||
+          saved.binding.user !== session.user
+        )
+          continue;
+        const t = await ctx.threads.get(threadId);
+        result[saved.binding.dot.id] = {
+          threadId,
+          archived: t.archivedAt !== null,
+          syncing: saved.syncing,
+          error: issues.get(threadId) ?? null,
+        };
+      }
+      return result;
+    }
+    function report(thread: string, error: string | null) {
+      if ((issues.get(thread) ?? null) === error) return;
+      if (error) issues.set(thread, error);
+      else issues.delete(thread);
+      provided.refresh("links");
+    }
+    function bind(thread: string, who: string, ticket: string) {
+      const intent = pending.get(ticket);
+      if (!intent || intent.owner !== who) return;
+      intent.signal.throwIfAborted();
+      rooms.add(thread, who, intent.binding, null);
+      pending.delete(ticket);
+      refresh(thread);
+    }
+    async function claim(thread: string, who: string) {
+      const metadata = await ctx.threads.metadata.get(thread);
+      if (typeof metadata.dotsLink === "string")
+        bind(thread, who, metadata.dotsLink);
+    }
+    async function add(id: string) {
+      const who = await owner();
+      if (!auth.status().connected)
+        throw new DotsError("Sign in under Settings → Plugins → Dots.");
+      if (adding.has(id)) throw new DotsError("This Dot is being linked.");
+      adding.add(id);
+      const ticket = randomUUID();
+      try {
+        const session = await auth.read();
+        const existing = rooms.find(who, session.account, session.user, id);
+        if (existing) {
+          session.signal.throwIfAborted();
+          const t = await ctx.threads.get(existing);
+          if (t.archivedAt !== null) await ctx.threads.unarchive(existing);
+          await access(existing);
+          report(existing, null);
+          runner?.wake(existing);
+          refresh(existing);
+          return { threadId: existing };
+        }
+        await requirePrivate(who, await ctx.people.list(), (person) =>
+          ctx.people.actAs(
+            person,
+            async () =>
+              (await ctx.people.role({ project: "proj_personal" })) !== null,
+          ),
+        );
+        const remote = client(session, ctx.signal);
+        const dot = (await remote.list()).find((d) => d.id === id);
+        if (!dot)
+          throw new DotsError("Refresh your Dots and select an available Dot.");
+        const binding = await remote.open(dot);
+        remote.active.throwIfAborted();
+        pending.set(ticket, { owner: who, binding, signal: remote.active });
+        const thread = await ctx.threads.spawn({
+          projectId: "proj_personal",
+          environment: { type: "project-default" },
+          providerId: ctx.pluginId,
+          model: defaultModel.id,
+          reasoningLevel: "medium",
+          title: dot.name.slice(0, 120),
+          visibility: "visible",
+          pluginMetadata: { dotsLink: ticket },
+          input: [
+            {
+              type: "text",
+              text: bootstrap,
+              visibility: "agent-only",
+              mentions: [],
+            },
+          ],
+        });
+        await access(thread.id);
+        bind(thread.id, who, ticket);
+        return { threadId: thread.id };
+      } catch (e) {
+        throw new Error(reason(e));
+      } finally {
+        pending.delete(ticket);
+        adding.delete(id);
+      }
+    }
+    async function linked(thread: string) {
+      const who = await owner();
+      const b = rooms.get(thread, who)?.binding;
+      if (!b || !auth.status().connected) return null;
+      await target(thread);
+      const session = await auth.read();
+      return b.account === session.account && b.user === session.user
+        ? { b, session }
+        : null;
+    }
+    async function indexMessages(thread: string) {
+      const ids = rooms.unindexed(thread);
+      if (!ids.length) return;
+      const seqs: number[] = [];
+      const requests = new Map<string, number>();
+      let afterSeq = rooms.lastSeq(thread);
+      for (;;) {
+        const events = await ctx.threads.events.list(thread, {
+          types: [
+            "item/completed",
+            "client/turn/requested",
+            "client/turn/rejected",
+            "turn/input/accepted",
+          ],
+          order: "asc",
+          afterSeq,
+          limit: 100,
+        });
+        for (const e of events) {
+          afterSeq = e.seq;
+          if (e.type === "client/turn/requested") {
+            if (e.data.retryOfRequestId) {
+              const original = requests.get(e.data.retryOfRequestId);
+              if (original) requests.set(e.data.requestId, original);
+            } else if (
+              e.data.initiator === "user" &&
+              !e.data.originPluginId &&
+              !e.data.senderThreadId
+            )
+              requests.set(e.data.requestId, e.seq);
+          } else if (
+            e.type === "client/turn/rejected" &&
+            requests.has(e.data.requestId)
+          ) {
+            requests.set(e.data.requestId, e.seq);
+          } else if (e.type === "turn/input/accepted") {
+            const seq = requests.get(e.data.clientRequestId);
+            if (seq) seqs.push(seq);
+          } else if (
+            e.type === "item/completed" &&
+            ["agentMessage", "userMessage"].includes(e.data.item.type)
+          )
+            seqs.push(e.seq);
+        }
+        if (events.length < 100) break;
+      }
+      rooms.index(thread, ids, seqs);
+    }
+    async function typing(thread: string) {
+      return (await linked(thread)) ? live.status(thread) : null;
+    }
+    const provided = ctx.provide(Dots, {
+      typing,
+      async voice(input, call) {
+        if (call.thread || call.plugin !== "bb")
+          throw new Error("Call a Dot from its thread.");
+        await owner();
+        return calls.run(input).catch((e) => ({ error: reason(e) }));
+      },
+      async watch(thread, call) {
+        if (call.thread || call.plugin !== "bb") return false;
+        const link = await linked(thread);
+        if (!link) return false;
+        const { session, b } = link;
+        const remote = client(session, ctx.signal);
+        await remote.verify();
+        await remote.check(b);
+        await target(thread);
+        remote.active.throwIfAborted();
+        if (live.watch(thread, b, session.signal, remote)) runner?.wake(thread);
+        return true;
+      },
+      async reactions(thread) {
+        const link = await linked(thread);
+        if (!link) return {};
+        await indexMessages(thread);
+        link.session.signal.throwIfAborted();
+        return rooms.reactions(thread);
+      },
+      links,
+      add: async (id, call) => {
+        if (call.thread || call.plugin !== "bb")
+          throw new Error("Choose a Dot in Settings.");
+        return add(id);
+      },
+      status: async () => {
+        await owner();
+        return auth.status();
+      },
+      connect: async (call) => {
+        await owner();
+        if (call.thread || call.plugin !== "bb")
+          throw new Error("Connect from Dots settings.");
+        return auth.connect();
+      },
+      disconnect: async (call) => {
+        await owner();
+        if (call.thread || call.plugin !== "bb")
+          throw new Error("Disconnect from Dots settings.");
+        await calls.end();
+        return auth.disconnect();
+      },
+      list,
+      profile,
+      recent,
+      activity,
+    });
+    async function original(p: ServerBridgeTurnStartParams, owner: string) {
+      const events = await ctx.threads.events.list(p.threadId, {
+        types: ["client/turn/requested", "turn/input/accepted"],
+        order: "desc",
+        limit: 100,
+      });
+      const event = events.find(
+        (e) =>
+          e.type === "client/turn/requested" &&
+          e.data.requestId === p.clientRequestId,
+      );
+      if (event?.type !== "client/turn/requested")
+        throw new DotsError("Could not verify the original message.");
+      let input = event.data;
+      if (input.retryOfRequestId) {
+        const originalId = input.retryOfRequestId;
+        const first = events.find(
+          (e) =>
+            e.type === "client/turn/requested" &&
+            e.data.requestId === originalId,
+        );
+        if (
+          first?.type !== "client/turn/requested" ||
+          first.data.retryOfRequestId ||
+          input.senderUserId !== owner ||
+          input.senderThreadId ||
+          input.originPluginId
+        )
+          throw new DotsError(
+            "Cannot verify the original message. Send a new message.",
+          );
+        const attemptIds = new Set(
+          events.flatMap((e) =>
+            e.type === "client/turn/requested" &&
+            (e.data.requestId === originalId ||
+              e.data.retryOfRequestId === originalId)
+              ? [e.data.requestId]
+              : [],
+          ),
+        );
+        if (
+          events.some(
+            (e) =>
+              e.type === "turn/input/accepted" &&
+              attemptIds.has(e.data.clientRequestId),
+          ) ||
+          input.input.length !== first.data.input.length ||
+          !input.input.every((part, i) => {
+            const previous = first.data.input[i];
+            return (
+              part.type === "text" &&
+              part.visibility === "agent-only" &&
+              previous?.type === "text" &&
+              part.text === previous.text
+            );
+          })
+        )
+          throw new DotsError(
+            "This retry does not match an undelivered message.",
+          );
+        input = first.data;
+      }
+      if (
+        input.originPluginId === ctx.pluginId &&
+        input.input.length === 1 &&
+        input.input[0].type === "text" &&
+        input.input[0].text === bootstrap &&
+        input.input[0].visibility === "agent-only"
+      )
+        return null;
+      if (
+        input.source !== "tell" ||
+        input.initiator !== "user" ||
+        input.senderUserId !== owner ||
+        input.senderThreadId ||
+        input.originPluginId ||
+        (input.systemMessageKind && input.systemMessageKind !== "unlabeled")
+      )
+        throw new DotsError(
+          "Only direct messages from the owner can be sent to a Dot.",
+        );
+      const text = input.input
+        .map((part) => {
+          if (part.type !== "text")
+            throw new DotsError("Dots currently accepts text only.");
+          return part.visibility === "agent-only" ? "" : part.text;
+        })
+        .filter(Boolean)
+        .join("\n")
+        .trim();
+      if (!text) throw new DotsError("Enter a text message.");
+      return { text, request: input.requestId };
+    }
+    ctx.providers.register({
+      id: ctx.pluginId,
+      displayName: "Dots",
+      icon: "Orbit",
+      placement: "server",
+      visibility: "linked",
+      strings: {
+        signInHint: "Connect ChatGPT in Settings → Plugins → Dots.",
+        expiredHint: "Reconnect ChatGPT in Dots settings.",
+        installUrl: "https://chatgpt.com",
+      },
+      maintenance: { health: false, usage: false, installation: false },
+      capabilities: {
+        supportsServiceTier: false,
+        supportsNativeUserQuestion: false,
+        fork: "none",
+        supportsManualCompaction: false,
+        supportsThreadArchive: false,
+        supportsThreadRename: false,
+        permissionModes: ["full"],
+        reasoningLevels: ["medium"],
+      },
+      reasoningLevels: [{ id: "medium", label: "Default" }],
+      composerActions: [],
+      completedTurnDisplay: "flat",
+      models: { fallback: [defaultModel] },
+      serverBridge(host) {
+        const current = createBridge(host, {
+          rooms,
+          access,
+          api,
+          claim,
+          report,
+          feedback: (thread) => {
+            provided.refresh("reactions", thread);
+            provided.refresh("recent", thread);
+          },
+          delivered: (thread) => live.delivered(thread),
+          replied: (thread) => live.replied(thread),
+          refresh,
+          original,
+        });
+        runner = current;
+        return {
+          ...current.bridge,
+          async dispose() {
+            await current.bridge.dispose?.();
+            if (runner === current) {
+              runner = undefined;
+            }
+          },
+        };
+      },
+    });
+    ctx.on("threads/appended", ({ thread }) => {
+      if (thread.providerId === ctx.pluginId)
+        provided.refresh("reactions", thread.id);
+    });
+    ctx.on("threads/archived", ({ thread }) => {
+      if (thread.providerId !== ctx.pluginId) return;
+      runner?.forget(thread.id);
+      live.forget(thread.id);
+      void calls.end(thread.id);
+      report(thread.id, null);
+      provided.refresh("links");
+    });
+    ctx.on("threads/unarchived", ({ thread }) => {
+      if (thread.providerId !== ctx.pluginId) return;
+      runner?.wake(thread.id);
+      refresh(thread.id);
+    });
+    ctx.on("threads/deleted", ({ thread }) => {
+      if (thread.providerId !== ctx.pluginId) return;
+      runner?.forget(thread.id);
+      live.forget(thread.id);
+      void calls.end(thread.id);
+      issues.delete(thread.id);
+      rooms.remove(thread.id);
+      refresh(thread.id);
+    });
+    ctx.background.service("sync", async (run) => {
+      while (!run.signal.aborted) {
+        live.tick();
+        const current = runner;
+        if (current && auth.status().connected) {
+          const ids = rooms.threads();
+          for (let i = 0; i < ids.length && !run.signal.aborted; i += 4)
+            await Promise.all(ids.slice(i, i + 4).map((t) => current.poll(t)));
+        }
+        await run.sleep(3000);
+      }
+    });
+    ctx.cli.register(
+      defineCli({
+        name: "dots",
+        summary: "Your ChatGPT Dots",
+        commands: {
+          status: cliCommand({
+            summary: "Show connection status",
+            async run() {
+              await owner();
+              return { exitCode: 0, stdout: JSON.stringify(auth.status()) };
+            },
+          }),
+          list: cliCommand({
+            summary: "List Dots",
+            async run() {
+              await owner();
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(
+                  (await list())
+                    .slice(0, 200)
+                    .map(({ id, name, paused, shared, primary, portrait }) => ({
+                      id,
+                      name: name.slice(0, 120),
+                      paused,
+                      shared,
+                      primary,
+                      hasCharacter: !!portrait,
+                    })),
+                ),
+              };
+            },
+          }),
+          links: cliCommand({
+            summary: "Show linked Dots and sync status",
+            async run() {
+              return { exitCode: 0, stdout: JSON.stringify(await links()) };
+            },
+          }),
+          add: cliCommand({
+            summary: "Add or resume a personal Dot thread",
+            positionals: [
+              {
+                name: "dot",
+                required: true,
+                description: "ID from bb dots list",
+              },
+            ],
+            async run({ positionals }, caller) {
+              if (caller.threadId)
+                throw new Error(
+                  "Add a Dot from Settings or your own terminal.",
+                );
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(await add(positionals.dot)),
+              };
+            },
+          }),
+          activity: cliCommand({
+            summary: "List this Dot's active and paused automations",
+            positionals: [
+              {
+                name: "thread",
+                required: true,
+                description: "Linked bb thread",
+              },
+            ],
+            async run({ positionals }) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(
+                  (await activity(positionals.thread))?.map((t) => ({
+                    ...t,
+                    title: t.title.slice(0, 300),
+                    status: t.status.slice(0, 160),
+                  })) ?? null,
+                ),
+              };
+            },
+          }),
+          typing: cliCommand({
+            summary: "Check the pending Dot reply indicator",
+            positionals: [
+              {
+                name: "thread",
+                required: true,
+                description: "Linked bb thread",
+              },
+            ],
+            async run({ positionals }) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(await typing(positionals.thread)),
+              };
+            },
+          }),
+          recent: cliCommand({
+            summary: "Show the latest 20 room messages",
+            positionals: [
+              {
+                name: "thread",
+                required: true,
+                description: "Linked bb thread",
+              },
+            ],
+            async run({ positionals }) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(
+                  (await recent(positionals.thread)).map((m) => ({
+                    ...m,
+                    text: m.text.slice(0, 2500),
+                  })),
+                ),
+              };
+            },
+          }),
+        },
+      }),
+    );
+  },
+});
