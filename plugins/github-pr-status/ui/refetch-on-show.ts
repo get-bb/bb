@@ -1,5 +1,11 @@
 import { useEffect, useRef } from "react";
 
+const refreshers = new Set<() => Promise<void>>();
+function refetchIfVisible() {
+  if (document.visibilityState === "hidden") return;
+  const first = refreshers.values().next();
+  if (!first.done) void first.value();
+}
 const shownCounts = new Map<string, number>();
 
 export function useRefetchOnShowAndFocus({
@@ -26,15 +32,18 @@ export function useRefetchOnShowAndFocus({
       if (current.refreshOnShow) current.refreshOnShow();
       else if (current.loaded) void current.refetch();
     }
-    const refetchIfVisible = () => {
-      if (document.visibilityState === "hidden") return;
-      void latest.current.refetch();
-    };
-    document.addEventListener("visibilitychange", refetchIfVisible);
-    window.addEventListener("pageshow", refetchIfVisible);
+    const refreshPlugin = () => latest.current.refetch();
+    refreshers.add(refreshPlugin);
+    if (refreshers.size === 1) {
+      document.addEventListener("visibilitychange", refetchIfVisible);
+      window.addEventListener("pageshow", refetchIfVisible);
+    }
     return () => {
-      document.removeEventListener("visibilitychange", refetchIfVisible);
-      window.removeEventListener("pageshow", refetchIfVisible);
+      refreshers.delete(refreshPlugin);
+      if (refreshers.size === 0) {
+        document.removeEventListener("visibilitychange", refetchIfVisible);
+        window.removeEventListener("pageshow", refetchIfVisible);
+      }
       queueMicrotask(() => {
         const count = (shownCounts.get(shown) ?? 1) - 1;
         if (count > 0) shownCounts.set(shown, count);

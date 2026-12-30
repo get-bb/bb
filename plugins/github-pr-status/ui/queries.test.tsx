@@ -98,6 +98,22 @@ describe("useEnvironmentPullRequest refreshes", () => {
     expect(keyedQuery.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("invalidates the plugin once per wake across views and environments", async () => {
+    const first = renderHook(() => useEnvironmentPullRequest("env-one"));
+    const other = renderHook(() => useEnvironmentPullRequest("env-two"));
+    const duplicate = renderHook(() => useEnvironmentPullRequest("env-two"));
+    await settle();
+    expect(keyedQuery.refresh.mock.calls).toEqual([["env-one"], ["env-two"]]);
+    await showPage();
+    expect(keyedQuery.refetch).toHaveBeenCalledTimes(1);
+    first.unmount();
+    window.dispatchEvent(new Event("pageshow"));
+    expect(keyedQuery.refetch).toHaveBeenCalledTimes(2);
+    other.unmount();
+    duplicate.unmount();
+    await showPage();
+    expect(keyedQuery.refetch).toHaveBeenCalledTimes(2);
+  });
   it("does not refetch while the page is hidden", async () => {
     keyedQuery.data = { "env-hidden": row("open") };
     renderHook(() => useEnvironmentPullRequest("env-hidden"));
