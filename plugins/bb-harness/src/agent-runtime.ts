@@ -22,13 +22,14 @@ import { createPluginTools, type PluginToolsArgs } from "./plugin-tools.js";
 import { largeWindowOverrides } from "./compact-at.js";
 import { CACHE_RETENTION } from "./cache-lifetimes.js";
 import type { AgentModels } from "./models.js";
+import type { ScriptRuntime } from "./script-runtime.js";
 import type { Attachments } from "./attachments.js";
 
 interface TurnPlan extends Pick<
   PreparePromptTurnArgs,
   "mode" | "core" | "more" | "toolExtensions"
 > {
-  change?: Omit<TurnAgentChange, "instructions" | "environmentUpdate">;
+  change?: Pick<TurnAgentChange, "maxTurns" | "compaction">;
   context?: string;
 }
 
@@ -40,17 +41,12 @@ interface AgentRuntimeArgs {
   extensions: readonly Extension[];
   settings?: AgentSettings;
   attachments: Attachments;
+  scripts?: ScriptRuntime;
   pluginCall?: PluginToolsArgs["callTool"];
   prepare(turn: TurnAgentInput): Promise<TurnPlan>;
   bridge: Pick<
     PiBridgeArgs,
-    | "presenters"
-    | "idle"
-    | "jobs"
-    | "outputs"
-    | "nested"
-    | "stops"
-    | "stopLeftover"
+    "presenters" | "idle" | "delivery" | "stops" | "stopLeftover"
   >;
   keepRecentTokens?: number;
   signal: AbortSignal;
@@ -60,7 +56,7 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
   server: ServerHarness;
   bridge: PiBridge;
 } {
-  const { models, host, attachments, log, signal } = args;
+  const { models, host, attachments, log, signal, scripts } = args;
   signal.throwIfAborted();
   const prompts = createPromptSections({
     harness: () => server.current(),
@@ -70,7 +66,11 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
   const { stream, ...settings } = args.settings ?? {};
   const server = createServerHarness({
     directory: args.directory,
-    extensions: [...args.extensions, prompts.coreExtension],
+    extensions: [
+      ...args.extensions,
+      ...(scripts?.codeMode.extensions ?? []),
+      prompts.coreExtension,
+    ],
     settings,
     resolveModels: () => models.models,
     compaction: {
@@ -92,6 +92,7 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
   attachments.use(host);
   const bridge = createPiBridge({
     ...args.bridge,
+    ...scripts?.bridge(server),
     harness: server,
     host,
     log,
@@ -120,8 +121,12 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
         model: turn.model,
       });
       signal.throwIfAborted();
-      const base = Array.isArray(change?.extensions)
-        ? change.extensions
+      const tools = scripts?.codeMode.agentChange(
+        plan.mode,
+        plan.toolExtensions,
+      );
+      const base = Array.isArray(tools?.extensions)
+        ? tools.extensions
         : plan.toolExtensions;
       const environmentUpdate = [
         prompt.environmentUpdate,
@@ -131,11 +136,22 @@ export function createAgentRuntime(args: AgentRuntimeArgs): {
         .join("\n\n");
       return {
         ...change,
+        ...tools,
         extensions: [...base, ...prompt.extensions],
         instructions: null,
         environmentUpdate: environmentUpdate || undefined,
       };
     },
   });
-  return { server, bridge };
+  const unmount = scripts?.mount({ server, bridge });
+  return {
+    server,
+    bridge: {
+      ...bridge,
+      async dispose() {
+        unmount?.();
+        await bridge.dispose?.();
+      },
+    },
+  };
 }

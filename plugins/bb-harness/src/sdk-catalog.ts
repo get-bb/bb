@@ -225,7 +225,7 @@ function check(
         );
       }
       for (const name of Object.keys(given)) {
-        if (name in schema.properties || schema.open === true) {
+        if (Object.hasOwn(schema.properties, name) || schema.open === true) {
           continue;
         }
         if (name === "signal") {

@@ -17,6 +17,7 @@ export type { AgentFlow } from "./agent-flow-contract.js";
 export const capabilitySchema = z
   .strictObject({
     webSearch: z.boolean(),
+    bbSdk: z.boolean(),
     machines: z.boolean(),
     filesystem: z.boolean(),
     shell: z.boolean(),
@@ -197,7 +198,14 @@ export interface AgentHooks {
   >;
 }
 
+export const runtimeSchema = z.strictObject({
+  toolMode: z.enum(["direct", "both", "code-only"]).default("direct"),
+  backgroundJobs: z.boolean().default(false),
+});
+
 export interface AgentProfile {
+  delivery?: { mode: "final"; quietResponse?: string };
+  runtime?: z.input<typeof runtimeSchema>;
   instructions: string;
   prepareTurn?(
     threadId: string,

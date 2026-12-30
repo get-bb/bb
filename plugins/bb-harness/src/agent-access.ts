@@ -12,6 +12,7 @@ import {
 
 export type Capability = keyof AgentCapabilities;
 const permission: Record<Exclude<Capability, "webSearch">, string> = {
+  bbSdk: "Call the bb SDK with your access",
   machines: "Inspect your machines and thread environments",
   filesystem: "Read or change files on a connected machine",
   shell: "Run a command with the machine user's access",
@@ -26,7 +27,7 @@ export function agentAccess(
   profile: AgentProfile,
   host: ServerBridgeHost,
   actions: ReadonlyMap<string, Capability>,
-  custom: ReadonlySet<string>,
+  unprompted: ReadonlySet<string>,
   scoped: <T>(
     id: ConversationId,
     fn: (thread: string) => T | Promise<T>,
@@ -44,9 +45,14 @@ export function agentAccess(
   }
   const approval = hook(ToolTask, {
     async beforeTool(call, api) {
-      if (custom.has(call.name)) return undefined;
+      if (unprompted.has(call.name)) return undefined;
       const key = actions.get(call.name) ?? "pluginTools";
       if (key === "webSearch") return undefined;
+      if (
+        key === "bbSdk" &&
+        (call.arguments.method === "help" || call.arguments.method === "self")
+      )
+        return undefined;
       const json = JSON.stringify(call.arguments, null, 2);
       if (json.length > 16000)
         return {

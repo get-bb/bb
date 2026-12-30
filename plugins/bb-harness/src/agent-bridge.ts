@@ -13,6 +13,7 @@ import type {
   ServerBridgeHost,
 } from "@get-bb/plugin";
 import {
+  runtimeSchema,
   settingsSchema,
   turnSchema,
   type AgentProfile,
@@ -40,8 +41,23 @@ import {
 } from "./attachments.js";
 import { pictureSight } from "./read-pictures.js";
 import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
-import type { AgentTool } from "./tools.js";
+import { waitTool, type AgentTool } from "./tools.js";
+import { createScopedBbTool, type BbToolArgs } from "./bb-tool.js";
+import {
+  SCRIPT_TOOL_NAME,
+  SCRIPT_PRESENTER,
+  type ScriptWorkers,
+} from "./code-mode.js";
+import { SCRIPT_JOB_TOOL_NAME } from "./script-jobs.js";
+import {
+  createScriptRuntime,
+  type ScriptMachineBindings,
+} from "./script-runtime.js";
 import type { AgentModels } from "./models.js";
+
+export interface ActiveAgent extends PiBridge {
+  unarchived(threadId: string): Promise<void>;
+}
 
 interface Runtime {
   providerId: string;
@@ -54,11 +70,16 @@ interface Runtime {
   check(threadId: string): Promise<void>;
   shrink: AttachmentsArgs["shrink"];
   search: AgentTool;
-  resources?(bindings: {
-    attachments: Attachments;
-    stops: StopLedger;
-    threadOf: ServerHarness["threadOf"];
-  }): {
+  sdk: BbToolArgs["sdk"];
+  workers?: ScriptWorkers;
+  held(threadId: string): Promise<boolean>;
+  resources?(
+    bindings: ScriptMachineBindings & {
+      attachments: Attachments;
+      stops: StopLedger;
+      threadOf: ServerHarness["threadOf"];
+    },
+  ): {
     machines: MachineTools;
     skills: AgentTool;
     browser: ProfileTool;
@@ -66,7 +87,7 @@ interface Runtime {
   };
   log: (message: string, detail?: unknown) => void;
   pickers: Set<() => void>;
-  active: Map<string, Promise<PiBridge | null>>;
+  active: Map<string, Promise<ActiveAgent | null>>;
 }
 
 const toolSchema = z.object({
@@ -114,6 +135,13 @@ export function agentBridge(args: Runtime): ServerBridge {
   });
   const settings = settingsSchema.parse(profile.settings ?? {});
   const instructions = z.string().parse(profile.instructions);
+  const delivery = z
+    .strictObject({
+      mode: z.literal("final"),
+      quietResponse: z.string().trim().min(1).max(128).optional(),
+    })
+    .optional()
+    .parse(profile.delivery);
   async function scoped<T>(
     id: ConversationId,
     fn: (thread: string) => T | Promise<T>,
@@ -126,10 +154,31 @@ export function agentBridge(args: Runtime): ServerBridge {
     return value;
   }
   const stops = createStopLedger();
-  const resources = args.resources?.({ stops, attachments, threadOf });
+  const { toolMode, backgroundJobs } = runtimeSchema.parse(
+    profile.runtime ?? {},
+  );
+  const scripts =
+    toolMode === "direct" && !backgroundJobs
+      ? undefined
+      : createScriptRuntime({
+          directory,
+          backgroundJobs,
+          workers: args.workers,
+          stops,
+          stopLeftover: (memos) => resources?.machines.stopLeftover(memos),
+          held: args.held,
+          check: allowed,
+          log,
+        });
+  const resources = args.resources?.({
+    stops,
+    attachments,
+    threadOf,
+    ...scripts?.machine,
+  });
   const actions = new Map<string, Capability>();
-  const customNames = new Set<string>();
-  const access = agentAccess(profile, host, actions, customNames, scoped);
+  const unprompted = new Set<string>();
+  const access = agentAccess(profile, host, actions, unprompted, scoped);
   const presenters = new Map<string, AgentTool["presenter"]>();
   const groups = new Map<Capability, ToolRegistration[]>();
   const customTools: ToolRegistration[] = [];
@@ -137,23 +186,24 @@ export function agentBridge(args: Runtime): ServerBridge {
     if (presenters.has(tool.name))
       throw new Error("Duplicate agent tool: " + tool.name);
     presenters.set(tool.name, presenter);
-    if (!key) {
-      customNames.add(tool.name);
-      customTools.push(tool);
-      return;
-    }
-    actions.set(tool.name, key);
-    const tools = groups.get(key) ?? [];
-    tools.push({
+    const guarded: ToolRegistration = {
       ...tool,
       execute: (input, api, context) =>
         scoped(api.conversationId, async (thread) => {
-          await access.check(thread, key);
+          if (key) await access.check(thread, key);
           signal.throwIfAborted();
           context.abortSignal?.throwIfAborted();
           return tool.execute(input, api, context);
         }),
-    });
+    };
+    if (!key) {
+      unprompted.add(tool.name);
+      customTools.push(guarded);
+      return;
+    }
+    actions.set(tool.name, key);
+    const tools = groups.get(key) ?? [];
+    tools.push(guarded);
     groups.set(key, tools);
   }
 
@@ -177,51 +227,54 @@ export function agentBridge(args: Runtime): ServerBridge {
       ...options,
       parameters: structuredClone(custom.parameters),
       async execute(input, api, context) {
-        const invoke = async (threadId: string) => {
-          const conversation = await server.conversationOf(threadId);
-          if (conversation?.id !== api.conversationId)
-            throw new Error("Detached conversation");
-          const abort = context.abortSignal
-            ? AbortSignal.any([signal, context.abortSignal])
-            : signal;
-          return withDocuments(
-            conversation,
-            abort,
-            async (documents, lease) => {
-              const { model } = await api.agent(context);
-              if (!model) throw new Error("No active model");
-              lease.throwIfAborted();
-              const result = resultSchema.parse(
-                await custom.execute(input, {
-                  threadId,
-                  documents,
-                  model: { ...model },
-                  callId: api.callId,
-                  signal: lease,
-                  output(text) {
-                    lease.throwIfAborted();
-                    api.output(text);
-                  },
-                }),
-              );
-              lease.throwIfAborted();
-              const { text, isError, terminate } =
-                typeof result === "string" ? { text: result } : result;
-              return {
-                output: [{ type: "text" as const, text }],
-                ...(isError ? { isError } : {}),
-                ...(terminate ? { control: { terminate } } : {}),
-              };
-            },
-          );
-        };
-        if (!capability) return scoped(api.conversationId, invoke);
         const threadId = await threadOf(api.conversationId);
         if (!threadId) throw new Error("Detached conversation");
-        return invoke(threadId);
+        const conversation = await server.conversationOf(threadId);
+        if (conversation?.id !== api.conversationId)
+          throw new Error("Detached conversation");
+        const abort = context.abortSignal
+          ? AbortSignal.any([signal, context.abortSignal])
+          : signal;
+        return withDocuments(conversation, abort, async (documents, lease) => {
+          const { model } = await api.agent(context);
+          if (!model) throw new Error("No active model");
+          lease.throwIfAborted();
+          const result = resultSchema.parse(
+            await custom.execute(input, {
+              threadId,
+              documents,
+              model: { ...model },
+              callId: api.callId,
+              signal: lease,
+              output(text) {
+                lease.throwIfAborted();
+                api.output(text);
+              },
+            }),
+          );
+          lease.throwIfAborted();
+          const { text, isError, terminate } =
+            typeof result === "string" ? { text: result } : result;
+          return {
+            output: [{ type: "text" as const, text }],
+            ...(isError ? { isError } : {}),
+            ...(terminate ? { control: { terminate } } : {}),
+          };
+        });
       },
     };
     add({ tool, presenter: DEFAULT_TOOL_PRESENTER }, capability);
+  }
+  if (scripts) {
+    presenters.set(SCRIPT_TOOL_NAME, SCRIPT_PRESENTER);
+    unprompted.add(SCRIPT_TOOL_NAME);
+    if (backgroundJobs) {
+      presenters.set(SCRIPT_JOB_TOOL_NAME, DEFAULT_TOOL_PRESENTER);
+      unprompted.add(SCRIPT_JOB_TOOL_NAME);
+    }
+    add(waitTool);
+    for (const tool of scripts.tools) add(tool);
+    add(createScopedBbTool({ sdk: args.sdk, threadOf, providerId }), "bbSdk");
   }
   add(args.search, "webSearch");
   if (resources) {
@@ -269,9 +322,15 @@ export function agentBridge(args: Runtime): ServerBridge {
     key,
     extension: { name: "bb.agent-tools." + key, tools },
   }));
-  async function permissions(thread: string) {
+  async function authorizedTurn<
+    T extends Parameters<ServerBridge["turnStart"]>[0],
+  >(turn: T) {
+    const thread = turn.threadId;
     await allowed(thread);
-    return args.actAs({ thread }, () => access.enabled(thread));
+    const enabled = await args.actAs({ thread }, () => access.enabled(thread));
+    return enabled.pluginTools
+      ? turn
+      : { ...turn, dynamicTools: [], dynamicToolNamespaces: [] };
   }
   function mount() {
     const runtime = createAgentRuntime({
@@ -281,6 +340,7 @@ export function agentBridge(args: Runtime): ServerBridge {
       signal,
       settings,
       attachments,
+      scripts,
       host: {
         ...host,
         emit(id, deltas) {
@@ -289,6 +349,7 @@ export function agentBridge(args: Runtime): ServerBridge {
       },
       extensions: [...base, ...toolsets.map((group) => group.extension)],
       bridge: {
+        delivery,
         presenters,
         stops,
         stopLeftover: resources?.machines.stopLeftover,
@@ -346,7 +407,7 @@ export function agentBridge(args: Runtime): ServerBridge {
         ];
         return {
           core: instructions,
-          mode: "direct",
+          mode: toolMode,
           more,
           toolExtensions,
           context: turn.context,
@@ -358,7 +419,12 @@ export function agentBridge(args: Runtime): ServerBridge {
       },
     });
     server = runtime.server;
-    return runtime.bridge;
+    return {
+      ...runtime.bridge,
+      async unarchived(threadId: string) {
+        await scripts?.unarchived(threadId);
+      },
+    };
   }
   const ready = Promise.resolve(closing.get(directory)).then(() =>
     signal.aborted ? null : mount(),
@@ -381,10 +447,14 @@ export function agentBridge(args: Runtime): ServerBridge {
     args.pickers.delete(refresh);
     active.delete(providerId);
     lifetime.abort();
-    stopping = ready.then(async (runtime) => {
-      resources?.machines.dispose();
-      await runtime?.dispose?.();
-    });
+    stopping = (async () => {
+      try {
+        await (await ready)?.dispose?.();
+      } finally {
+        resources?.machines.dispose();
+        await scripts?.close();
+      }
+    })();
     closing.set(directory, stopping);
     void stopping.then(
       () => {
@@ -415,12 +485,16 @@ export function agentBridge(args: Runtime): ServerBridge {
       return (await live()).threadResume(p);
     },
     async turnStart(p) {
-      const enabled = await permissions(p.threadId);
-      return (await live()).turnStart(
-        enabled.pluginTools
-          ? p
-          : { ...p, dynamicTools: [], dynamicToolNamespaces: [] },
-      );
+      const turn = await authorizedTurn(p);
+      return (await live()).turnStart(turn);
+    },
+    async turnSteer(p) {
+      const turn = await authorizedTurn(p);
+      return (await live()).turnSteer!(turn);
+    },
+    async backgroundScriptStop(p) {
+      await allowed(p.threadId);
+      return (await live()).backgroundScriptStop!(p);
     },
     async threadStop(p) {
       return (await live()).threadStop(p);

@@ -23,6 +23,7 @@ import {
 import { obj, str } from "@earendil-works/pi-schema";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import type { ServerBridgeHost } from "@get-bb/plugin";
 import {
   defineAgentDocument,
   agentTool,
@@ -1673,7 +1674,17 @@ describe("plugin agent bridge on the wire", () => {
       await rig.close();
     }
   });
-  function fixture(ref: ModelRef, profile: AgentProfile) {
+  function fixture(
+    ref: ModelRef,
+    profile: AgentProfile,
+    optionsForAgent: {
+      sdk?: () => unknown;
+      approve?: ServerBridgeHost["requestInteraction"];
+      dynamicTools?: OfferedPluginTool[];
+      callTool?: ServerBridgeHost["callTool"];
+      check?: (threadId: string) => void;
+    } = {},
+  ) {
     const directory = mkdtempSync(join(tmpdir(), "agent-bridge-"));
     const captured: CapturedRequest[] = [];
     const label = { label: "" };
@@ -1681,6 +1692,7 @@ describe("plugin agent bridge on the wire", () => {
     const { models, resolved } = buildMockModels(ref, captured, label, calls);
     const boundaries: string[] = [];
     const threadId = "thr_agent";
+    const jobs = new Map<string, string>();
     const options = {
       permissionMode: "full",
       permissionScope: "full",
@@ -1694,6 +1706,7 @@ describe("plugin agent bridge on the wire", () => {
       profile,
       check: async (id) => {
         expect(id).toBe(threadId);
+        optionsForAgent.check?.(id);
       },
       actAs: async (who, run) => {
         expect(who).toEqual({ thread: threadId });
@@ -1712,16 +1725,27 @@ describe("plugin agent bridge on the wire", () => {
       },
       host: {
         emit: (_, batch) => {
-          for (const d of batch)
+          for (const d of batch) {
             if (d.kind === "turn.boundary") boundaries.push(d.status);
+            if (
+              (d.kind === "item.open" || d.kind === "item.close") &&
+              d.item.type === "backgroundTask" &&
+              d.item.script
+            )
+              jobs.set(d.item.script.jobId, d.item.taskStatus);
+          }
         },
         modelsChanged: () => {},
-        async requestInteraction() {
-          throw Error("Unexpected question");
-        },
-        async callTool() {
-          throw Error("Unexpected plugin tool");
-        },
+        requestInteraction:
+          optionsForAgent.approve ??
+          (async () => {
+            throw Error("Unexpected question");
+          }),
+        callTool:
+          optionsForAgent.callTool ??
+          (async () => {
+            throw Error("Unexpected plugin tool");
+          }),
         async readAttachment() {
           throw Error("Unexpected attachment");
         },
@@ -1732,7 +1756,9 @@ describe("plugin agent bridge on the wire", () => {
       async shrink() {
         throw Error("Unexpected attachment");
       },
-      search: waitTool,
+      search: { ...waitTool, tool: { ...waitTool.tool, name: "web_search" } },
+      sdk: optionsForAgent.sdk ?? (() => ({})),
+      held: async () => false,
       log: () => {},
       active: new Map(),
       pickers: new Set(),
@@ -1741,6 +1767,9 @@ describe("plugin agent bridge on the wire", () => {
       captured,
       calls,
       api: resolved.api,
+      bridge,
+      jobs,
+      threadId,
       async run(...inputs: string[]) {
         const { providerThreadId } = await bridge.threadStart({
           threadId,
@@ -1754,7 +1783,7 @@ describe("plugin agent bridge on the wire", () => {
             threadId,
             providerThreadId,
             options,
-            dynamicTools: [],
+            dynamicTools: optionsForAgent.dynamicTools ?? [],
             clientRequestId: "creq_" + String(i + 2).repeat(10),
             input: [{ type: "text", text, mentions: [] }],
           });
@@ -1835,6 +1864,198 @@ describe("plugin agent bridge on the wire", () => {
       },
     );
   }
+  it.each(["both", "code-only"] as const)(
+    "reviews each nested SDK use in %s, including revocation while awaiting approval",
+    async (toolMode) => {
+      let enabled = true;
+      const list = vi.fn(async () => [{ id: "thr_mine" }]);
+      const questions: string[] = [];
+      const rig = fixture(
+        { provider: "anthropic", modelId: "claude-opus-5-5" },
+        {
+          instructions: "Use scripts.",
+          runtime: { toolMode, backgroundJobs: true },
+          capabilities: () => ({ bbSdk: enabled }),
+        },
+        {
+          sdk: () => ({ threads: { list } }),
+          async approve({ threadId, payload }) {
+            expect(threadId).toBe("thr_agent");
+            if (payload.kind !== "user_question")
+              throw Error("Unexpected interaction");
+            questions.push(payload.questions[0]!.prompt);
+            if (questions.length === 3) enabled = false;
+            return {
+              kind: "user_answer",
+              answers: {
+                authorize: {
+                  selected: [questions.length === 2 ? "deny" : "allow"],
+                },
+              },
+            };
+          },
+        },
+      );
+      try {
+        rig.calls.set("run", {
+          name: "codemode",
+          id: "call_script",
+          input: {
+            code: `
+          await tools.jobs_list({});
+          await tools.bb({method:"help"});
+          const own = await tools.bb({method:"self"});
+          const results = [];
+          for(let i=0;i<3;i++) {
+            try { results.push(await tools.bb({method:"threads.list", args:{limit:i+1}})); }
+            catch (e) { results.push(e.message); }
+          }
+          return [own,results];`,
+          },
+        });
+        await rig.run("run");
+        expect(questions).toHaveLength(3);
+        questions.forEach((question, i) => {
+          expect(question).toContain("threads.list");
+          expect(question).toContain('"limit": ' + (i + 1));
+        });
+        expect(list).toHaveBeenCalledTimes(1);
+        const result = JSON.stringify(rig.captured.at(-1)?.body);
+        expect(result).toContain("thr_mine");
+        expect(result).toContain("thr_agent");
+        expect(result).toContain("declined");
+        expect(result).toContain("capability disabled: bbSdk");
+        const offered = JSON.stringify(rig.captured[0]?.body.tools);
+        expect(offered).toContain("codemode");
+        expect(offered.includes('"name":"jobs_stop"')).toBe(
+          toolMode === "both",
+        );
+      } finally {
+        await rig.close();
+      }
+    },
+  );
+
+  it("rechecks the thread owner after approving a nested plugin call", async () => {
+    let owner = true;
+    const callTool = vi.fn(async () => ({ success: true, contentItems: [] }));
+    const rig = fixture(
+      { provider: "anthropic", modelId: "claude-opus-5-5" },
+      {
+        instructions: "Use scripts.",
+        runtime: { toolMode: "both" },
+        capabilities: { pluginTools: true },
+      },
+      {
+        check() {
+          if (!owner) throw Error("Owner changed");
+        },
+        async approve() {
+          owner = false;
+          return {
+            kind: "user_answer",
+            answers: { authorize: { selected: ["allow"] } },
+          };
+        },
+        dynamicTools: [
+          {
+            name: "inspect",
+            description: "Inspect",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+        callTool,
+      },
+    );
+    try {
+      rig.calls.set("run", {
+        name: "codemode",
+        id: "call_inspect",
+        input: { code: "return await tools.inspect({});" },
+      });
+      await rig.run("run");
+      expect(JSON.stringify(rig.captured.at(-1)?.body)).toContain(
+        "Owner changed",
+      );
+      expect(callTool).not.toHaveBeenCalled();
+    } finally {
+      await rig.close();
+    }
+  });
+
+  it("checks a detached SDK call and routes the completion to the same agent", async () => {
+    const list = vi.fn(async () => [{ id: "thr_background" }]);
+    const prompts: string[] = [];
+    const rig = fixture(
+      { provider: "anthropic", modelId: "claude-opus-5-5" },
+      {
+        instructions: "Use scripts.",
+        runtime: { toolMode: "both", backgroundJobs: true },
+        capabilities: { bbSdk: true },
+      },
+      {
+        sdk: () => ({ threads: { list } }),
+        async approve({ threadId }) {
+          prompts.push(threadId);
+          return {
+            kind: "user_answer",
+            answers: { authorize: { selected: ["allow"] } },
+          };
+        },
+      },
+    );
+    try {
+      rig.calls.set("run", {
+        name: "codemode",
+        id: "call_background",
+        input: {
+          yield_after_ms: 0,
+          code: 'await tools.wait({seconds:0.25}); return await tools.bb({method:"threads.list",args:{limit:1}});',
+        },
+      });
+      await rig.run("run");
+      await vi.waitFor(
+        () =>
+          expect(JSON.stringify(rig.captured.at(-1)?.body)).toContain(
+            "thr_background",
+          ),
+        { timeout: 5000 },
+      );
+      expect(prompts).toEqual([rig.threadId]);
+      expect(list).toHaveBeenCalledTimes(1);
+    } finally {
+      await rig.close();
+    }
+  }, 10000);
+
+  it("hands off a script without a question and stops its background task through the agent bridge", async () => {
+    const rig = fixture(
+      { provider: "anthropic", modelId: "claude-opus-5-5" },
+      {
+        instructions: "Run a script.",
+        runtime: { toolMode: "both", backgroundJobs: true },
+      },
+    );
+    try {
+      rig.calls.set("run", {
+        name: "codemode",
+        id: "call_wait",
+        input: { code: "await tools.wait({seconds: 30});", yield_after_ms: 0 },
+      });
+      await rig.run("run");
+      await vi.waitFor(() =>
+        expect([...rig.jobs.values()]).toEqual(["running"]),
+      );
+      const jobId = [...rig.jobs.keys()][0]!;
+      await expect(
+        rig.bridge.backgroundScriptStop!({ threadId: rig.threadId, jobId }),
+      ).resolves.toEqual({ stopped: true });
+      await vi.waitFor(() => expect(rig.jobs.get(jobId)).toBe("stopped"));
+    } finally {
+      await rig.close();
+    }
+  });
+
   it("gates typed tools, observes results and usage, and scopes callbacks to the thread", async () => {
     const executed: string[] = [];
     const outcomes: boolean[] = [];

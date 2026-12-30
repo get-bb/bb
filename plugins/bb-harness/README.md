@@ -538,9 +538,10 @@ declarations can invalidate a provider's prefix cache.
 | skills      | skill                                                                                                        |
 | browser     | browser: open, run, close for a thread-owned headless BB Browser Automation session on a full-access machine |
 | pluginTools | dynamic tools offered by installed plugins for this provider and thread                                      |
+| bbSdk       | bb: scoped discovery, project and thread reads only                                                          |
 | subagents   | delegate, delegated_work                                                                                     |
 
-Except for web search, the harness asks the owner to approve each built-in or
+Except for web search and bb self/help, the harness asks the owner to approve each built-in or
 dynamic call with its arguments. Oversized requests are refused rather than
 truncated. Permission is rechecked after approval, even on a scheduled turn.
 Disabling a tool does not undo or cancel work already started. This is not
@@ -555,6 +556,22 @@ not inherit the parent's capability restrictions. The child ID is recorded
 in a conversation document (last 32); access to output also checks current
 parentage. Spawning and recording the ID are not one transaction. Don't retry
 an uncertain spawn: inspect the native thread tree.
+
+### Scripts and message delivery for agent providers
+
+`createBridge` profiles default to direct tools and ordinary streaming. Independent opt-ins:
+
+```ts
+runtime: { toolMode: "both", backgroundJobs: true },
+capabilities: { bbSdk: true },
+delivery: { mode: "final", quietResponse: "NO_UPDATE" },
+```
+
+Choose `direct`, `both` or `code-only`. Scripts can call only exposed tools. Script orchestration, output paging and job management don't require confirmation; nested privileged tools still do. Background scripts use the shared worker limit, provider-specific storage and conversation-scoped job access. A yielded job can report later, while ordinary messages can steer the active run. A background call that needs approval cannot proceed without it.
+
+Enable `bbSdk` with `both` or `code-only` to call `tools.bb` from scripts. The scoped `bb` tool is **not** the full harness SDK. It offers `self`, `help`, project list/get, thread-section list, and thread list/get/search/count/listRunning/childSummary/conversationOutline/output and background-task list. Discovery and results use the restricted catalog. Thread text can contain sensitive information. No service dispatch, writes, settings or machine APIs are exposed through this tool.
+
+Final delivery projects only the settled assistant answer as chat. Tool activity, usage, failures and approvals still use normal thread events. An exact trimmed quiet response is suppressed only for an all-`agent-only` input with no accepted steer. A silent agent-only completion carries `quiet: true` on `thread.idle` so notification consumers can skip it. This does not erase the turn. For a compact native activity disclosure, set `completedTurnDisplay: "flat"` on the provider and `activity: "compact"` on its `ctx.shell.providerIcon.add` registration.
 
 ### Durable conversation state
 

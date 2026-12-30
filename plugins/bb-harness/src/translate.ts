@@ -2,6 +2,7 @@ import {
   COMPACTION_PRESENTATION,
   type ThreadDelta,
 } from "@get-bb/plugin/provider-bridge";
+import type { AgentProfile } from "../contract.js";
 import type { NestedCallsOfConversation } from "./nested-calls.js";
 import { shownPicturesOf } from "./shown-pictures.js";
 
@@ -118,6 +119,7 @@ export function withoutHarnessBlock(
     .join("\n");
 }
 
+export const AGENT_ONLY_ENTRY_KIND = "bb.agent-only";
 export const STEER_ENTRY_KIND = "bb.steer";
 export const NOTICE_ENTRY_KIND = "bb.notice";
 export const NOTICE_REQUEST_PREFIX = "bb-notice:";
@@ -220,7 +222,7 @@ export interface RunView {
 }
 
 export type RunOutcome =
-  | { status: "completed" }
+  | { status: "completed"; answer?: number }
   | { status: "interrupted" }
   | { status: "failed"; message: string };
 
@@ -320,6 +322,7 @@ function sumUsage(
 }
 
 export interface RunTranslatorArgs {
+  delivery?: AgentProfile["delivery"];
   clientRequestId: string | null;
   contextWindow: number | null;
   presenterFor: (toolName: string) => ToolPresenter;
@@ -423,6 +426,9 @@ export class RunTranslator {
       return [];
     }
     const out = this.sync(view);
+    if (this.#args.delivery && outcome.status === "completed") {
+      this.#deliver(view, outcome.answer, out);
+    }
     for (const [key, item] of this.#items) {
       if (item.closed) {
         continue;
@@ -507,7 +513,7 @@ export class RunTranslator {
       });
     }
     out.push({ kind: "turn.open" });
-    if (this.#args.providerInput !== undefined) {
+    if (this.#args.providerInput !== undefined && !this.#args.delivery) {
       out.push({ kind: "input.provider", text: this.#args.providerInput });
     }
     for (const warning of this.#args.warnings ?? []) {
@@ -530,7 +536,11 @@ export class RunTranslator {
   #entry(entry: TranscriptEntry, view: RunView, out: ThreadDelta[]): void {
     this.#steer(steerRequestIdOf(entry), out);
     if (entry.kind === NOTICE_ENTRY_KIND) {
-      if (typeof entry.data?.text === "string" && entry.data.text !== "") {
+      if (
+        !this.#args.delivery &&
+        typeof entry.data?.text === "string" &&
+        entry.data.text !== ""
+      ) {
         out.push({ kind: "input.provider", text: entry.data.text });
       }
       return;
@@ -573,6 +583,37 @@ export class RunTranslator {
     }
   }
 
+  #deliver(
+    view: RunView,
+    answer: number | undefined,
+    out: ThreadDelta[],
+  ): void {
+    const entry = view.entries.find(
+      (e) => e.id === answer && e.kind === "pi.assistant",
+    );
+    const message = entry?.model?.[0];
+    if (!message || entry?.byTaskId === undefined) return;
+    const text = messageText(message);
+    const quiet = this.#args.delivery?.quietResponse;
+    if (
+      quiet &&
+      text.trim() === quiet &&
+      this.#acceptedSteers.size === 0 &&
+      view.entries.some(
+        (e) =>
+          e.id === this.#args.startEntryId && e.kind === AGENT_ONLY_ENTRY_KIND,
+      )
+    )
+      return;
+    this.#text(
+      "message:" + entry.byTaskId + ":final",
+      "agentMessage",
+      text,
+      true,
+      out,
+    );
+  }
+
   #assistant(
     generationTask: number,
     message: TranscriptMessage,
@@ -583,6 +624,17 @@ export class RunTranslator {
     blocks.forEach((block, index) => {
       const complete = settled || index < blocks.length - 1;
       if (block.type === "text") {
+        if (this.#args.delivery) {
+          if (settled && message.stopReason === "toolUse")
+            this.#text(
+              "commentary:" + generationTask + ":" + index,
+              "reasoningText",
+              block.text ?? "",
+              true,
+              out,
+            );
+          return;
+        }
         this.#text(
           `message:${generationTask}:${index}`,
           "agentMessage",

@@ -28,6 +28,7 @@ import {
   ECHO_PROVIDER,
 } from "./echo-model.js";
 import { promptText, type MessageOf } from "./attachments.js";
+import type { AgentProfile } from "../contract.js";
 import {
   ConversationThreadDoc,
   PI_CONTEXT,
@@ -51,6 +52,7 @@ import {
 } from "./script-jobs.js";
 import type { ScriptOutputs } from "./script-outputs.js";
 import {
+  AGENT_ONLY_ENTRY_KIND,
   COMPACTION_ENTRY_KIND,
   compactionClosed,
   compactionOpened,
@@ -102,6 +104,7 @@ export interface PiBridge extends ServerBridge {
 }
 
 export interface PiBridgeArgs {
+  delivery?: AgentProfile["delivery"];
   harness: ServerHarness;
   host: ServerBridgeHost;
   log: (message: string, detail?: unknown) => void;
@@ -211,7 +214,10 @@ function outcomeOf(
   view: RunView,
 ): RunOutcome {
   if (settled.status === "done") {
-    return { status: "completed" };
+    return {
+      status: "completed",
+      answer: settled.type === "input" ? settled.answer : undefined,
+    };
   }
   if (settled.reason === "aborted") {
     return { status: "interrupted" };
@@ -600,6 +606,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       conversationId: conversation.id,
       submissionId: record.id,
       translator: new RunTranslator({
+        delivery: args.delivery,
         clientRequestId: record.requestId?.startsWith(NOTICE_REQUEST_PREFIX)
           ? null
           : (record.requestId ?? clientRequestId),
@@ -929,6 +936,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         conversationId: conversation.id,
         submissionId: record.id,
         translator: new RunTranslator({
+          delivery: args.delivery,
           clientRequestId: null,
           contextWindow:
             agent.model === undefined ? null : windowOf(agent.model),
@@ -1112,6 +1120,11 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       const submission = await conversation.submit(
         {
           ...message.input,
+          ...(args.delivery &&
+          params.input.length > 0 &&
+          params.input.every((part) => part.visibility === "agent-only")
+            ? { entry: { kind: AGENT_ONLY_ENTRY_KIND } }
+            : {}),
           whenBusy: "reject",
         },
         PI_CONTEXT,
@@ -1126,6 +1139,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         conversationId: conversation.id,
         submissionId: record.id,
         translator: new RunTranslator({
+          delivery: args.delivery,
           clientRequestId: params.clientRequestId,
           contextWindow: windowOf(model),
           presenterFor: presentersOf(conversation.id),
