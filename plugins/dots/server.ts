@@ -546,7 +546,7 @@ export default definePlugin({
     ctx.providers.register({
       id: ctx.pluginId,
       displayName: "Dots",
-      icon: "Orbit",
+      icon: "MessageSquare",
       placement: "server",
       visibility: "linked",
       strings: {

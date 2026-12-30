@@ -12,7 +12,7 @@
     "name": "Dots [Experimental]",
     "description": "Sync your ChatGPT Dots conversations to personal threads.",
     "branding": {
-      "icon": "Orbit"
+      "icon": "MessageSquare"
     },
     "server": "./server.ts",
     "app": "./app.tsx",
