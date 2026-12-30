@@ -107,6 +107,30 @@ it("renders the caller's fallback glyph when the provider declares none", () => 
   expect(view.container.querySelector("[data-override]")).toBeNull();
 });
 
+it("keeps a plugin's icon from growing its box, which WebKit makes 300px wide for an SVG without a width", () => {
+  const icon = (
+    <ProviderIcon
+      providerKind="agent"
+      provider={{ id: "acme" }}
+      aria-label="Acme"
+    />
+  );
+  const view = render(icon);
+  const box = () => view.getByRole("img", { name: "Acme" });
+  expect(box().classList.contains("min-w-max")).toBe(true);
+  register((app) => {
+    app.slots.experimental_providerIcon({
+      providerKind: "agent",
+      providerId: "acme",
+      icon: ({ className }) => (
+        <svg className={className} viewBox="0 0 24 24" />
+      ),
+    });
+  });
+  expect(box().querySelector("svg.size-full")).not.toBeNull();
+  expect(box().classList.contains("min-w-max")).toBe(false);
+});
+
 it("resolves environment provider overrides through EnvironmentProviderIcon", () => {
   register((app) =>
     app.slots.experimental_providerIcon({
