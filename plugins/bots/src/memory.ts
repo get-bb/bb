@@ -1,16 +1,30 @@
+import { isUint8Array } from "node:util/types";
 import { Worker } from "node:worker_threads";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import { memoryResult } from "./contract.js";
 
+const entry = z.strictObject({
+  path: z.string().startsWith("/home/bot/").max(1024),
+  modified: z.number().int(),
+  data: z.custom<Uint8Array>(isUint8Array).nullable(),
+});
+const stored = entry.extend({
+  data: z.union([
+    entry.shape.data,
+    z.string().transform((value) => Buffer.from(value, "base64")),
+  ]),
+});
 const response = memoryResult.extend({
-  image: z
-    .string()
-    .max(3 * 1024 * 1024)
-    .nullable(),
+  changes: z.array(entry),
+  removed: z.array(entry.shape.path),
 });
 
-async function execute(command: string, image: string, signal: AbortSignal) {
+async function execute(
+  command: string,
+  files: z.infer<typeof entry>[],
+  signal: AbortSignal,
+) {
   signal.throwIfAborted();
   const url = new URL(
     import.meta.url.endsWith(".ts")
@@ -19,12 +33,20 @@ async function execute(command: string, image: string, signal: AbortSignal) {
     import.meta.url,
   );
   const worker = new Worker(url, {
-    workerData: { command, image },
+    workerData: { command, files },
+    transferList: files.flatMap(({ data }) =>
+      data && data.byteLength >= 16384 && data.buffer instanceof ArrayBuffer
+        ? [data.buffer]
+        : [],
+    ),
     env: {},
     execArgv: [],
-    resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
+    resourceLimits: {
+      maxOldGenerationSizeMb: 192,
+      maxYoungGenerationSizeMb: 16,
+    },
   });
-  const stop = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+  const stop = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
   const terminate = () => {
     void worker.terminate();
   };
@@ -46,13 +68,28 @@ async function execute(command: string, image: string, signal: AbortSignal) {
 }
 
 export function createMemoryComputer(db: Database.Database) {
-  const load = db
-    .prepare("SELECT image FROM bot_memory_home WHERE thread=? AND owner=?")
-    .pluck();
-  const save =
-    db.prepare(`INSERT INTO bot_memory_home(thread,owner,image) VALUES(?,?,?)
-    ON CONFLICT(thread) DO UPDATE SET image=excluded.image WHERE owner=excluded.owner`);
-  const remove = db.prepare("DELETE FROM bot_memory_home WHERE thread=?");
+  const load = db.prepare(
+    "SELECT path,modified,data FROM bot_memory_files WHERE thread=? AND owner=? ORDER BY path",
+  );
+  const put =
+    db.prepare(`INSERT INTO bot_memory_files(thread,owner,path,modified,data) VALUES(?,?,?,?,?)
+    ON CONFLICT(thread,path) DO UPDATE SET modified=excluded.modified,data=excluded.data WHERE owner=excluded.owner`);
+  const unlink = db.prepare(
+    "DELETE FROM bot_memory_files WHERE thread=? AND owner=? AND path=?",
+  );
+  const save = db.transaction(
+    (thread: string, owner: string, result: z.infer<typeof response>) => {
+      for (const path of result.removed) unlink.run(thread, owner, path);
+      for (const file of result.changes) {
+        if (
+          put.run(thread, owner, file.path, file.modified, file.data)
+            .changes !== 1
+        )
+          throw new Error("Cannot save this Bot’s memory home.");
+      }
+    },
+  );
+  const remove = db.prepare("DELETE FROM bot_memory_files WHERE thread=?");
   let tail = Promise.resolve();
   const pending = new Map<AbortController, string>();
   function cancel(thread: string) {
@@ -80,14 +117,15 @@ export function createMemoryComputer(db: Database.Database) {
       const job = tail.then(async () => {
         signal.throwIfAborted();
         const owner = await authorize();
-        const previous = z.string().parse(load.get(thread, owner) ?? "[]");
-        const { image, ...result } = await execute(command, previous, signal);
+        const files = z.array(stored).parse(load.all(thread, owner));
+        const result = await execute(command, files, signal);
         if ((await authorize()) !== owner)
           throw new Error("Bot owner changed.");
         signal.throwIfAborted();
-        if (image !== null && save.run(thread, owner, image).changes !== 1)
-          throw new Error("Cannot save this Bot’s memory home.");
-        return result;
+        if (result.changes.length || result.removed.length)
+          save.immediate(thread, owner, result);
+        const { stdout, stderr, exitCode } = result;
+        return { stdout, stderr, exitCode };
       });
       tail = job.then(
         () => {},

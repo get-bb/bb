@@ -42,7 +42,7 @@ bb bots memory-bash <thread> 'mkdir -p work && echo "Proof approved" > work/laun
 bb bots memory-bash <thread> 'rg Proof work'
 ```
 
-Service: `bb--bots` 2.2, `memoryBash(threadId, {command})` returns `{stdout, stderr, exitCode}`. Requires learning, Files and Shell enabled and an unarchived Bot. Limit: 1 MiB including paths and 512 entries. Clear individual files with `rm`; turning off learning does not erase them.
+Service: `bb--bots` 2.2, `memoryBash(threadId, {command})` returns `{stdout, stderr, exitCode}`. Requires learning, Files and Shell enabled and an unarchived Bot. Limit: 64 MiB including paths and 16,384 files and directories combined. Read large files in pieces; command output is capped at 32 KiB. Clear individual files with `rm`; turning off learning does not erase them.
 
 ## Memory, goals and follow-ups
 

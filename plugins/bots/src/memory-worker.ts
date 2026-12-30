@@ -1,34 +1,36 @@
+import { isUint8Array } from "node:util/types";
 import { parentPort, workerData } from "node:worker_threads";
 import { Bash, InMemoryFs } from "just-bash/browser";
 import { z } from "zod";
 
 const home = "/home/bot";
-const capacity = 1024 * 1024;
+const capacity = 64 * 1024 * 1024;
+const maxEntries = 16384;
 const entry = z.strictObject({
   path: z
     .string()
     .startsWith(home + "/")
     .max(1024),
   modified: z.number().int(),
-  data: z.string().nullable(),
+  data: z.custom<Uint8Array>(isUint8Array).nullable(),
 });
-const snapshot = z.array(entry).max(512);
-const { command, image } = z
+const { command, files } = z
   .strictObject({
     command: z.string(),
-    image: z.string(),
+    files: z.array(entry).max(maxEntries),
   })
   .parse(workerData);
 
 const fs = new InMemoryFs(undefined, { maxTotalBytes: 2 * capacity });
 await fs.mkdir(home, { recursive: true });
 await fs.mkdir("/tmp", { recursive: true });
-for (const file of snapshot.parse(JSON.parse(image))) {
+const previous = new Map(files.map((file) => [file.path, file]));
+for (const file of files) {
   if (fs.resolvePath("/", file.path) !== file.path)
     throw new Error("Invalid memory file path.");
   if (file.data === null) await fs.mkdir(file.path, { recursive: true });
   else
-    fs.writeFileSync(file.path, Buffer.from(file.data, "base64"), undefined, {
+    fs.writeFileSync(file.path, file.data, undefined, {
       mtime: new Date(file.modified),
     });
 }
@@ -40,11 +42,12 @@ const bash = new Bash({
   executionLimitProfile: "hardened",
   executionLimits: {
     maxCommandCount: 1000,
-    maxLoopIterations: 1000,
-    maxExecutionTimeMs: 3000,
+    maxLoopIterations: 100000,
+    maxExecutionTimeMs: 10000,
     maxOutputSize: 32768,
-    maxLiveBytes: 16 * capacity,
-    maxStringLength: 2 * capacity,
+    maxInputBytes: 2 * capacity,
+    maxLiveBytes: 2 * capacity,
+    maxStringLength: capacity,
   },
   commands: [
     "echo",
@@ -89,38 +92,42 @@ const bash = new Bash({
   ],
 });
 
-async function save() {
+const changes: z.infer<typeof entry>[] = [];
+const { stdout, stderr, exitCode } = await bash.exec(command);
+if (exitCode === 0) {
   if ((await fs.exists(home)) && !(await fs.lstat(home)).isDirectory)
     throw new Error("Cannot replace the memory home with a file.");
-  const files: z.infer<typeof entry>[] = [];
   let bytes = 0;
-  for (const path of fs
-    .getAllPaths()
-    .filter((p) => p.startsWith(home + "/"))
-    .sort()) {
+  let count = 0;
+  for (const path of fs.getAllPaths()) {
+    if (!path.startsWith(home + "/")) continue;
     const stat = await fs.lstat(path);
     bytes += stat.size + Buffer.byteLength(path);
-    if (bytes > capacity || files.length >= 512 || path.length > 1024)
+    count++;
+    if (bytes > capacity || count > maxEntries || path.length > 1024)
       throw new Error(
-        "Memory home is full (1 MiB, 512 entries, 1024 characters per path). No changes saved.",
+        "Memory home is full (64 MiB, 16,384 entries, 1024 characters per path). No changes saved.",
       );
     if (stat.isSymbolicLink) throw new Error("Memory links are not supported.");
-    files.push({
-      path,
-      modified: stat.isDirectory ? 0 : stat.mtime.getTime(),
-      data: stat.isDirectory
-        ? null
-        : Buffer.from(await fs.readFileBuffer(path)).toString("base64"),
-    });
+    const old = previous.get(path);
+    previous.delete(path);
+    const modified = stat.isDirectory ? 0 : stat.mtime.getTime();
+    const data = stat.isDirectory ? null : await fs.readFileBuffer(path);
+    if (
+      old &&
+      old.modified === modified &&
+      (data === old.data ||
+        (data && old.data && Buffer.compare(data, old.data) === 0))
+    )
+      continue;
+    changes.push({ path, modified, data });
   }
-  return JSON.stringify(files);
 }
 
-const { stdout, stderr, exitCode } = await bash.exec(command);
-const next = exitCode === 0 ? await save() : image;
 parentPort?.postMessage({
   stdout,
   stderr,
   exitCode,
-  image: next === image ? null : next,
+  changes,
+  removed: exitCode === 0 ? [...previous.keys()] : [],
 });
