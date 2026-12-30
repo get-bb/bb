@@ -7289,7 +7289,7 @@ here, the log of who gave whom access, and who may use a machine or a plugin. Th
 plugin API has it as the experimental service `Sharing`. Plugins that only want to
 know who the caller is use `People`, which is stable and small on purpose.
 
-`writeNote` writes to the people in a thread without starting its agent. `questions`
+`writeNote` posts to the Share plugin’s human-only chat, separate from the agent timeline. `questions`
 lists what agents wait for, and whose message each question is about. `setMachines`
 chooses the machines that everyone who can write to a shared thread can use through its
 agents.
@@ -7301,7 +7301,7 @@ A plugin that sends the answer on needs it, or the answer counts as the owner's.
 Docs: `bb guide people` (`packages/templates/src/templates/bb-guide-people.md`).
 
 Core callers: `bb people`, and bb's own Share plugin, which is the page People, the
-share dialog, the box to write to people and the faces in the sidebar.
+share dialog, thread chat and the faces in the sidebar.
 
 Before stabilization, decide whether outside plugins should give access at all, or
 only open bb's own share dialog. What a plugin calls here runs with the rights of

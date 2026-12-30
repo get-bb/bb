@@ -31,6 +31,7 @@ import {
   type ShareMachineRequest,
   type SharedThingsResponse,
 } from "@bb/server-contract";
+import { createPluginsArea } from "./plugins.js";
 import type { DpopSigner } from "../dpop.js";
 import {
   decimalQueryValue,
@@ -109,7 +110,6 @@ export interface ExperimentalPeopleArea {
   shareMachine(
     args: { hostId: string } & ShareMachineRequest,
   ): Promise<OperationResponse>;
-  /** Writes to the people in a thread. The agent gets it with the next message to it. */
   writeNote(args: {
     threadId: string;
     text: string;
@@ -279,11 +279,12 @@ export function createPeopleArea(
       );
     },
     async writeNote({ text, threadId }) {
-      return operationResponseSchema.parse(
-        await transport.readJson(
-          people().notes.$post({ json: { text, threadId } }),
-        ),
-      );
+      return createPluginsArea(args).callService({
+        service: "bb--share",
+        member: "sendMessage",
+        input: { threadId, text },
+        outputSchema: operationResponseSchema,
+      });
     },
     async setPluginAudience({ audience, pluginId }) {
       return operationResponseSchema.parse(

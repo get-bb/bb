@@ -355,7 +355,6 @@ function computeTimelineRowRenderSignature(row: ThreadTimelineViewRow): string {
           row.status,
           row.systemKind,
           row.operationKind,
-          row.operationKind === "generic" ? row.senderUserId : null,
           row.operationKind === "parent-change"
             ? row.parentChange.action
             : null,

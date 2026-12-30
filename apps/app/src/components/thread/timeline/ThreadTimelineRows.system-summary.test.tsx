@@ -44,20 +44,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("shows what people write to each other as a message", () => {
-  renderRow({
-    ...systemRow({
-      title: "Message to people here",
-      detail: "Is the plan ok?",
-      operationKind: "generic",
-    }),
-    senderUserId: "usr_me",
-  } as TimelineRow);
-  expect(screen.getByText("Is the plan ok?")).toBeTruthy();
-  expect(screen.getByText("To people here")).toBeTruthy();
-  expect(screen.queryByText("Message to people here")).toBeNull();
-});
-
 describe("system summary overflow", () => {
   it("links a thread title through the target thread's project", () => {
     const targetThread = makeThreadListEntry({

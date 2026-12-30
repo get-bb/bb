@@ -107,7 +107,6 @@ import {
   type TimelineTitleActionResolver,
 } from "./TimelineTitleView.js";
 import { WorkRowBody } from "./TimelineRowDetails.js";
-import { PeopleNoteRow } from "./PeopleNoteRow.js";
 import { useOtherPerson } from "@/hooks/queries/people-queries";
 import { ToolCallDetailBlock } from "./ToolCallDetailBlock.js";
 import { TimelineDetailScroll } from "./TimelineDetailScroll.js";
@@ -1724,22 +1723,6 @@ function TimelineRowView({
     );
   }
 
-  if (
-    row.kind === "system" &&
-    row.systemKind === "operation" &&
-    row.operationKind === "generic" &&
-    row.senderUserId !== undefined
-  ) {
-    return (
-      <PeopleNoteRow
-        continuesRun={continuesRun}
-        senderUserId={row.senderUserId}
-        text={row.detail ?? ""}
-        timestamp={row.startedAt}
-      />
-    );
-  }
-
   const sentThreadMessage =
     row.kind === "work" && row.workKind === "command"
       ? parseSentThreadMessage(row)
@@ -2192,12 +2175,7 @@ function writerOf(item: TimelineRowsListItem | undefined): string | undefined {
       ? row.senderUserId
       : undefined;
   }
-  return row.kind === "system" &&
-    row.systemKind === "operation" &&
-    row.operationKind === "generic" &&
-    row.senderUserId !== undefined
-    ? `note:${row.senderUserId}`
-    : undefined;
+  return undefined;
 }
 
 function continuesRunOfWriter(
