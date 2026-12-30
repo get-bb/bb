@@ -60,7 +60,7 @@ function TaskDetails({ item: t }: { item: Task }) {
         {cadence(t.everyMinutes)}
         {t.run && " · Started " + time(t.run.startedAt, true)}
       </p>
-      <p>{t.instructions}</p>
+      <p>{t.description}</p>
       {latest && (
         <p className="bots-last-check">
           <time dateTime={new Date(latest.at).toISOString()}>

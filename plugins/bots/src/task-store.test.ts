@@ -8,12 +8,13 @@ import { matchesRun } from "./task-runner.js";
 const start = 1000000;
 const spec = {
   title: "Printer",
-  instructions: "Check the proof",
+  description: "Check the proof",
+  code: 'return wake("Check");',
   everyMinutes: 5,
 };
 const key = ({ id, revision }: Task) => ({ id, revision });
-const checked = { outcome: "checked", summary: "Still waiting" } as const;
-const ok = { failed: false, text: "Missing report" };
+const checked = { complete: false, message: "proof" } as const;
+const ok = { failed: false, text: "Still waiting" };
 function setup() {
   const db = new Database(":memory:");
   onTestFinished(() => {
@@ -49,8 +50,23 @@ test("each task has its own revision, cadence and history, scoped to owner and t
   expect(run.id).toBe(second.id);
   expect(publicTask(run).run).toEqual({ startedAt: start + 3 });
   expect(reloaded.claim("t", "owner", 22, start + 4)).toBeNull();
-  expect(() => reloaded.record("t", "owner", "wrong", checked)).toThrow();
-  reloaded.record("t", "owner", run.run!.id, checked);
+  const id = run.run!.id;
+  expect(reloaded.commitProgram("t", "owner", "wrong", {}, checked)).toBe(
+    false,
+  );
+  expect(reloaded.commitProgram("t", "owner", id, { count: 1 }, checked)).toBe(
+    true,
+  );
+  expect(reloaded.commitProgram("t", "owner", id, { count: 2 }, checked)).toBe(
+    false,
+  );
+  const restarted = taskStore(db);
+  const activeRun = restarted.current("t", "owner")!;
+  expect(activeRun.state).toEqual({ count: 1 });
+  expect(activeRun.run?.wake).toEqual(checked);
+  expect(publicTask(activeRun)).not.toHaveProperty("state");
+  expect(restarted.sending("t", "owner", id)).toBeTruthy();
+  expect(store.sending("t", "owner", id)).toBeNull();
   expect(store.settle("t", "owner", run.run!.id, ok, start + 920000)).toBe(
     true,
   );
@@ -61,15 +77,18 @@ test("each task has its own revision, cadence and history, scoped to owner and t
     text: "Still waiting",
     result: true,
   });
+  expect(paused.state).toEqual({});
   expect(paused.history[0].text).toBe("Paused");
   expect(store.pending(start + 930000)).toEqual([]);
 });
 
-test("pause and cancellation during a check never restart it; archive invalidates reports", () => {
+test("pause and cancellation during a check never restart it; archive invalidates claims", () => {
   const { store, read } = setup();
   const first = store.claim("t", "owner", 0, start)!;
   store.change("t", "owner", { action: "pause", ...key(first) });
-  store.record("t", "owner", first.run!.id, checked);
+  expect(
+    store.commitProgram("t", "owner", first.run!.id, { dirty: 1 }, checked),
+  ).toBe(false);
   store.settle("t", "owner", first.run!.id, ok, start + 1);
   expect(read().status).toBe("paused");
   const again = store.change("t", "owner", {
@@ -79,7 +98,9 @@ test("pause and cancellation during a check never restart it; archive invalidate
   store.change("t", "owner", { action: "run", ...key(again) }, start + 2);
   const next = store.claim("t", "owner", 10, start + 3)!;
   store.change("t", "owner", { action: "cancel", ...key(next) });
-  expect(() => store.record("t", "owner", next.run!.id, checked)).toThrow();
+  expect(store.commitProgram("t", "owner", next.run!.id, {}, checked)).toBe(
+    false,
+  );
   store.settle("t", "owner", next.run!.id, ok);
   expect(read().status).toBe("cancelled");
   store.change("t", "owner", { action: "create", ...spec }, start);
@@ -92,15 +113,26 @@ test("pause and cancellation during a check never restart it; archive invalidate
   expect(store.list("t", "owner")).toEqual([]);
 });
 
-test("an unreported or failed check blocks until explicitly resumed, and editing can make it one-off", () => {
+test("a failed check blocks until explicitly resumed, and editing can make it one-off", () => {
   const { store, read } = setup();
   const first = store.claim("t", "owner", 0, start)!;
-  store.settle("t", "owner", first.run!.id, ok);
+  expect(() =>
+    store.commitProgram(
+      "t",
+      "owner",
+      first.run!.id,
+      { oversize: "界".repeat(30000) },
+      checked,
+    ),
+  ).toThrow();
+  expect(read().state).toEqual({});
+  store.settle("t", "owner", first.run!.id, { failed: true, text: "Error" });
   expect(read().status).toBe("blocked");
   expect(store.pending()).toEqual([]);
   store.change("t", "owner", { action: "resume", ...key(read()) });
   const second = store.claim("t", "owner", 3, start)!;
-  store.record("t", "owner", second.run!.id, checked);
+  store.commitProgram("t", "owner", second.run!.id, { sent: true }, checked);
+  store.sending("t", "owner", second.run!.id);
   store.settle("t", "owner", second.run!.id, { failed: true, text: "Stopped" });
   expect(read().history[0].text).toBe("Stopped");
   const edited = store.change(
@@ -110,7 +142,8 @@ test("an unreported or failed check blocks until explicitly resumed, and editing
       action: "edit",
       ...key(read()),
       title: "Proof",
-      instructions: "Check once",
+      description: "Check once",
+      code: "return 1;",
     },
     start,
   );
@@ -118,8 +151,8 @@ test("an unreported or failed check blocks until explicitly resumed, and editing
   expect(edited.status).toBe("blocked");
   store.change("t", "owner", { action: "resume", ...key(edited) });
   const last = store.claim("t", "owner", 5, start)!;
-  store.record("t", "owner", last.run!.id, checked);
-  store.settle("t", "owner", last.run!.id, ok);
+  expect(last.state).toEqual({});
+  store.commitProgram("t", "owner", last.run!.id, {}, { complete: false });
   expect(read().status).toBe("completed");
   expect(store.pending()).toEqual([]);
 });

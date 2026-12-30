@@ -13,7 +13,7 @@ import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { ChatMessage } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
-import { Preferences, FollowUps } from "./app.js";
+import { Preferences } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
 
 afterEach(cleanup);
@@ -208,90 +208,13 @@ it("lets the owner edit, disable and clear automatic notes independently of memo
   expect(screen.getByLabelText("Memory")).toHaveProperty("value", "tea");
 });
 
-it("offers one-time follow-ups in local time without any recurring controls", () => {
-  const save = vi.fn();
-  const value = initial("bot");
-  render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
-  expect(screen.queryByLabelText("Recurring check-in")).toBeNull();
-  expect(screen.queryByLabelText("One-time follow-up")).toBeNull();
-  expect(screen.getByLabelText("Quiet follow-ups")).toHaveProperty(
-    "checked",
-    true,
-  );
-  fireEvent.click(screen.getByLabelText("Quiet follow-ups"));
-  fireEvent.change(screen.getByLabelText("Ongoing goal"), {
-    target: { value: " Watch for frost " },
-  });
-  fireEvent.click(screen.getByLabelText("One-time follow-up"));
-  fireEvent.change(screen.getByLabelText("Follow up at (local time)"), {
-    target: { value: "2027-01-02T09:30" },
-  });
-  fireEvent.change(screen.getByLabelText("Follow-up prompt"), {
-    target: { value: "Check forecast" },
-  });
-  click("Save");
-  expect(save).toHaveBeenCalledWith({
-    quiet: false,
-    goal: "Watch for frost",
-    followUp: {
-      at: new Date(2027, 0, 2, 9, 30).getTime(),
-      prompt: "Check forecast",
-    },
-  });
-});
-
-it("preserves precise times and pause state, edits the prompt and cancels a pending follow-up", () => {
-  const save = vi.fn();
-  const followUp = {
-    at: new Date(2027, 0, 2, 9, 30, 12, 123).getTime(),
-    prompt: "Check frost",
-  };
-  const value = { ...initial("bot"), paused: true, goal: "Garden", followUp };
-  render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
-  click("Save");
-  expect(save).toHaveBeenLastCalledWith({});
-  fireEvent.change(screen.getByLabelText("Follow-up prompt"), {
-    target: { value: "Check rain" },
-  });
-  click("Save");
-  expect(save).toHaveBeenLastCalledWith({
-    followUp: { ...followUp, prompt: "Check rain" },
-  });
-  fireEvent.click(screen.getByLabelText("One-time follow-up"));
-  click("Save");
-  expect(save).toHaveBeenLastCalledWith({ followUp: null });
-  fireEvent.change(screen.getByLabelText("Ongoing goal"), {
-    target: { value: "" },
-  });
-  click("Save");
-  expect(save).toHaveBeenLastCalledWith({ goal: "", followUp: null });
-});
-
-it("shows the pending follow-up and lets the owner cancel or resume it", () => {
-  const save = vi.fn();
-  const value = {
-    ...initial("bot"),
-    goal: "Garden",
-    paused: true,
-    followUpBudget: 2,
-    followUp: { at: 300000, prompt: "Check frost" },
-  };
-  render(<FollowUps value={value} onSave={save} />);
-  expect(screen.getByText(/Check frost/)).toBeTruthy();
-  expect(screen.getByText(/Automatic follow-ups left: 2/)).toBeTruthy();
-  expect(screen.getByText(/overdue follow-ups/)).toBeTruthy();
-  click("Cancel follow-up");
-  expect(save).toHaveBeenLastCalledWith({ followUp: null });
-  click("Resume follow-ups");
-  expect(save).toHaveBeenLastCalledWith({ paused: false });
-});
-
 it("shows just the task name and next time or status until expanded", () => {
   const item = {
     id: "one",
     revision: 4,
     title: "Brief",
-    instructions: "Send a launch brief",
+    description: "Send a launch brief",
+    code: 'return wake("Brief");',
     everyMinutes: 1440,
     run: null,
     nextAt: 10000,
@@ -319,7 +242,7 @@ it("shows just the task name and next time or status until expanded", () => {
   fireEvent.click(summary);
   expect(summary.closest("details")?.open).toBe(true);
   expect(screen.getByText("Daily")).toBeTruthy();
-  expect(screen.getByText(item.instructions)).toBeTruthy();
+  expect(screen.getByText(item.description)).toBeTruthy();
   expect(screen.getByText(/Last check/).parentElement?.textContent).toContain(
     "No blockers",
   );

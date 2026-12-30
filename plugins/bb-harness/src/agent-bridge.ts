@@ -467,7 +467,9 @@ export function agentBridge(args: Runtime): ServerBridge {
           signal,
           workers: args.workers,
           names: profile.programTools,
-          pluginTools: profile.programPluginTools,
+          pluginTools: profile.programPluginTools
+            ? runtime.pluginTools
+            : undefined,
           async check() {
             await allowed(threadId);
             if (args.toolMode() === "direct")

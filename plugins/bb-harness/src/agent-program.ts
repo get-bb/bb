@@ -15,7 +15,7 @@ import {
   SCRIPT_MEMORY_BYTES,
   type ScriptWorkers,
 } from "./code-mode.js";
-import { isPluginToolExtension } from "./plugin-tools.js";
+import { isPluginToolExtension, type PluginTools } from "./plugin-tools.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
 
 export const programPrefix = "bb-program:";
@@ -97,7 +97,7 @@ export async function executeProgram(args: {
   signal: AbortSignal;
   workers?: ScriptWorkers;
   names: readonly string[];
-  pluginTools?: boolean;
+  pluginTools?: PluginTools;
   check(): Promise<void>;
   forget(id: ConversationId, parent: string): void;
 }): Promise<AgentProgramResult> {
@@ -114,6 +114,7 @@ export async function executeProgram(args: {
   if (!conversation)
     throw new Error("Start the agent conversation before running a program.");
   const harness = await server.current();
+  await args.pluginTools?.restore(harness, conversation.id);
   const agent = await conversation.agent(PI_CONTEXT);
   const names = new Set(args.names);
   if (args.pluginTools) {
