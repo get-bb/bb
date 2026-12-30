@@ -110,11 +110,14 @@
     }
   },
   "bb--skills/view": {
-    "version": "1.0",
+    "version": "1.1",
     "members": {
+      "CreateButton": "component f64d1d730c1d",
+      "DetailView": "component f64d1d730c1d",
       "browse": "slot 38576924f34f",
       "openRegistrySkill": "local 38576924f34f",
-      "openSkill": "local 38576924f34f"
+      "openSkill": "local 38576924f34f",
+      "useSkillFile": "reactHook f64d1d730c1d"
     }
   },
   "bb--task-dependencies": {

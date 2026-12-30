@@ -776,6 +776,7 @@ export function collectPluginAppRegistrations(
     published?: boolean;
     added?: (slot: string, entry: object) => void;
     faked?: (service: string) => object | undefined;
+    share?: (service: GraphService, name: string, value: unknown) => unknown;
   },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
@@ -1959,6 +1960,7 @@ export function collectPluginAppRegistrations(
         published: scope.published ?? false,
         ...(scope.added && { added: scope.added }),
         ...(scope.faked && { faked: scope.faked }),
+        ...(scope.share && { share: scope.share }),
         serves: (service) => scope.serves?.(service) ?? true,
       }),
     );

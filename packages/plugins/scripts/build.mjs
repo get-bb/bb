@@ -12,6 +12,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const external = [
   ...Object.keys(packageJson.peerDependencies),
   "@get-bb/plugin-sdk",
+  "@get-bb/plugin/ui",
+  "react",
 ];
 const entries = Object.values(packageJson.exports).map(({ source }) =>
   path.join(root, source),

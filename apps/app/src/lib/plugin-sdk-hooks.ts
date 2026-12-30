@@ -36,7 +36,7 @@ import type {
   JsonValue,
 } from "@get-bb/plugin-sdk";
 import {
-  PluginContext,
+  useCurrentPluginId,
   PluginSlotOwnershipContext,
   usePluginId,
 } from "@/components/plugin/plugin-context";
@@ -883,5 +883,5 @@ export const {
   experimental_useRpcMutation,
   experimental_useRpcRefresh,
 } = createRpcQueryHooks(() =>
-  rpcQueryHostFor(useContext(PluginContext), useQueryClient()),
+  rpcQueryHostFor(useCurrentPluginId(), useQueryClient()),
 );

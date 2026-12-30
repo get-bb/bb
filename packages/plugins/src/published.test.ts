@@ -14,7 +14,11 @@ it.each(Object.entries(manifest.exports))(
       for (const [, specifier] of (await read(file)).matchAll(
         /(?:\bfrom |\bimport\(|^import )["']([^"']+)["']/gmu,
       ))
-        expect(peers).toContain(specifier);
+        expect(peers).toContain(
+          specifier === "react"
+            ? "@types/react"
+            : specifier?.replace(/^(@get-bb\/plugin)\/.+/u, "$1"),
+        );
   },
 );
 

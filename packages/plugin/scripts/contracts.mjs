@@ -12,6 +12,7 @@ import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import ts from "typescript";
 
 const plainFields = "the fields have no experimental_ in their names";
+const serviceMembers = "a service can also have components and hooks";
 const accessProblems =
   "problem can also say that sharing is off or that the person was removed";
 const oneSnapshot =
@@ -64,6 +65,10 @@ const api = {
     "app.Threads": plainFields,
     "app.ThreadsView.messageAction.add": plainFields,
     "app.ThreadsView.rowMetadata.add": plainFields,
+    "server.Plugins.listServices": serviceMembers,
+    "server.Plugins.chooseService": serviceMembers,
+    "app.Plugins.listServices": serviceMembers,
+    "app.Plugins.chooseService": serviceMembers,
     "@get-bb/plugin: StreamSnapshot": "it is called Snapshot",
     "app.Environments": oneSnapshot,
     "app.Environments.observe().getSnapshot": oneSnapshot,

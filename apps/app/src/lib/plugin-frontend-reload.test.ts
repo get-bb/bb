@@ -997,6 +997,93 @@ describe("an app entry that uses other plugins", () => {
     };
   }
 
+  it("shares a component and a hook, and switches both when their plugin is replaced", async () => {
+    vi.stubGlobal("__bbPluginRuntime", undefined);
+    installPluginRuntime();
+    const Own = graph.defineService(
+      "board/own",
+      { version: graph.local<() => string>() },
+      { on: "app" },
+    );
+    const Parts = graph.defineService(
+      "board/parts",
+      {
+        Chip: graph.component<{ id: string }>(),
+        useLabel: graph.reactHook<(id: string) => string>(),
+      },
+      { on: "app" },
+    );
+    let version = "1";
+    const board = () => {
+      const current = version;
+      const useVersion = (id: string) =>
+        id + graphApp.useService(Own).version();
+      const useMemoizedVersion = (id: string) => {
+        const label = useVersion(id);
+        return useMemo(() => label, [label]);
+      };
+      const useLabel = current === "1" ? useVersion : useMemoizedVersion;
+      return graphApp.definePlugin({
+        provides: [Own, Parts],
+        apply(ctx) {
+          ctx.provide(Own, { version: () => "v" + current });
+          ctx.provide(Parts, {
+            Chip: ({ id }) => createElement("b", null, useLabel(id)),
+            useLabel,
+          });
+        },
+      });
+    };
+    const uses = (inject: readonly (typeof Parts | typeof graph.Shell)[]) =>
+      graphApp.definePlugin({
+        inject: [graph.Shell, ...inject],
+        apply(ctx) {
+          ctx.shell.homepageSection.add({
+            id: "section",
+            title: "reader",
+            component: function Reader() {
+              const label = Parts.useLabel("hook ");
+              return createElement(
+                "p",
+                null,
+                label + ", ",
+                createElement(Parts.Chip, { id: "chip " }),
+              );
+            },
+          });
+        },
+      });
+    const { state, deps } = harness({
+      board,
+      reader: () => uses([Parts]),
+      careless: () => uses([]),
+    });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    const load = (ids: readonly string[]) =>
+      act(async () => {
+        deps.fetchCandidates.mockResolvedValue({
+          candidates: ids.map((id) =>
+            candidate(id, id === "board" ? version : "1"),
+          ),
+          startingPluginIds: [],
+          serverServices: null,
+        });
+        await reconcilePluginFrontends(state, deps);
+      });
+    await load(["reader", "board"]);
+    expect(root.textContent).toBe("hook v1, chip v1");
+    version = "2";
+    await load(["reader", "board"]);
+    expect(root.textContent).toBe("hook v2, chip v2");
+    await load(["reader"]);
+    expect(root.textContent).toBe("");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await load(["careless", "board"]);
+    expect(vi.mocked(console.warn).mock.calls.flat().join()).toContain(
+      '"board/parts" is not available here. Add it to this app entry\'s inject.',
+    );
+  });
+
   it("waits for a UI service, starts with it, and stops when it goes away", async () => {
     const stopped = vi.fn();
     const reader = () =>

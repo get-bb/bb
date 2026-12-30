@@ -20,8 +20,7 @@ import {
 } from "./skills-registry";
 import type { RegistrySkill, RegistrySkillDetail } from "./skills-registry";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { SkillFile } from "bb-plugin-bb--skills/skill-file";
-import { SkillDetailView } from "bb-plugin-bb--skills/detail-view";
+import { SkillsView } from "bb-plugin-bb--skills/contract";
 
 function RegistrySkillActions({
   skillName,
@@ -243,6 +242,33 @@ export function RegistrySkillsBrowsePage({
   );
 }
 
+function InstalledSkillMenu({
+  name,
+  path,
+  onEdit,
+}: {
+  name: string;
+  path: string;
+  onEdit: () => void;
+}) {
+  const { canOpen, open } = SkillsView.useSkillFile(path);
+  return (
+    <ResourceOverflowMenu
+      label={`${name} actions`}
+      items={[
+        { label: "Edit", icon: "Edit", onSelect: onEdit },
+        {
+          label: "Open source",
+          icon: "ExternalLink",
+          disabled: !canOpen,
+          disabledReason: canOpen ? undefined : "No editor configured",
+          onSelect: open,
+        },
+      ]}
+    />
+  );
+}
+
 export function RegistrySkillDetailView({
   skill,
   detail,
@@ -271,7 +297,7 @@ export function RegistrySkillDetailView({
     files.find((file) => file.path === selectedPath) ?? files[0] ?? null;
   const path = localPath ?? `skills.sh/${skill.source}/${skill.skillId}`;
   return (
-    <SkillDetailView
+    <SkillsView.DetailView
       title={skill.name}
       path={path}
       pathHref={localPath === null ? skill.url : undefined}
@@ -283,29 +309,11 @@ export function RegistrySkillDetailView({
       }
       overflowMenu={
         localSkill !== null && localPath !== null ? (
-          <SkillFile path={localPath}>
-            {({ canOpen, open }) => (
-              <ResourceOverflowMenu
-                label={`${skill.name} actions`}
-                items={[
-                  {
-                    label: "Edit",
-                    icon: "Edit",
-                    onSelect: () => onEditLocalSkill(localSkill),
-                  },
-                  {
-                    label: "Open source",
-                    icon: "ExternalLink",
-                    disabled: !canOpen,
-                    disabledReason: canOpen
-                      ? undefined
-                      : "No editor configured",
-                    onSelect: open,
-                  },
-                ]}
-              />
-            )}
-          </SkillFile>
+          <InstalledSkillMenu
+            name={skill.name}
+            path={localPath}
+            onEdit={() => onEditLocalSkill(localSkill)}
+          />
         ) : undefined
       }
       files={files.map((file) => file.path)}

@@ -16,7 +16,15 @@ export interface GraphAlias {
   readonly discoverable?: boolean;
 }
 export interface GraphMember {
-  readonly kind: "method" | "state" | "event" | "hook" | "slot" | "local";
+  readonly kind:
+    | "method"
+    | "state"
+    | "event"
+    | "hook"
+    | "slot"
+    | "local"
+    | "component"
+    | "reactHook";
   readonly id?: StandardSchemaV1;
   readonly input?: StandardSchemaV1;
   readonly output?: StandardSchemaV1;
@@ -122,6 +130,10 @@ export function slotTarget(service: GraphService, member: string) {
 /** Where an app service's local members are stored. */
 export const localKey = (service: GraphService) =>
   `${serviceOwner(service.id)}:${slotName(service, "app")}` as const;
+
+/** A component or a hook that others use straight from the contract. */
+export const isPart = ({ kind }: GraphMember) =>
+  kind === "component" || kind === "reactHook";
 
 /** Where app hooks find the RPC method behind a member of an app client. */
 export const remoteKey = Symbol.for("bb.plugin.remote");

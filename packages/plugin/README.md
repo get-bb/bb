@@ -102,14 +102,16 @@ A service is on `ctx` under its ID in camel case: `notes/search` is
 
 ## Members of a service
 
-| Member   | Callers get                                            |
-| -------- | ------------------------------------------------------ |
-| `method` | a promise                                              |
-| `state`  | a value to `await` once, or follow with `useObserve`   |
-| `event`  | `ctx.on("tasks/closed", …)`                            |
-| `hook`   | a question they can answer before something happens    |
-| `slot`   | a place in your UI to add to                           |
-| `local`  | an in-process call that is never sent over the network |
+| Member      | Callers get                                            |
+| ----------- | ------------------------------------------------------ |
+| `method`    | a promise                                              |
+| `state`     | a value to `await` once, or follow with `useObserve`   |
+| `event`     | `ctx.on("tasks/closed", …)`                            |
+| `hook`      | a question they can answer before something happens    |
+| `slot`      | a place in your UI to add to                           |
+| `local`     | an in-process call that is never sent over the network |
+| `component` | a component to draw: `<TasksView.TaskChip />`          |
+| `reactHook` | a React hook to call: `TasksView.useTask(id)`          |
 
 A slot can also be a part of your UI that another plugin draws instead:
 
