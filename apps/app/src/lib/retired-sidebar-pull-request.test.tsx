@@ -109,7 +109,29 @@ describe("useRetiredSidebarEnvironmentPullRequest refreshes", () => {
     expect(keyedQuery.refetch.mock.calls).toEqual([[["env-a"]], [["env-b"]]]);
 
     await showPage();
-    expect(keyedQuery.refetch).toHaveBeenCalledTimes(4);
+    expect(keyedQuery.refetch.mock.calls.slice(2)).toEqual([
+      [["env-a"]],
+      [["env-b"]],
+    ]);
+  });
+
+  it("keeps one wake refresh per environment when a duplicate view unmounts", async () => {
+    keyedQuery.data = { "env-a": row("open"), "env-b": row("open") };
+    const first = renderHook(() =>
+      useRetiredSidebarEnvironmentPullRequest("env-a"),
+    );
+    renderHook(() => useRetiredSidebarEnvironmentPullRequest("env-a"));
+    renderHook(() => useRetiredSidebarEnvironmentPullRequest("env-b"));
+    await settle();
+    keyedQuery.refetch.mockClear();
+
+    await showPage();
+    expect(keyedQuery.refetch.mock.calls).toEqual([[["env-a"]], [["env-b"]]]);
+    first.unmount();
+    keyedQuery.refetch.mockClear();
+    window.dispatchEvent(new Event("pageshow"));
+    await settle();
+    expect(keyedQuery.refetch.mock.calls).toEqual([[["env-a"]], [["env-b"]]]);
   });
 
   it("does not refetch on mount before the row has loaded", async () => {

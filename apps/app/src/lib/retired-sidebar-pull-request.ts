@@ -43,6 +43,7 @@ export function useRetiredSidebarEnvironmentPullRequest(
     shown: enabled && environmentId ? environmentId : null,
     loaded: row !== undefined,
     refetch: query.refetch,
+    refetchScope: "environment",
   });
 
   return {
