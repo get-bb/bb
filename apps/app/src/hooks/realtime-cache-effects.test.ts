@@ -3363,6 +3363,42 @@ describe("createRealtimeCacheEffects", () => {
       },
     );
 
+    it("defers hidden streaming text without starving desktop attention updates", async () => {
+      vi.useFakeTimers();
+      const visibility = createFakeVisibility();
+      const { effects, queryClient } = createRealtimeEffectsTestContext(
+        visibility,
+        true,
+      );
+      const key = sidebarNavigationQueryKey();
+      queryClient.setQueryData(key, {
+        projects: [],
+        personalProject: { threads: [] },
+      });
+      visibility.setVisible(false);
+      for (let i = 0; i < 12; i++) {
+        effects.handleChanged({
+          type: "changed",
+          entity: "thread",
+          id: "thr_1",
+          changes: ["events-appended"],
+          metadata: { eventTypes: ["item/agentMessage/delta"] },
+        });
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+      effects.handleChanged({
+        type: "changed",
+        entity: "thread",
+        id: "thr_1",
+        changes: ["events-appended"],
+        metadata: { eventTypes: ["item/agentMessage/delta", "turn/completed"] },
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+      effects.dispose();
+    });
+
     it("holds a debounce that elapses hidden and non-thread changes until visible", async () => {
       vi.useFakeTimers();
       const visibility = createFakeVisibility();

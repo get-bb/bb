@@ -283,6 +283,30 @@ function applyImmediateThreadChanges({
   }
 }
 
+function isStreamingTextOnly(
+  message: Extract<ChangedMessage, { entity: "thread" }>,
+): boolean {
+  const { metadata, changes } = message;
+  const types = metadata?.eventTypes;
+  return (
+    Boolean(message.id) &&
+    changes.length === 1 &&
+    changes[0] === "events-appended" &&
+    metadata?.backgroundActivityChanged !== true &&
+    metadata?.hasPendingInteraction === undefined &&
+    metadata?.statusChange === undefined &&
+    types !== undefined &&
+    types.length > 0 &&
+    types.every(
+      (type) =>
+        type === "item/agentMessage/delta" ||
+        type === "item/reasoning/summaryTextDelta" ||
+        type === "item/reasoning/textDelta" ||
+        type === "item/plan/delta",
+    )
+  );
+}
+
 function recordThreadChange(
   state: ThreadChangeState,
   message: ChangedMessage,
@@ -626,7 +650,7 @@ export function createRealtimeCacheEffects({
           if (!documentVisible) {
             recordThreadChange(threadChangeState, message);
             hasDeferredThreadChanges = true;
-            if (refreshSidebarWhileHidden) {
+            if (refreshSidebarWhileHidden && !isStreamingTextOnly(message)) {
               hiddenSidebarRefreshScheduler.schedule();
             }
             break;
