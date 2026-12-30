@@ -6,13 +6,13 @@ A Bot is a normal bb thread backed by an isolated bb harness conversation. This 
 
 From this checkout run `pnpm install`, then `pnpm dev`. Open the app address printed by the dev runner. Use Settings → Experiments → **bb harness**, then sign in under Settings → Plugins → **bb harness**. Bots share its model catalog and sign-ins. For local UI testing without an account, start with `BB_HARNESS_ECHO=1 pnpm dev` and select Echo. Echo repeats messages instead of interpreting instructions.
 
-1. New thread → model picker → **Bot** (robot with a sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” Confirm any proposed changes. Normal thread rename and pin work too.
+1. New thread → model picker → **Bot** (robot with a sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” Confirm any proposed profile changes. Normal thread rename and pin work too.
 2. Click the little character next to the title. Choose a Plush character, color, expression and motion, then save. Reopen the thread to see the saved character.
 3. Open the right panel → Info → **Bot** → **Edit bot**. Add instructions or memory, or enable one recurring prompt. To test quickly with Echo, use one minute and “Check on the garden.” Leave the server running. A check normally appears within 15 seconds of its due time. Pause or remove it when done.
 
 ## Chat and background work
 
-The answer appears when the turn finishes, not token by token. Expand **Working** or **Worked** to inspect the steps. Approvals, failures and running background jobs remain available outside that disclosure. Bots can run tools directly or combine them in a codemode script. A long script can yield: you can send another message while it runs, inspect it in background tasks or stop it there. Its result returns to the conversation. A normal message sent mid-turn can also steer that turn; the model doesn't run two foreground turns in parallel.
+The answer appears when the turn finishes, not token by token. Expand **Working** or **Worked** to inspect the steps. Approvals, failures and running background jobs remain available outside that disclosure. Bots follow **Settings → Plugins → bb harness → How the agent calls tools** on each turn. The default is code mode only. Both and direct-only work like ordinary bb harness threads; direct-only does not offer scripts or the script-only SDK. A long script can yield: you can send another message while it runs, inspect it in background tasks or stop it there. Its result returns to the conversation. A normal message sent mid-turn can also steer that turn; the model doesn't run two foreground turns in parallel.
 
 ## Memory and scheduled work
 
@@ -31,19 +31,22 @@ enabled. Existing saved switches are preserved. Under **Info → Bot → Edit bo
 choose **Enable all** or toggle individual tools, then **Save**. To disable shell
 and delegation from the CLI, run
 `bb bots update <thread> '{"capabilities":{"shell":false,"subagents":false}}'`.
-The bb SDK tool reads selected project and thread data, including output and
-background tasks. It cannot change bb settings or run arbitrary services.
-Each privileged call requires confirmation with the proposed arguments, even
-inside scripts or scheduled work. Search, SDK self/help and local script/job
-management do not prompt. Deny or stop unexpected
-requests. Disable a tool to prevent future calls; already started work may
-continue. To discover machine names, enable Machines alongside Files or Shell.
-Browser Automation requires the corresponding plugin and a full-access machine.
-Browser scripts are trusted JavaScript on that machine, not sandboxed page code.
+**Enabled tools run with the same access as bb harness.** There is no
+additional approval step for a machine command, file operation, SDK call,
+browser, plugin tool or delegation, including in a background job or
+scheduled check. Machines still enforce their own limits. A tool that
+requires user input can still ask for it. The separate Bot settings tool
+still confirms profile changes.
+
+The bb SDK is the harness's normal owner-level SDK, including mutations and
+deletes, not a read-only view. The switches control which tools are offered,
+not a sandbox: shell, SDK, browser scripts, plugins and delegated threads can
+have overlapping access. Only use a Bot for work you trust with that access.
+Disabling a tool does not cancel work in progress. Browser Automation requires
+the corresponding plugin and a full-access machine.
 
 Subagents creates a visible bb harness child, which can have broader permissions
-than the Bot. Approving delegation authorizes that child's work and usage,
-not just a single tool call inside the child. Results arrive in the same Bot
+than the Bot. Delegation starts that child's work and model usage without a separate approval. Results arrive in the same Bot
 conversation via bb parent notifications. Follow the child in the thread list.
 Bot settings and schedules are independent of the Pi document holding recent
 delegation IDs. Bots do not automatically run extra verification passes.
@@ -56,7 +59,7 @@ The server plugin consumes `HarnessAgents` from `@get-bb/plugins/bb-harness` wit
 
 ## Prompt caching
 
-The policy stays fixed. Changes to enabled tools or installed plugin schemas may reset the provider cache. Title, persona, notes, goal and recurring
+The policy stays fixed within a tool mode. Switching modes, changing model-visible tool schemas, or compacting can reset the prefix. Title, persona, notes, goal and recurring
 check are independently updated [harness prompt sections](../bb-harness/README.md#keep-the-prefix-stable).
 The UTC time travels with each new input, not in the system prefix. Old messages
 keep their original time. A change to a note does not erase it from prior turns.

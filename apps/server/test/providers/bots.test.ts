@@ -17,6 +17,7 @@ import {
   installBbHarnessPlugin,
   lastAnswer,
   setSeam,
+  setToolMode,
   scriptLine,
   type EchoAsked,
   listen,
@@ -34,6 +35,21 @@ import {
   waitForTimeline,
 } from "../helpers/server-placed.js";
 import { createTestAppHarness } from "../helpers/test-app.js";
+
+function callCode(name: string, args: object) {
+  return "return await tools." + name + "(" + JSON.stringify(args) + ");";
+}
+function invoke(name: string, args: object) {
+  return scriptLine(callCode(name, args));
+}
+function learn(note: string) {
+  return {
+    toolCall: {
+      name: "codemode",
+      arguments: { code: callCode("learn_preference", { note }) },
+    },
+  };
+}
 
 it("runs Bot as a server-side harness agent in one ordinary bb thread", async () => {
   const harness = await createTestAppHarness({
@@ -102,7 +118,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     await send(
       harness,
       thread.id,
-      toolLine("configure_bot", {
+      invoke("configure_bot", {
         change: { remember: "Earl Grey" },
       }),
     );
@@ -194,7 +210,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
   }
 }, 60000);
 
-it("offers toolsets by default, isolates opt-outs, asks before each call and receives child reports", async () => {
+it("inherits harness permissions and live tool mode, respects opt-outs and host ceilings and receives child reports", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
   });
@@ -210,7 +226,7 @@ it("offers toolsets by default, isolates opt-outs, asks before each call and rec
     );
     expect(fixture.statusDetail ?? fixture.status).toBe("running");
     await installAiServices(harness);
-    await installBbHarness(harness, "direct");
+    await installBbHarness(harness);
     const bots = await harness.pluginService.install("builtin:bots", {
       kind: "root",
     });
@@ -230,108 +246,81 @@ it("offers toolsets by default, isolates opt-outs, asks before each call and rec
         id: threadId,
         input: { capabilities },
       });
-    async function ask(
-      name: string,
-      input: Record<string, unknown>,
-      allow = true,
-      whilePending?: () => Promise<unknown>,
-      expectedTool = name,
-    ) {
-      await send(harness, id, toolLine(name, input));
-      const pending = await waitFor(
-        "permission to use " + name,
-        async () => {
-          const list = await api<
-            {
-              id: string;
-              status: string;
-              payload: { questions: { prompt: string }[] };
-            }[]
-          >(harness, "GET", "/threads/" + id + "/interactions");
-          return list.find((q) => q.status === "pending");
-        },
-        10000,
-      );
-      expect(pending.payload.questions[0]?.prompt).toContain(expectedTool);
-      await whilePending?.();
-      await api(
-        harness,
-        "POST",
-        "/threads/" + id + "/interactions/" + pending.id + "/resolve",
-        {
-          kind: "user_answer",
-          answers: { authorize: { selected: [allow ? "allow" : "deny"] } },
-        },
-      );
-      await waitForStatus(harness, id, "idle", 12000);
-      return lastAnswer(harness, id);
+    async function run(line: string, threadId = id) {
+      await send(harness, threadId, line);
+      await waitForStatus(harness, threadId, "idle", 12000);
+      return lastAnswer(harness, threadId);
     }
     const second = await createServerPlacedThread(harness, "bots", "Hello");
     await waitForStatus(harness, second.id, "idle", 10000);
     await update({ shell: false }, second.id);
-    await send(harness, second.id, toolLine("bash", args));
-    await waitForStatus(harness, second.id, "idle", 10000);
-    expect(await ask("machines", {}, false)).toContain("declined");
-    expect(
-      await ask("read", { machine: "orchard", path: log }, false),
-    ).toContain("declined");
-    expect(await ask("skill", {}, false)).toContain("declined");
-    expect(
-      await ask(
-        "browser",
-        { request: { action: "open", machine: "orchard" } },
-        false,
-      ),
-    ).toContain("declined");
-    expect(await ask("bash", args, false)).toContain("declined");
-    expect(
-      await ask("bash", args, true, () => update({ shell: false })),
-    ).toContain("disabled");
+    expect(await run(invoke("bash", args), second.id)).not.toContain("ripe");
     expect(machine.methods).not.toContain("commandStart");
-    await update({ shell: true });
-    expect(await ask("bash", args)).toContain("ripe");
+    expect(await run(invoke("machines", {}))).toContain("orchard");
+    expect(await run(invoke("bash", args))).toContain("ripe");
+    const marker = join(dir, "output.txt");
+    expect(
+      await run(
+        scriptLine(
+          "await tools.write(" +
+            JSON.stringify({
+              machine: "orchard",
+              path: marker,
+              content: "tomatoes",
+            }) +
+            ");return await tools.read(" +
+            JSON.stringify({ machine: "orchard", path: marker }) +
+            ");",
+        ),
+      ),
+    ).toContain("tomatoes");
+    expect(await readFile(marker, "utf8")).toBe("tomatoes");
+    await api(
+      harness,
+      "PATCH",
+      "/hosts/" + machine.hostId + "/permission-ceiling",
+      { maxPermissionMode: "auto" },
+    );
+    expect(await run(invoke("bash", args))).toContain("limits permission mode");
+    expect(
+      await run(
+        invoke("write", {
+          machine: "orchard",
+          path: marker,
+          content: "overwritten",
+        }),
+      ),
+    ).toContain("limits permission mode");
+    expect(await readFile(marker, "utf8")).toBe("tomatoes");
+    expect(
+      await run(invoke("read", { machine: "orchard", path: marker })),
+    ).toContain("tomatoes");
     expect(
       machine.methods.filter((name) => name === "commandStart"),
     ).toHaveLength(1);
-    expect(await ask(FIXTURE_TOOLS.note, { text: "pears" })).toContain(
+    expect(await run(invoke(FIXTURE_TOOLS.note, { text: "pears" }))).toContain(
       "noted: pears",
     );
     expect(await readFile(log, "utf8")).toContain("note " + id + " pears");
-    const nested = {
-      code: 'return await tools.bash({machine:"orchard",command:"printf plum"});',
-    };
-    await ask("codemode", nested, false, undefined, "bash");
     expect(
-      machine.methods.filter((name) => name === "commandStart"),
-    ).toHaveLength(1);
-    expect(await ask("codemode", nested, true, undefined, "bash")).toContain(
-      "plum",
-    );
-    const review = {
-      code:
-        'return await tools.bb({method:"threads.get",args:{threadId:"' +
-        second.id +
-        '"}});',
-    };
-    expect(
-      await ask("codemode", review, true, undefined, "threads.get"),
+      await run(
+        invoke("bb", { method: "threads.get", args: { threadId: second.id } }),
+      ),
     ).toContain(second.id);
-    await send(
-      harness,
-      id,
-      scriptLine('return await tools.bb({method:"self"});'),
-    );
-    await waitForStatus(harness, id, "idle", 10000);
-    expect(lastAnswer(harness, id)).toContain(id);
+    expect(
+      await run(invoke("bb", { method: "help", args: "threads.spawn" })),
+    ).toContain("parentThreadId");
+    expect(await run(invoke("bb", { method: "self" }))).toContain(id);
     await update({ bbSdk: false });
-    await send(
-      harness,
-      id,
-      scriptLine('return await tools.bb({method:"self"});'),
+    expect(await run(invoke("bb", { method: "self" }))).not.toContain(id);
+    await setToolMode(harness, "direct");
+    expect(await run(toolLine("machines", {}))).toContain("orchard");
+    expect(await run(scriptLine("return 814+1;"))).not.toContain("815");
+    await setToolMode(harness, "both");
+    expect(await run(scriptLine("return 814+1;"))).toContain("815");
+    await run(
+      toolLine("delegate", { title: "Garden helper", prompt: "pick a pear" }),
     );
-    await waitForStatus(harness, id, "idle", 10000);
-    expect(lastAnswer(harness, id)).not.toContain(id);
-    await ask("delegate", { title: "Garden helper", prompt: "pick a pear" });
     const notice = await waitFor(
       "child report",
       () =>
@@ -347,7 +336,10 @@ it("offers toolsets by default, isolates opt-outs, asks before each call and rec
     >(harness, "GET", "/threads?parentThreadId=" + id);
     const child = children.find((t) => t.parentThreadId === id);
     expect(child?.providerId).toBe("bb-harness");
-    expect(await ask("delegated_work", {})).toContain(child!.id);
+    expect(await run(invoke("delegated_work", {}))).toContain(child!.id);
+    expect(
+      await api(harness, "GET", "/threads/" + id + "/interactions"),
+    ).toEqual([]);
   } finally {
     setSeam({});
     machine?.stop();
@@ -449,25 +441,12 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
             input.includes("Quiet scheduled work.") &&
             input.includes(external)
           )
-            return {
-              toolCall: {
-                name: "learn_preference",
-                arguments: { note: external },
-              },
-            };
+            return learn(external);
           if (input.includes("Quiet scheduled work."))
             return { text: "NO_UPDATE" };
           if (input.includes("Learn a made-up fact"))
-            return {
-              toolCall: {
-                name: "learn_preference",
-                arguments: { note: "I prefer midnight updates." },
-              },
-            };
-          if (input.includes("garden plan please"))
-            return {
-              toolCall: { name: "learn_preference", arguments: { note } },
-            };
+            return learn("I prefer midnight updates.");
+          if (input.includes("garden plan please")) return learn(note);
         },
       },
     });
@@ -507,7 +486,7 @@ it("learns a direct quote, bounds follow-ups and keeps a no-news check out of ch
     await send(
       harness,
       id,
-      toolLine("plan_follow_up", {
+      invoke("plan_follow_up", {
         goal,
         minutes: 5,
         prompt: "Check the tomatoes",

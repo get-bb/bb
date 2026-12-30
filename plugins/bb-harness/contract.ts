@@ -198,10 +198,13 @@ export interface AgentHooks {
   >;
 }
 
-export const runtimeSchema = z.strictObject({
-  toolMode: z.enum(["direct", "both", "code-only"]).default("direct"),
-  backgroundJobs: z.boolean().default(false),
-});
+export const runtimeSchema = z.union([
+  z.literal("bb-harness"),
+  z.strictObject({
+    toolMode: z.enum(["direct", "both", "code-only"]).default("direct"),
+    backgroundJobs: z.boolean().default(false),
+  }),
+]);
 
 export interface AgentProfile {
   delivery?: { mode: "final"; quietResponse?: string };

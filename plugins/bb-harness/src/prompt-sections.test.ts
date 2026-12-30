@@ -1678,6 +1678,7 @@ describe("plugin agent bridge on the wire", () => {
     ref: ModelRef,
     profile: AgentProfile,
     optionsForAgent: {
+      quietInput?: string;
       sdk?: () => unknown;
       approve?: ServerBridgeHost["requestInteraction"];
       dynamicTools?: OfferedPluginTool[];
@@ -1757,6 +1758,7 @@ describe("plugin agent bridge on the wire", () => {
         throw Error("Unexpected attachment");
       },
       search: { ...waitTool, tool: { ...waitTool.tool, name: "web_search" } },
+      toolMode: () => "code-only",
       sdk: optionsForAgent.sdk ?? (() => ({})),
       held: async () => false,
       log: () => {},
@@ -1785,7 +1787,16 @@ describe("plugin agent bridge on the wire", () => {
             options,
             dynamicTools: optionsForAgent.dynamicTools ?? [],
             clientRequestId: "creq_" + String(i + 2).repeat(10),
-            input: [{ type: "text", text, mentions: [] }],
+            input: [
+              {
+                type: "text",
+                text,
+                mentions: [],
+                ...(text === optionsForAgent.quietInput
+                  ? { visibility: "agent-only" as const }
+                  : {}),
+              },
+            ],
           });
           await vi.waitFor(() => expect(boundaries[i]).toBe("completed"), {
             interval: 5,
@@ -1864,6 +1875,103 @@ describe("plugin agent bridge on the wire", () => {
       },
     );
   }
+  it.each([
+    { provider: "openai", modelId: "gpt-5.2" },
+    { provider: "openai", modelId: "gpt-5.4" },
+    { provider: "openai", modelId: "gpt-6.2-sol" },
+    { provider: "google", modelId: "gemini-4-carbon" },
+    { provider: "anthropic", modelId: "claude-opus-4-7" },
+    { provider: "anthropic", modelId: "claude-opus-5-5" },
+    { provider: "openrouter", modelId: "openai/gpt-6.2-sol" },
+    { provider: "openrouter", modelId: "anthropic/claude-opus-5.5" },
+  ])(
+    "$provider/$modelId: inherited codemode preserves the prefix through learning, planning and quiet follow-ups",
+    async (ref) => {
+      let turn = 0;
+      const rig = fixture(
+        ref,
+        {
+          runtime: "bb-harness",
+          instructions: "Personal agent policy",
+          capabilities: () => ({
+            webSearch: turn !== 1,
+            bbSdk: true,
+            pluginTools: true,
+          }),
+          delivery: { mode: "final", quietResponse: "NO_UPDATE" },
+          prepareTurn() {
+            ++turn;
+            return {
+              context: "clock " + turn,
+              sections: {
+                access: turn === 2 ? "search off" : "search on",
+                title: turn < 2 ? "untitled" : "Clover",
+                learning: turn < 2 ? "none" : "morning reminders",
+                goal: turn < 3 ? "none" : "water tomatoes",
+                plan:
+                  turn === 3
+                    ? "follow-up tomorrow"
+                    : turn === 4
+                      ? "check complete"
+                      : "none",
+              },
+            };
+          },
+        },
+        { quietInput: "scheduled", dynamicTools: [makeOffered("note")] },
+      );
+      try {
+        await rig.run("start", "learn", "plan", "scheduled");
+        expect(rig.captured).toHaveLength(4);
+        const first = rig.captured[0]!.body;
+        expect(JSON.stringify(first.tools ?? first.input)).toContain(
+          "codemode",
+        );
+        if (ref.modelId === "gpt-5.4")
+          expect(first.tools).toMatchObject([{ name: "codemode" }]);
+        expect(systemTextOf(rig.api, first)).not.toContain("clock 1");
+        for (const [i, request] of rig.captured.entries()) {
+          const body = request.body;
+          const items = conversationItemsOf(rig.api, body);
+          expect(extractText(items)).toContain("clock " + (i + 1));
+          if (!i) continue;
+          const prev = conversationItemsOf(rig.api, rig.captured[i - 1]!.body);
+          const continued = ref.provider === "anthropic";
+          if (continued) {
+            expect(body.thread).toMatchObject({ type: "continue" });
+            expect(body.system).toBeUndefined();
+            expect(body.tools).toBeUndefined();
+          } else {
+            expect(body.prompt_cache_key).toEqual(first.prompt_cache_key);
+            expect(body.prompt_cache_options).toEqual(
+              first.prompt_cache_options,
+            );
+            expect(systemTextOf(rig.api, body)).toEqual(
+              systemTextOf(rig.api, first),
+            );
+            expect(body.tools).toEqual(first.tools);
+            expect(prev.length).toBeGreaterThan(0);
+            const history = items.slice(0, prev.length);
+            if (ref.provider === "openrouter")
+              expect(normalizeCacheMarkers(history)).toEqual(
+                normalizeCacheMarkers(prev),
+              );
+            else expect(history).toEqual(prev);
+          }
+          expect(
+            extractText(continued ? items : items.slice(prev.length)),
+          ).toContain(
+            ["", "morning reminders", "follow-up tomorrow", "check complete"][
+              i
+            ]!,
+          );
+        }
+      } finally {
+        await rig.close();
+      }
+    },
+  );
+
   it.each(["both", "code-only"] as const)(
     "reviews each nested SDK use in %s, including revocation while awaiting approval",
     async (toolMode) => {

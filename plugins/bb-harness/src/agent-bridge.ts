@@ -26,7 +26,7 @@ import { agentFlow } from "./agent-flow.js";
 import { agentDocuments } from "./agent-documents.js";
 import { agentAccess, type Capability } from "./agent-access.js";
 import { createShownPictures } from "./shown-pictures.js";
-import { splitInstructionSections } from "./system-prompt.js";
+import { systemPromptFor, splitInstructionSections } from "./system-prompt.js";
 import {
   createStopLedger,
   type MachineTools,
@@ -42,10 +42,15 @@ import {
 import { pictureSight } from "./read-pictures.js";
 import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
 import { waitTool, type AgentTool } from "./tools.js";
-import { createScopedBbTool, type BbToolArgs } from "./bb-tool.js";
+import {
+  createBbTool,
+  createScopedBbTool,
+  type BbToolArgs,
+} from "./bb-tool.js";
 import {
   SCRIPT_TOOL_NAME,
   SCRIPT_PRESENTER,
+  type CodeMode,
   type ScriptWorkers,
 } from "./code-mode.js";
 import { SCRIPT_JOB_TOOL_NAME } from "./script-jobs.js";
@@ -55,7 +60,11 @@ import {
 } from "./script-runtime.js";
 import type { AgentModels } from "./models.js";
 
-export interface ActiveAgent extends PiBridge {
+export interface ActiveAgent {
+  usesHarnessTools: boolean;
+  ready: Promise<MountedAgent | null>;
+}
+interface MountedAgent extends PiBridge {
   unarchived(threadId: string): Promise<void>;
 }
 
@@ -72,6 +81,7 @@ interface Runtime {
   search: AgentTool;
   sdk: BbToolArgs["sdk"];
   workers?: ScriptWorkers;
+  toolMode(): CodeMode;
   held(threadId: string): Promise<boolean>;
   resources?(
     bindings: ScriptMachineBindings & {
@@ -87,7 +97,7 @@ interface Runtime {
   };
   log: (message: string, detail?: unknown) => void;
   pickers: Set<() => void>;
-  active: Map<string, Promise<ActiveAgent | null>>;
+  active: Map<string, ActiveAgent>;
 }
 
 const toolSchema = z.object({
@@ -154,11 +164,11 @@ export function agentBridge(args: Runtime): ServerBridge {
     return value;
   }
   const stops = createStopLedger();
-  const { toolMode, backgroundJobs } = runtimeSchema.parse(
-    profile.runtime ?? {},
-  );
+  const policy = runtimeSchema.parse(profile.runtime ?? {});
+  const usesHarnessTools = policy === "bb-harness";
+  const backgroundJobs = usesHarnessTools || policy.backgroundJobs;
   const scripts =
-    toolMode === "direct" && !backgroundJobs
+    !usesHarnessTools && policy.toolMode === "direct" && !backgroundJobs
       ? undefined
       : createScriptRuntime({
           directory,
@@ -274,7 +284,8 @@ export function agentBridge(args: Runtime): ServerBridge {
     }
     add(waitTool);
     for (const tool of scripts.tools) add(tool);
-    add(createScopedBbTool({ sdk: args.sdk, threadOf, providerId }), "bbSdk");
+    const sdkTool = usesHarnessTools ? createBbTool : createScopedBbTool;
+    add(sdkTool({ sdk: args.sdk, threadOf, providerId }), "bbSdk");
   }
   add(args.search, "webSearch");
   if (resources) {
@@ -312,7 +323,7 @@ export function agentBridge(args: Runtime): ServerBridge {
       attachments.hook,
       ...shown.hooks,
       ...agentHooks(profile.hooks ?? {}, scoped),
-      access.approval,
+      ...(usesHarnessTools ? [] : [access.approval]),
     ],
   };
   const base = profile.flow
@@ -405,9 +416,12 @@ export function agentBridge(args: Runtime): ServerBridge {
           ...toolsets.filter(({ key }) => enabled[key]).map((t) => t.extension),
           ...(enabled.pluginTools ? pluginToolExtensions : []),
         ];
+        const mode = usesHarnessTools ? args.toolMode() : policy.toolMode;
         return {
-          core: instructions,
-          mode: toolMode,
+          core: usesHarnessTools
+            ? systemPromptFor(mode, { webSearch: true, more: instructions })
+            : instructions,
+          mode,
           more,
           toolExtensions,
           context: turn.context,
@@ -430,7 +444,7 @@ export function agentBridge(args: Runtime): ServerBridge {
     signal.aborted ? null : mount(),
   );
   void ready.catch((error) => log("Unable to mount agent provider", error));
-  active.set(providerId, ready);
+  active.set(providerId, { ready, usesHarnessTools });
   const live = async () => {
     const runtime = await ready;
     signal.throwIfAborted();

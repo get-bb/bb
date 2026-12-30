@@ -110,10 +110,7 @@ function apply(
     typeof settings
   >,
 ): void {
-  ctx.on("agents/configure", (context) => ({
-    tools: [],
-    skills: context.provider.id === PROVIDER_ID ? [SDK_SKILL] : [],
-  }));
+  const toolMode = () => toCodeMode(ctx.settings.toolMode);
   const directory = ctx.storage.directory();
   const echo = createEchoModels();
   const machines = createMachines(async () => {
@@ -303,7 +300,12 @@ function apply(
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
-  const agents = new Map<string, Promise<ActiveAgent | null>>();
+  const agents = new Map<string, ActiveAgent>();
+  ctx.on("agents/configure", (context) => {
+    const id = context.provider.id;
+    const shared = id === PROVIDER_ID || agents.get(id)?.usesHarnessTools;
+    return { tools: [], skills: shared ? [SDK_SKILL] : [] };
+  });
   ctx.provide(HarnessAgents, (caller) => ({
     createBridge(host, profile) {
       const providerId = caller.plugin;
@@ -320,6 +322,7 @@ function apply(
         search: webSearch,
         sdk: () => ctx.sdk,
         workers,
+        toolMode,
         held,
         resources(bindings) {
           return {
@@ -365,7 +368,7 @@ function apply(
   }
   ctx.on("threads/deleted", async ({ thread }) => {
     const agent = agents.get(thread.providerId);
-    if (agent) await (await agent)?.threadDeleted(thread.id);
+    if (agent) await (await agent.ready)?.threadDeleted(thread.id);
     if (thread.providerId !== providerDeclaration.id) {
       return;
     }
@@ -379,7 +382,7 @@ function apply(
   });
   ctx.on("threads/unarchived", async ({ thread }) => {
     const agent = agents.get(thread.providerId);
-    if (agent) await (await agent)?.unarchived(thread.id);
+    if (agent) await (await agent.ready)?.unarchived(thread.id);
     if (thread.providerId === providerDeclaration.id)
       await scripts.unarchived(thread.id);
   });
@@ -427,7 +430,7 @@ function apply(
           idle,
         },
         async prepare({ pluginToolExtensions, instructions }) {
-          const mode = toCodeMode(ctx.settings.toolMode);
+          const mode = toolMode();
           const toolExtensions = [ownTools, ...pluginToolExtensions];
           return {
             mode,

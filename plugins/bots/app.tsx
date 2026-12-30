@@ -37,7 +37,8 @@ const tools: {
   {
     key: "bbSdk",
     name: "bb SDK",
-    detail: "Read projects, threads, their output and background tasks.",
+    detail:
+      "Use the bb harness SDK, including changes and deletes, from scripts.",
   },
   {
     key: "machines",
@@ -53,7 +54,7 @@ const tools: {
   {
     key: "shell",
     name: "Shell",
-    detail: "Run unrestricted commands on any accessible machine.",
+    detail: "Run commands on machines that allow full access.",
   },
   { key: "skills", name: "Skills", detail: "List and read available skills." },
   {
@@ -298,8 +299,10 @@ export function Preferences({
           </button>
         )}
         <p>
-          You must approve each use except web search and bb SDK help or self,
-          even during scheduled work.
+          Like bb harness, enabled tools can run without asking, including on
+          scheduled checks. Machine limits still apply. These switches select
+          tools, not a sandbox. For example, Shell can still read files when
+          Files is off.
         </p>
         {tools.map(({ key, name, detail }) => (
           <label key={key}>

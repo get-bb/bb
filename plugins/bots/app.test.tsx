@@ -76,7 +76,7 @@ it("saves only toggled tools so unrelated edits cannot restore revoked access", 
   const toggle = (name: string) =>
     fireEvent.click(screen.getByRole("checkbox", { name }));
   expect(enabledTools()).toHaveLength(9);
-  expect(screen.getByText(/approve each use/)).toBeTruthy();
+  expect(screen.getByText(/enabled tools can run without asking/)).toBeTruthy();
   toggle("Web search");
   toggle("bb SDK");
   toggle("Files");
