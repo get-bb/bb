@@ -1,6 +1,4 @@
-import { HasFollowingAssistantMessageContext } from "./assistant-message-run.js";
 import {
-  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -495,8 +493,6 @@ function AssistantConversationMessage({
   threadId,
   turnId,
 }: AssistantConversationMessageProps) {
-  const compactActions =
-    useContext(HasFollowingAssistantMessageContext) && showActions;
   useLayoutEffect(() => {
     if (streaming) {
       markStreamTrace("bb:stream-row-commit", {
@@ -562,8 +558,6 @@ function AssistantConversationMessage({
       className={cn(
         "group/message w-full text-sm font-normal leading-relaxed",
         PROSE_COLUMN_INSET_CLASS,
-        compactActions &&
-          "relative pr-9 max-md:pointer-coarse:min-h-8 max-md:pointer-coarse:pr-12",
       )}
       data-message-column="assistant"
     >
@@ -580,20 +574,7 @@ function AssistantConversationMessage({
         imageItems={attachmentItems.imageItems}
         projectId={projectId}
       />
-      {compactActions ? (
-        <>
-          <div className="absolute top-0 right-2 w-5 max-md:pointer-coarse:right-4">
-            <MessageActionBar
-              timestamp={timestamp}
-              alignment="start"
-              menuOnly
-              mobileActionDisplay="overflow"
-              actions={actions}
-            />
-          </div>
-          {actionMetadata}
-        </>
-      ) : showActions ? (
+      {showActions ? (
         <MessageActionBar
           timestamp={timestamp}
           alignment="start"

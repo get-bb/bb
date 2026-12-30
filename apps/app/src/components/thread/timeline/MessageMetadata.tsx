@@ -1,5 +1,4 @@
-import { memo, Suspense, useContext, useMemo } from "react";
-import { HasFollowingAssistantMessageContext } from "./assistant-message-run.js";
+import { memo, Suspense, useMemo } from "react";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type {
@@ -52,15 +51,8 @@ export const MessageMetadata = memo(function MessageMetadata({
     }),
     [id, threadId, messageSeq, role, createdAt, turnId, initiator],
   );
-  const hasFollowingMessage = useContext(HasFollowingAssistantMessageContext);
   const contributions = slots.filter(
-    (slot) =>
-      (slot.placement ?? "above") === placement &&
-      !(
-        hasFollowingMessage &&
-        slot.pluginId === CORE_PLUGIN_ID &&
-        slot.id === "time"
-      ),
+    (slot) => (slot.placement ?? "above") === placement,
   );
   if (contributions.length === 0) return null;
   return (

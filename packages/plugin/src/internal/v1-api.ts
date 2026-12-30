@@ -40,7 +40,10 @@ export const v1Api = {
     to: "shell.tab.add",
     note: 'Use context: { kind: "panel" } and availability: "action". To show it only on the New thread screen: useVisible: ({ surface }) => surface.kind === "new-thread".',
   },
-  "app.slots.experimental_providerIcon": { to: "shell.providerIcon.add" },
+  "app.slots.experimental_providerIcon": {
+    to: "shell.providerIcon.add",
+    note: "For an agent with a threadHeader, use shell.agentPresentation.add instead and omit providerKind.",
+  },
   "app.slots.experimental_sidebarNavigation": {
     to: "shell.sidebarNavigation.add",
   },

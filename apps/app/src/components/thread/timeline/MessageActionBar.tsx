@@ -61,7 +61,6 @@ interface MessageActionBarProps {
   timestamp: number;
   alignment: "start" | "end";
   underBubble?: boolean;
-  menuOnly?: boolean;
   mobileActionDisplay: "inline" | "overflow";
   actions: MessageActions;
   metadata?: ReactNode;
@@ -341,7 +340,6 @@ export function MessageActionBar({
   timestamp,
   alignment,
   underBubble = false,
-  menuOnly = false,
   mobileActionDisplay,
   actions: source,
   metadata,
@@ -362,8 +360,7 @@ export function MessageActionBar({
     () => actions.filter((action) => action.placement === "inline"),
     [actions],
   );
-  const usesOverflowOnly =
-    menuOnly || (isCompactTouch && mobileActionDisplay === "overflow");
+  const usesOverflowOnly = isCompactTouch && mobileActionDisplay === "overflow";
   const {
     slotRef: measureSlotRef,
     rowRef,

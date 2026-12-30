@@ -144,6 +144,11 @@ type Reshaped =
   | "bb.rpc.register"
   // Part of definePlugin.
   | "bb.settings.define";
+type RegistrationTarget<Name extends keyof typeof v1Api> =
+  | (typeof v1Api)[Name]["to"]
+  | (Name extends "app.slots.experimental_providerIcon"
+      ? "shell.agentPresentation.add"
+      : never);
 type LostInput = {
   [Name in keyof typeof v1Api]: Name extends Reshaped | `bb.sdk.${string}`
     ? never
@@ -151,7 +156,7 @@ type LostInput = {
       ? [
           Lost<
             First<At<V1[S], Path>>,
-            First<At<Contexts[S], (typeof v1Api)[Name]["to"]>>,
+            First<At<Contexts[S], RegistrationTarget<Name>>>,
             Injected<Name>
           >,
         ] extends [never]

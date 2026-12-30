@@ -554,9 +554,8 @@ export default definePlugin({
         </>
       );
     }
-    ctx.shell.providerIcon.add({
+    ctx.shell.agentPresentation.add({
       providerId: "bb--bots",
-      providerKind: "agent",
       activity: "compact",
       icon: function BotIcon({ threadId, className }) {
         const enabled = useBotProvider();
