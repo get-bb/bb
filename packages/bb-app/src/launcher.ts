@@ -2471,14 +2471,14 @@ export async function waitForHostDaemonStatus(
   args: WaitForHostDaemonStatusArgs,
 ): Promise<void> {
   const timeoutMs = args.timeoutMs ?? HEALTH_CHECK_TIMEOUT_MS;
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   let deadline = startedAt + timeoutMs;
   const expectedServerUrl = normalizeServerUrlForComparison(
     args.expectedServerUrl,
   );
   const statusUrl = `http://${BB_LOOPBACK_HOST}:${args.port}/status`;
 
-  while (Date.now() <= deadline) {
+  while (performance.now() <= deadline) {
     args.signal?.throwIfAborted();
     if (args.childProcess && hasProcessExited(args.childProcess)) {
       throw new Error("Host daemon exited before becoming ready");
@@ -2498,12 +2498,14 @@ export async function waitForHostDaemonStatus(
             expectedServerUrl
         ) {
           if (status.connected) return;
-          if (args.waitWhileDisconnected) deadline = Date.now() + timeoutMs;
+          if (args.waitWhileDisconnected) {
+            deadline = performance.now() + timeoutMs;
+          }
         }
       }
     } catch {}
     const interval =
-      Date.now() - startedAt > HEALTH_CHECK_TIMEOUT_MS
+      performance.now() - startedAt > HEALTH_CHECK_TIMEOUT_MS
         ? 5_000
         : HEALTH_CHECK_INTERVAL_MS;
     await sleep(interval, undefined, { signal: args.signal });

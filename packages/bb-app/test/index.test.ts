@@ -531,7 +531,7 @@ describe("bb-app launcher", () => {
 
   it("keeps waiting for a responding, disconnected service without reporting it ready", async () => {
     let now = 0;
-    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
     const status = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async () => {

@@ -323,48 +323,118 @@ function sessionFailure(status: number) {
 }
 
 describe("ServerConnection", () => {
-  it("slows sustained Connect failures before route probes and resets after recovery", async () => {
+  it.each([-9, 9])(
+    "keeps fast retries across a %ih wall clock step",
+    async (hours) => {
+      vi.useFakeTimers();
+      const { connection, openSession } = createConnectionFixture({
+        serverHeaders: { "x-bb-connect-machine": "test" },
+        retryConnectOnStartup: true,
+        realRetryLoop: true,
+        openSessionError: sessionFailure(503),
+      });
+      const rejected = vi.fn();
+      void connection.start().catch(rejected);
+      await vi.advanceTimersByTimeAsync(2_000);
+      vi.setSystemTime(Date.now() + hours * 3_600_000);
+      await vi.advanceTimersByTimeAsync(43_000);
+      expect(rejected).not.toHaveBeenCalled();
+      expect(openSession.mock.calls.length).toBeGreaterThanOrEqual(6);
+      await connection.shutdown();
+    },
+  );
+
+  it("starts with fast retries after a long gap between failures", async () => {
     vi.useFakeTimers();
-    const routes = new ServerRouteResolver({
-      anchorUrl: "https://test.getbb.app",
-      anchorHeaders: { "x-bb-connect-machine": "test" },
-      persisted: null,
-      logger: createLogger(),
-    });
-    const select = vi.spyOn(routes, "select");
     const { connection, webSocket, openSession } = createConnectionFixture({
-      routes,
+      serverHeaders: { "x-bb-connect-machine": "test" },
       reconnectGraceMs: 0,
     });
     await connection.start();
     const socket = webSocket.sockets[0]!;
-    openSession
-      .mockRejectedValueOnce(sessionFailure(503))
-      .mockRejectedValueOnce(sessionFailure(503));
+    openSession.mockRejectedValue(sessionFailure(503));
+    socket.reconnect();
+    await vi.advanceTimersByTimeAsync(9 * 3_600_000);
     socket.reconnect();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(openSession).toHaveBeenCalledTimes(2);
     socket.reconnect();
     await vi.advanceTimersByTimeAsync(0);
-    expect(openSession).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
-    openSession.mockRejectedValueOnce(sessionFailure(503));
-    socket.reconnect();
-    await vi.advanceTimersByTimeAsync(10_000);
     expect(openSession).toHaveBeenCalledTimes(4);
-    socket.reconnect();
-    await vi.advanceTimersByTimeAsync(110_000);
-    expect(select).toHaveBeenCalledTimes(4);
-    await vi.advanceTimersToNextTimerAsync();
-    expect(openSession).toHaveBeenCalledTimes(5);
-    openSession.mockRejectedValueOnce(sessionFailure(503));
-    socket.reconnect();
-    await vi.advanceTimersByTimeAsync(10_000);
-    socket.reconnect();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(openSession).toHaveBeenCalledTimes(7);
     await connection.shutdown();
   });
+
+  it.each(["connect", "direct"])(
+    "backs off only Connect after losing the %s route",
+    async (initial) => {
+      vi.useFakeTimers();
+      const lan = "http://192.168.1.5:38886";
+      const relay = "https://owner.getbb.app";
+      const probes: string[] = [];
+      let lanId: string | null = initial === "direct" ? "srv_test" : null;
+      const serverRoutes: HostDaemonServerRoutes = {
+        serverId: "srv_test",
+        routes: [
+          {
+            providerId: "local-network",
+            kind: "local-network",
+            url: lan,
+            headers: {},
+          },
+        ],
+      };
+      const routes = new ServerRouteResolver({
+        anchorUrl: relay,
+        anchorHeaders: { "x-bb-connect-machine": "test" },
+        persisted: { anchorUrl: relay, ...serverRoutes },
+        logger: createLogger(),
+        fetchFn: async (input) => {
+          probes.push(input.origin);
+          if (input.origin === lan && lanId !== null) {
+            return Response.json({ ok: true, serverId: lanId });
+          }
+          throw new Error("offline");
+        },
+      });
+      if (initial === "direct") await routes.select();
+      lanId = null;
+      const { connection, webSocket, openSession } = createConnectionFixture({
+        routes,
+        serverRoutes,
+        retryConnectOnStartup: true,
+        reconnectGraceMs: 0,
+      });
+      for (let i = 0; i < 7; i++) {
+        openSession.mockRejectedValueOnce(
+          initial === "direct" ? new Error("offline") : sessionFailure(503),
+        );
+      }
+      const started = connection.start();
+      const socket = webSocket.sockets[0]!;
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        socket.reconnect();
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+      probes.length = 0;
+      lanId = "srv_other";
+      socket.reconnect();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(probes).toEqual([lan]);
+      expect(openSession).toHaveBeenCalledTimes(7);
+      lanId = "srv_test";
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(probes).toEqual([lan, lan]);
+      expect(openSession).toHaveBeenCalledTimes(8);
+      await started;
+      expect(webSocket.urls[0]).toContain("192.168.1.5");
+      expect(webSocket.headers[0]).not.toHaveProperty("x-bb-connect-machine");
+      probes.length = 0;
+      socket.reconnect();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(probes).toEqual([lan, relay]);
+      await connection.shutdown();
+    },
+  );
 
   it.each([503, 403])(
     "keeps an enrolled Connect daemon alive through %i and cancels the wait on shutdown",
