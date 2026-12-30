@@ -193,6 +193,10 @@ export class ServerRouteResolver {
     return active.route?.kind === "local-network" ? active : null;
   }
 
+  activeUsesConnect(): boolean {
+    return Boolean(this.active().headers[CONNECT_MACHINE_HEADER]?.trim());
+  }
+
   connectGate(): ConnectGateTarget | null {
     for (const route of this.learned) {
       const credential = route.headers[CONNECT_MACHINE_HEADER]?.trim();

@@ -47,6 +47,8 @@ interface ConnectionFixtureArgs extends CreateServerClientFixtureArgs {
   ) => void;
   onHostRpcCancel?: ServerConnectionOptions["onHostRpcCancel"];
   startupTimeoutMs?: number;
+  retryConnectOnStartup?: boolean;
+  realRetryLoop?: boolean;
 }
 
 interface CreateSessionArgs {
@@ -290,8 +292,9 @@ function createConnectionFixture(args: ConnectionFixtureArgs = {}) {
     onIdleProviderSessionTimeout: args.onIdleProviderSessionTimeout,
     onHostRpcCancel: args.onHostRpcCancel,
     startupTimeoutMs: args.startupTimeoutMs,
+    retryConnectOnStartup: args.retryConnectOnStartup,
     setSession,
-    createWebSocket: webSocket.createWebSocket,
+    createWebSocket: args.realRetryLoop ? undefined : webSocket.createWebSocket,
   });
 
   return {
@@ -308,7 +311,107 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function sessionFailure(status: number) {
+  return new ServerResponseError({
+    action: "open session",
+    bodyMessage: null,
+    code: null,
+    retryable: status >= 500,
+    status,
+    statusText: "Unavailable",
+  });
+}
+
 describe("ServerConnection", () => {
+  it("slows sustained Connect failures before route probes and resets after recovery", async () => {
+    vi.useFakeTimers();
+    const routes = new ServerRouteResolver({
+      anchorUrl: "https://test.getbb.app",
+      anchorHeaders: { "x-bb-connect-machine": "test" },
+      persisted: null,
+      logger: createLogger(),
+    });
+    const select = vi.spyOn(routes, "select");
+    const { connection, webSocket, openSession } = createConnectionFixture({
+      routes,
+      reconnectGraceMs: 0,
+    });
+    await connection.start();
+    const socket = webSocket.sockets[0]!;
+    openSession
+      .mockRejectedValueOnce(sessionFailure(503))
+      .mockRejectedValueOnce(sessionFailure(503));
+    socket.reconnect();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(openSession).toHaveBeenCalledTimes(2);
+    socket.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(openSession).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+    openSession.mockRejectedValueOnce(sessionFailure(503));
+    socket.reconnect();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(openSession).toHaveBeenCalledTimes(4);
+    socket.reconnect();
+    await vi.advanceTimersByTimeAsync(110_000);
+    expect(select).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersToNextTimerAsync();
+    expect(openSession).toHaveBeenCalledTimes(5);
+    openSession.mockRejectedValueOnce(sessionFailure(503));
+    socket.reconnect();
+    await vi.advanceTimersByTimeAsync(10_000);
+    socket.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(openSession).toHaveBeenCalledTimes(7);
+    await connection.shutdown();
+  });
+
+  it.each([503, 403])(
+    "keeps an enrolled Connect daemon alive through %i and cancels the wait on shutdown",
+    async (status) => {
+      vi.useFakeTimers();
+      const { connection, openSession } = createConnectionFixture({
+        serverHeaders: { "x-bb-connect-machine": "test" },
+        retryConnectOnStartup: true,
+        realRetryLoop: true,
+        openSessionError: sessionFailure(status),
+      });
+      const rejected = vi.fn();
+      void connection.start().catch(rejected);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(openSession.mock.calls.length).toBeGreaterThanOrEqual(8);
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000 - 60_000);
+      expect(rejected).not.toHaveBeenCalled();
+      const attempts = openSession.mock.calls.length;
+      expect(attempts).toBeGreaterThan(350);
+      expect(attempts).toBeLessThan(510);
+      await connection.shutdown();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(openSession).toHaveBeenCalledTimes(attempts);
+    },
+  );
+
+  it.each([
+    { headers: undefined, managed: true, status: 403 },
+    {
+      headers: { "x-bb-connect-machine": "test" },
+      managed: false,
+      status: 403,
+    },
+    { headers: { "x-bb-connect-machine": "test" }, managed: true, status: 401 },
+  ])(
+    "preserves startup rejection for $status outside managed Connect retries",
+    async ({ headers, managed, status }) => {
+      const error = sessionFailure(status);
+      const { connection } = createConnectionFixture({
+        serverHeaders: headers,
+        retryConnectOnStartup: managed,
+        openSessionError: error,
+      });
+      await expect(connection.start()).rejects.toBe(error);
+    },
+  );
+
   it("resumes the same session for three hosts after a 32 s server acknowledgement blackout", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);

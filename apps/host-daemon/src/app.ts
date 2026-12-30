@@ -154,6 +154,7 @@ interface CreateHostDaemonAppOptions {
   devAppPort?: number;
   logger: HostDaemonLogger;
   autoUpdate?: boolean;
+  retryConnectOnStartup?: boolean;
   supervised?: boolean;
   releaseLock: () => Promise<void>;
   localApiConfig: HostDaemonLocalApiConfig | null;
@@ -952,6 +953,7 @@ export async function createHostDaemonApp(
   let requestDaemonRestart = (): void => undefined;
   let requestMachineShutdown = async (): Promise<void> => undefined;
   const connection = new ServerConnection({
+    retryConnectOnStartup: options.retryConnectOnStartup,
     routes,
     hostKey: options.hostKey,
     hostId: options.hostId,

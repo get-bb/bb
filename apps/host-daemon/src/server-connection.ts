@@ -132,6 +132,20 @@ function summarizeServerMessagePayload(
   };
 }
 
+function connectRetryDelayMs(outageMs: number): number {
+  const minutes = outageMs / 60_000;
+  if (minutes < 1) return 0;
+  const ceiling =
+    minutes < 5
+      ? 30_000
+      : minutes < 30
+        ? 60_000
+        : minutes < 360
+          ? 180_000
+          : 300_000;
+  return Math.round(ceiling * (0.75 + Math.random() * 0.25));
+}
+
 export class ServerConnection {
   private readonly createWebSocket: CreateReconnectingWebSocket;
   private readonly startupTimeoutMs: number;
@@ -148,6 +162,7 @@ export class ServerConnection {
   private lastHeartbeatAcknowledgedAt: number | null = null;
   private lastHeartbeatTickAt: number | null = null;
   private stopped = false;
+  private cancelRetry: (() => void) | null = null;
   private sessionCloseHandler: SessionCloseHandler | undefined;
   private fatalConnectError: ServerResponseError | null = null;
   private protocolMismatchObserved = false;
@@ -184,6 +199,7 @@ export class ServerConnection {
 
   async shutdown(): Promise<void> {
     this.stopped = true;
+    this.cancelRetry?.();
     this.pendingRecoverableMessages.clear();
     this.sessionInvalidationInProgress = false;
     this.clearHeartbeat();
@@ -509,9 +525,26 @@ export class ServerConnection {
   }
 
   private async connectWebSocket(): Promise<HostDaemonSessionOpenResponse> {
+    let hasOpened = false;
+    let outageSince: number | null = null;
+    let retryAt = 0;
     const websocket = this.createWebSocket(
       async () => {
+        if (this.stopped) throw new Error("Connection stopped");
+        const remaining = retryAt - Date.now();
+        if (remaining > 0) {
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(resolve, remaining);
+            this.cancelRetry = () => {
+              clearTimeout(timer);
+              reject(new Error("Connection stopped"));
+            };
+          }).finally(() => {
+            this.cancelRetry = null;
+          });
+        }
         await this.options.routes.select();
+        if (this.stopped) throw new Error("Connection stopped");
         const resumable = this.resumableSession();
         if (resumable !== null) {
           this.dialingResume = true;
@@ -522,8 +555,27 @@ export class ServerConnection {
         }
         this.dialingResume = false;
         this.abandonSession();
-        const session = await this.openSession();
-        return this.buildWebSocketUrl(session.sessionId, null);
+        try {
+          const session = await this.openSession();
+          outageSince = null;
+          retryAt = 0;
+          return this.buildWebSocketUrl(session.sessionId, null);
+        } catch (error) {
+          if (
+            (hasOpened || this.options.retryConnectOnStartup) &&
+            error instanceof ServerResponseError &&
+            (error.status === 503 ||
+              error.status === 403 ||
+              (hasOpened && error.status === 401)) &&
+            this.options.routes.activeUsesConnect()
+          ) {
+            const now = Date.now();
+            outageSince ??= now;
+            retryAt = now + connectRetryDelayMs(now - outageSince);
+            this.fatalConnectError = null;
+          }
+          throw error;
+        }
       },
       {
         minReconnectionDelay: DEFAULT_MIN_RECONNECTION_DELAY,
@@ -545,10 +597,9 @@ export class ServerConnection {
 
     return new Promise<HostDaemonSessionOpenResponse>((resolve, reject) => {
       let settled = false;
-      let hasOpened = false;
 
       const startupTimer = setTimeout(() => {
-        if (this.protocolMismatchObserved) {
+        if (this.protocolMismatchObserved || outageSince !== null) {
           return;
         }
         fail(

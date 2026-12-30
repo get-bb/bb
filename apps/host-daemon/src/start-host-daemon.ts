@@ -198,6 +198,9 @@ export async function startHostDaemon(
       routes,
       hostKey,
       autoUpdate: options.autoUpdate,
+      retryConnectOnStartup:
+        persistedAuth !== null &&
+        (options.autoUpdate === true || options.supervised === true),
       supervised: options.supervised,
       bridgeBundleDir: options.bridgeBundleDir,
       hostId: identity.hostId,
