@@ -514,11 +514,15 @@ export function parseProviderUserMessage(
     ...(decoded.item.parentToolCallId
       ? { parentToolCallId: decoded.item.parentToolCallId }
       : {}),
-    initiator: "system",
+    initiator: decoded.item.external ? "user" : "system",
     senderThreadId: null,
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
-    turnRequest: { isGrouped: false, kind: "steer", status: "accepted" },
+    turnRequest: {
+      isGrouped: false,
+      kind: decoded.item.external ? "message" : "steer",
+      status: "accepted",
+    },
     text,
     mentions: [],
   };

@@ -1,4 +1,9 @@
-import { createEventId, getThread, type DbTransaction } from "@bb/db";
+import {
+  createEventId,
+  getThread,
+  hasExternalSession,
+  type DbTransaction,
+} from "@bb/db";
 import {
   THREAD_CONTEXT_CLEAR_OPERATION,
   THREAD_CONTEXT_CLEARED_DETAIL,
@@ -29,6 +34,12 @@ export async function clearThreadContext(
     if (!thread) {
       throw new ApiError(404, "invalid_request", "Thread not found");
     }
+    if (thread.environmentId === null && hasExternalSession(deps.db, thread.id))
+      throw new ApiError(
+        409,
+        "invalid_request",
+        "This thread belongs to an external session. Start a new thread to clear context.",
+      );
     if (thread.archivedAt !== null || thread.deletedAt !== null) {
       throw new ApiError(409, "invalid_request", "Thread is not writable");
     }

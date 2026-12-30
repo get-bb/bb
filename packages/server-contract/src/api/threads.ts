@@ -992,6 +992,13 @@ export type ThreadPaneActionResponse = z.infer<
 >;
 
 export const threadArchiveAllResponseSchema = z.object({
+  pendingArchive: z
+    .object({
+      deadline: z.number().int(),
+      notice: z.string().min(1),
+      operationId: z.string().min(1),
+    })
+    .optional(),
   ok: z.literal(true),
   archivedThreadIds: z.array(z.string().min(1)),
 });

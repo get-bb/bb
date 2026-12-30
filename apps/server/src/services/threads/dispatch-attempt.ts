@@ -70,6 +70,7 @@ import {
 } from "./queue-waits.js";
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
 import {
+  checkExternalSessionSend,
   isServerPlacedProvider,
   isServerPlacedProviderSteerable,
   sendServerPlacedThreadMessage,
@@ -434,6 +435,8 @@ async function runDispatchAttempt(
     };
     args = { ...args, payload };
   }
+  if (thread.environmentId === null && args.source.kind === "inline")
+    checkExternalSessionSend(deps, thread, payload.input, args.senderUserId);
   if (args.trigger === "user" && args.source.kind === "inline") {
     // Reject what can never deliver while the sender is still listening; a
     // drain has nobody to tell, and its rows were validated when they were queued.

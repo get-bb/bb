@@ -30,6 +30,11 @@ import {
   encodeProviderValue,
   parseEnvironmentValue,
 } from "@/components/pickers/environment-picker-value";
+import {
+  cachedProviderVariants,
+  pickerProviders,
+  rememberProviderVariants,
+} from "./provider-variants";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { useRootComposeReuseEnvironment } from "@/lib/root-compose-selection";
 import { getProviderIconInfo } from "@/lib/provider-icon";
@@ -112,6 +117,7 @@ interface UseThreadCreationOptionsResult<TExecutionInputSources> {
   executionOptionsRouting: ExecutionOptionsRouting;
   selectedProviderId: string;
   setSelectedProviderId: StringSelectionSetter;
+  resetProviderVariant: ClearSelectionHandler;
   setProviderModelReasoning: ProviderModelReasoningSelectionSetter;
   providers: readonly ProviderInfo[];
   providerOptions: ProviderPickerOption[];
@@ -231,17 +237,21 @@ export function sanitizeStoredEnvironmentValue(stored: string): string {
   return migrated;
 }
 
+interface ProviderDraftOptions {
+  providerDraftKey?: string;
+}
+
 export function useThreadCreationOptions(
-  options: UseComponentLocalCreationOptions,
+  options: UseComponentLocalCreationOptions & ProviderDraftOptions,
 ): UseThreadCreationOptionsResult<ExistingThreadExecutionInputSources>;
 export function useThreadCreationOptions(
-  options?: UseNewThreadCreationOptions,
+  options?: UseNewThreadCreationOptions & ProviderDraftOptions,
 ): UseThreadCreationOptionsResult<CreateExecutionInputSources>;
 export function useThreadCreationOptions(
-  options: UsePromptModelReasoningOptions,
+  options: UsePromptModelReasoningOptions & ProviderDraftOptions,
 ): UseThreadCreationOptionsResult<ScopedExecutionInputSources>;
 export function useThreadCreationOptions(
-  options?: UsePromptModelReasoningOptions,
+  options?: UsePromptModelReasoningOptions & ProviderDraftOptions,
 ): UseThreadCreationOptionsResult<ScopedExecutionInputSources> {
   const {
     enabled = true,
@@ -360,9 +370,30 @@ export function useThreadCreationOptions(
     usesLocalThreadSelections,
   ]);
 
-  const selectedProviderIdBeforeReadyFallback = usesStoredCreateSelections
-    ? storedProviderId || renderedThreadSelections.selectedProviderId
-    : renderedThreadSelections.selectedProviderId;
+  const draftKey =
+    options?.providerDraftKey ??
+    (usesLocalThreadSelections ? resetKey : undefined);
+  const [draftVariant, setDraftVariant] = useState<{
+    key: typeof draftKey;
+    id: string;
+  } | null>(null);
+  if (draftVariant && draftVariant.key !== draftKey) setDraftVariant(null);
+  const draftProviderId =
+    draftVariant?.key === draftKey ? draftVariant?.id : undefined;
+  const [knownVariants, setKnownVariants] = useState(cachedProviderVariants);
+  const defaultProviderId =
+    storedProviderId || renderedThreadSelections.selectedProviderId;
+  const normalizedDefaultProviderId =
+    knownVariants.find((provider) => provider.id === defaultProviderId)
+      ?.pickerParentId ?? defaultProviderId;
+  const selectedProviderIdBeforeReadyFallback =
+    draftProviderId ??
+    (usesStoredCreateSelections
+      ? normalizedDefaultProviderId
+      : renderedThreadSelections.selectedProviderId);
+  const selectedVariant = knownVariants.find(
+    (p) => p.id === selectedProviderIdBeforeReadyFallback,
+  );
   const rawPermissionMode = usesStoredCreateSelections
     ? storedPermissionMode || renderedThreadSelections.permissionMode
     : renderedThreadSelections.permissionMode;
@@ -407,11 +438,13 @@ export function useThreadCreationOptions(
       routing: defaultCatalogRouting,
     });
   }
-  const providerRouting = resolveProviderRouting?.(
-    rawEnvironmentSelectionValue,
-  );
-  const executionOptionsRouting: ExecutionOptionsRouting =
-    providerRouting?.query ?? defaultCatalogRouting;
+  const serverVariant = selectedVariant?.placement === "server";
+  const providerRouting = serverVariant
+    ? undefined
+    : resolveProviderRouting?.(rawEnvironmentSelectionValue);
+  const executionOptionsRouting: ExecutionOptionsRouting = serverVariant
+    ? {}
+    : (providerRouting?.query ?? defaultCatalogRouting);
   const canResolveReadyProvider =
     executionOptionsQueryEnabled &&
     scope === "new-thread" &&
@@ -441,7 +474,10 @@ export function useThreadCreationOptions(
     });
   }
   const rawSelectedProviderId =
-    selectedProviderIdBeforeReadyFallback || readyProviderId || "";
+    selectedProviderIdBeforeReadyFallback ||
+    knownVariants.find((p) => p.id === readyProviderId)?.pickerParentId ||
+    readyProviderId ||
+    "";
   const executionOptionsProviderId = executionOptionsQueryEnabled
     ? rawSelectedProviderId || undefined
     : undefined;
@@ -463,14 +499,39 @@ export function useThreadCreationOptions(
   });
   const hostsQuery = useHosts();
   const systemConfig = useSystemConfig();
-  const providers = executionOptionsQuery.data?.providers ?? EMPTY_PROVIDERS;
+  const listedProviders =
+    executionOptionsQuery.data?.providers ?? EMPTY_PROVIDERS;
+  const nextVariants = rememberProviderVariants(knownVariants, listedProviders);
+  if (nextVariants !== knownVariants) setKnownVariants(nextVariants);
+  const missingVariant =
+    selectedVariant && !listedProviders.some((p) => p.id === selectedVariant.id)
+      ? selectedVariant
+      : undefined;
+  const providers = useMemo(
+    () =>
+      missingVariant ? [...listedProviders, missingVariant] : listedProviders,
+    [listedProviders, missingVariant],
+  );
+  const variantUnavailable =
+    selectedVariant !== undefined &&
+    (executionOptionsQuery.isError ||
+      (missingVariant !== undefined &&
+        executionOptionsQuery.data !== undefined &&
+        !executionOptionsQuery.isPlaceholderData));
+  const catalog = variantUnavailable ? undefined : executionOptionsQuery.data;
   const isLoadingModels =
     executionOptionsQueryEnabled &&
     (executionOptionsQuery.isLoading ||
       (executionOptionsQuery.isPlaceholderData &&
         (executionOptionsQuery.data?.models.length ?? 0) === 0));
-  const modelLoadError =
-    executionOptionsQuery.data?.modelLoadError ?? NO_MODEL_LOAD_ERROR;
+  const modelLoadError: SystemExecutionOptionsModelLoadError | null =
+    variantUnavailable
+      ? {
+          providerId: selectedVariant.id,
+          code: "provider_unavailable",
+          detail: null,
+        }
+      : (executionOptionsQuery.data?.modelLoadError ?? NO_MODEL_LOAD_ERROR);
   const modelLoadFailed =
     executionOptionsQuery.isError || modelLoadError !== null;
   const modelCatalogIsVerified =
@@ -487,7 +548,6 @@ export function useThreadCreationOptions(
     executionOptionsQuery.data !== undefined &&
     !executionOptionsQuery.isPlaceholderData &&
     !executionOptionsQuery.isError;
-  const hasMultipleProviders = providers.length >= 2;
 
   const effectiveProviderId = useMemo(() => {
     if (
@@ -496,7 +556,7 @@ export function useThreadCreationOptions(
     ) {
       return rawSelectedProviderId;
     }
-    return providers[0]?.id ?? "";
+    return providers.find((provider) => !provider.pickerParentId)?.id ?? "";
   }, [providers, rawSelectedProviderId]);
 
   const { setValue: setStoredSelectedModel, value: storedSelectedModel } =
@@ -555,7 +615,7 @@ export function useThreadCreationOptions(
 
   const providerOptions = useMemo(
     (): ProviderPickerOption[] =>
-      providers.map((p) => ({
+      pickerProviders(providers, effectiveProviderId).map((p) => ({
         value: p.id,
         label: p.displayName,
         icon: getProviderIconInfo("agent", p.id, p)?.icon,
@@ -570,15 +630,16 @@ export function useThreadCreationOptions(
           ? {}
           : { installUrl: p.strings.installUrl }),
       })),
-    [providers],
+    [providers, effectiveProviderId],
   );
+
+  const hasMultipleProviders = providerOptions.length >= 2;
 
   const baseCatalogSelection = useMemo(
     () =>
       resolveModelCatalogSelection({
-        models: executionOptionsQuery.data?.models ?? [],
-        selectedOnlyModels:
-          executionOptionsQuery.data?.selectedOnlyModels ?? [],
+        models: catalog?.models ?? [],
+        selectedOnlyModels: catalog?.selectedOnlyModels ?? [],
         selectedModel: rawSelectedModel,
         preferredReasoningLevel,
         sessionOptionSelections: requestedSessionOptionSelections,
@@ -587,8 +648,8 @@ export function useThreadCreationOptions(
         formatModelLabel,
       }),
     [
-      executionOptionsQuery.data?.models,
-      executionOptionsQuery.data?.selectedOnlyModels,
+      catalog?.models,
+      catalog?.selectedOnlyModels,
       modelCatalogIsVerified,
       preferredReasoningLevel,
       rawSelectedModel,
@@ -600,9 +661,8 @@ export function useThreadCreationOptions(
   const resolveReasoningForModel = useCallback(
     (model: string, preferred: ReasoningLevel): ModelReasoningOptions => {
       const selection = resolveModelCatalogSelection({
-        models: executionOptionsQuery.data?.models ?? [],
-        selectedOnlyModels:
-          executionOptionsQuery.data?.selectedOnlyModels ?? [],
+        models: catalog?.models ?? [],
+        selectedOnlyModels: catalog?.selectedOnlyModels ?? [],
         selectedModel: model,
         preferredReasoningLevel: preferred,
         sessionOptionSelections: requestedSessionOptionSelections,
@@ -616,8 +676,8 @@ export function useThreadCreationOptions(
       };
     },
     [
-      executionOptionsQuery.data?.models,
-      executionOptionsQuery.data?.selectedOnlyModels,
+      catalog?.models,
+      catalog?.selectedOnlyModels,
       modelCatalogIsVerified,
       requestedSessionOptionSelections,
       selectedProviderInfo,
@@ -644,7 +704,7 @@ export function useThreadCreationOptions(
     !selectedModelQuery.isPlaceholderData &&
     selectedModelQuery.data?.modelLoadError === null
       ? selectedModelQuery.data
-      : executionOptionsQuery.data;
+      : catalog;
 
   const activeProviderCapabilities = selectedProviderInfo?.capabilities;
   const selectedProviderComposerActions =
@@ -684,10 +744,12 @@ export function useThreadCreationOptions(
   ]);
   const routedCeiling = executionOptionsQuery.isPlaceholderData
     ? undefined
-    : executionOptionsQuery.data?.permissionCeiling;
-  const permissionCeiling: PermissionMode = providerRouting?.newMachine
-    ? "full"
-    : (routedCeiling ?? routedHostCeiling ?? "full");
+    : catalog?.permissionCeiling;
+  const permissionCeiling: PermissionMode = serverVariant
+    ? (routedCeiling ?? "full")
+    : providerRouting?.newMachine
+      ? "full"
+      : (routedCeiling ?? routedHostCeiling ?? "full");
   const allowedPermissionModes = useMemo(
     () =>
       permissionModes.filter(
@@ -734,7 +796,7 @@ export function useThreadCreationOptions(
     isSessionOptionModelSwitch,
   } = useMemo(
     () =>
-      selectedCatalog === executionOptionsQuery.data
+      selectedCatalog === catalog
         ? baseCatalogSelection
         : resolveModelCatalogSelection({
             models: selectedCatalog?.models ?? [],
@@ -748,7 +810,7 @@ export function useThreadCreationOptions(
           }),
     [
       baseCatalogSelection,
-      executionOptionsQuery.data,
+      catalog,
       selectedCatalog,
       modelCatalogIsVerified,
       preferredReasoningLevel,
@@ -880,17 +942,38 @@ export function useThreadCreationOptions(
     localProviderServiceTiersRef.current = new Map();
   }, [resetKey, usesLocalThreadSelections]);
 
+  const selectVariant = useCallback(
+    (id: string) => {
+      const isVariant = knownVariants.some((provider) => provider.id === id);
+      const returningToParent =
+        usesStoredCreateSelections && selectedVariant?.pickerParentId === id;
+      setDraftVariant(
+        isVariant || (returningToParent && normalizedDefaultProviderId !== id)
+          ? { key: draftKey, id }
+          : null,
+      );
+      return isVariant || returningToParent;
+    },
+    [
+      knownVariants,
+      draftKey,
+      usesStoredCreateSelections,
+      selectedVariant,
+      normalizedDefaultProviderId,
+    ],
+  );
   const setSelectedProviderId = useCallback(
     (value: string) => {
       setTouchedThreadFields((current) =>
         addTouchedThreadFields(current, ["selectedProviderId"]),
       );
+      const draftOnly = selectVariant(value);
       if (usesStoredCreateSelections) {
         if (effectiveProviderId.length > 0) {
           setStoredSelectedModel(selectedModel);
           setStoredReasoningLevel(reasoningLevel);
         }
-        setStoredProviderId(value);
+        if (!draftOnly) setStoredProviderId(value);
         return;
       }
       setTouchedThreadFields((current) =>
@@ -940,9 +1023,24 @@ export function useThreadCreationOptions(
       setStoredReasoningLevel,
       setStoredSelectedModel,
       setStoredProviderId,
+      selectVariant,
       usesStoredCreateSelections,
     ],
   );
+
+  const resetProviderVariant = useCallback(() => {
+    if (!selectedVariant?.pickerParentId) return;
+    if (usesStoredCreateSelections) {
+      setDraftVariant((current) => (current === draftVariant ? null : current));
+    } else {
+      setSelectedProviderId(selectedVariant.pickerParentId);
+    }
+  }, [
+    draftVariant,
+    selectedVariant,
+    setSelectedProviderId,
+    usesStoredCreateSelections,
+  ]);
 
   const setProviderModelReasoning = useCallback(
     ({
@@ -957,6 +1055,7 @@ export function useThreadCreationOptions(
           "reasoningLevel",
         ]),
       );
+      const draftOnly = selectVariant(providerId);
       if (usesStoredCreateSelections) {
         if (
           effectiveProviderId.length > 0 &&
@@ -970,7 +1069,7 @@ export function useThreadCreationOptions(
           model,
           reasoningLevel: nextReasoningLevel,
         });
-        setStoredProviderId(providerId);
+        if (!draftOnly) setStoredProviderId(providerId);
         return;
       }
       const switchesProvider =
@@ -1015,6 +1114,7 @@ export function useThreadCreationOptions(
       reasoningLevel,
       selectedModel,
       setStoredProviderId,
+      selectVariant,
       setStoredProviderModelReasoning,
       setStoredReasoningLevel,
       setStoredSelectedModel,
@@ -1022,9 +1122,8 @@ export function useThreadCreationOptions(
     ],
   );
 
-  const catalogModels = executionOptionsQuery.data?.models;
-  const catalogSelectedOnlyModels =
-    executionOptionsQuery.data?.selectedOnlyModels;
+  const catalogModels = catalog?.models;
+  const catalogSelectedOnlyModels = catalog?.selectedOnlyModels;
   const setSelectedModel = useCallback(
     (value: string) => {
       setTouchedThreadFields((current) =>
@@ -1176,6 +1275,7 @@ export function useThreadCreationOptions(
     executionOptionsRouting,
     selectedProviderId: effectiveProviderId,
     setSelectedProviderId,
+    resetProviderVariant,
     setProviderModelReasoning,
     providers,
     providerOptions,

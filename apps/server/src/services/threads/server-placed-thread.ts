@@ -15,6 +15,7 @@ import type {
   Thread,
 } from "@bb/domain";
 import { ApiError } from "../../errors.js";
+import { requirePersonalSession } from "../providers/external-sessions.js";
 import type {
   AppDeps,
   LoggedPendingInteractionWorkSessionDeps,
@@ -260,15 +261,57 @@ async function submitServerPlacedTurn(
   });
 }
 
+export function checkExternalSessionSend(
+  deps: ServerPlacedDeps,
+  thread: Thread,
+  input: PromptInput[],
+  senderUserId: string | null,
+  providerThreadId?: string | null,
+) {
+  const hooks = serverBridgeForProvider(
+    deps,
+    thread.providerId,
+  )?.externalSessions;
+  if (!hooks) return;
+  requirePersonalSession(deps, senderUserId ?? undefined);
+  const target =
+    providerThreadId ?? requireDispatchableProviderThreadId(deps, thread.id);
+  if (target === null)
+    throw new ApiError(409, "invalid_request", "Missing external session");
+  try {
+    hooks.checkSend({ threadId: thread.id, providerThreadId: target, input });
+  } catch (error) {
+    throw new ApiError(
+      409,
+      "invalid_request",
+      error instanceof Error ? error.message : "External session unavailable",
+    );
+  }
+}
+
 export function sendServerPlacedThreadMessage(
   deps: ServerPlacedDeps,
   args: SendServerPlacedThreadMessageArgs,
 ): number {
   const { thread } = args;
   const bridge = requireServerBridge(deps, thread.providerId);
+  if (bridge.externalSessions && args.replacementProviderThreadId !== undefined)
+    throw new ApiError(
+      409,
+      "invalid_request",
+      "Cannot replace an external session",
+    );
   const providerThreadId =
     args.replacementProviderThreadId ??
     requireDispatchableProviderThreadId(deps, thread.id);
+  if (bridge.externalSessions)
+    checkExternalSessionSend(
+      deps,
+      thread,
+      args.input,
+      args.senderUserId,
+      providerThreadId,
+    );
   const opening = providerThreadId === null || thread.status === "pending";
   const steer = opening ? null : args.steer;
   const kind = opening ? "thread-start" : steer === null ? "new-turn" : "steer";

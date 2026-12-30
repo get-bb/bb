@@ -187,6 +187,7 @@ interface NewThreadComposerSelectionState extends CommittedComposerState {
   permissionMode: PermissionMode;
   submissionEnvironment: NewThreadRequest["environment"] | null;
   providerIds: readonly string[];
+  serverVariantIds: readonly string[];
   changeProject: (nextProjectId: string) => Promise<ProjectChangeOutcome>;
   changeEnvironment: (
     value: string,
@@ -591,7 +592,12 @@ async function applyNewThreadComposerSelection(
       await settle(false);
     }
   }
-  if (selection.providerId !== undefined) await ensureSettled();
+  if (
+    selection.providerId !== undefined &&
+    !state.serverVariantIds.includes(selection.providerId)
+  ) {
+    await ensureSettled();
+  }
   if (
     selection.providerId !== undefined &&
     !locks.provider &&
@@ -1140,6 +1146,11 @@ export function NewThreadComposer({
     preferenceProjectId: projectId,
     catalogProjectId: isProjectless ? undefined : projectId,
     resetKey: `${projectId}\0${seedSignature}`,
+    providerDraftKey: JSON.stringify([
+      draftStorage,
+      resetKey,
+      seed?.providerId,
+    ]),
     resolveProviderRouting,
     initialProviderId: seed?.providerId ?? projectDefaults?.providerId,
     preferReadyProviderWhenUnset:
@@ -1183,6 +1194,7 @@ export function NewThreadComposer({
     setReasoningLevel,
     setSelectedModel,
     setSelectedProviderId,
+    resetProviderVariant,
     setServiceTier,
     supportsPermissionModeSelection,
     supportsServiceTier,
@@ -1196,6 +1208,7 @@ export function NewThreadComposer({
       findServerPlacedProvider(creationOptions.providers, selectedProviderId),
     [creationOptions.providers, selectedProviderId],
   );
+  const serverVariant = Boolean(serverPlacedProvider?.pickerParentId);
   const offeredModelCount = modelOptions.length + moreModelOptions.length;
   const serverPlacedSignInPrompt = useMemo(
     () =>
@@ -1241,9 +1254,21 @@ export function NewThreadComposer({
       ),
     [placedSessionOptions.picker],
   );
-  const providerIds = useMemo(
-    () => providerOptions.map((option) => option.value),
-    [providerOptions],
+  const providerIds = useMemo(() => {
+    const ids = creationOptions.providers.map((provider) => provider.id);
+    const parentId = serverPlacedProvider?.pickerParentId;
+    if (parentId && !ids.includes(parentId)) ids.push(parentId);
+    return ids;
+  }, [creationOptions.providers, serverPlacedProvider]);
+  const serverVariantIds = useMemo(
+    () =>
+      creationOptions.providers
+        .filter(
+          (provider) =>
+            provider.placement === "server" && provider.pickerParentId,
+        )
+        .map((provider) => provider.id),
+    [creationOptions.providers],
   );
 
   const promptDraft = usePromptDraftController(draftStorage);
@@ -1777,11 +1802,13 @@ export function NewThreadComposer({
   );
 
   const reuseEnvironmentId =
-    parsedEnvironment?.type === "reuse"
+    !serverVariant && parsedEnvironment?.type === "reuse"
       ? parsedEnvironment.environmentId
       : null;
   const projectHostId =
-    reuseEnvironmentId !== null ? null : (providerHostId ?? primaryHostId);
+    serverVariant || reuseEnvironmentId !== null
+      ? null
+      : (providerHostId ?? primaryHostId);
   const panelThreadId = resolvePanelThreadId(
     reuseEnvironmentId,
     reuseThreadOptions,
@@ -1882,7 +1909,7 @@ export function NewThreadComposer({
       (selectionScope === "new-thread" ? seed?.environment : undefined) ??
       null);
   const environmentIsHint = serverPlacedProvider !== null;
-  const hintHidden = environmentIsHint && isProjectless;
+  const hintHidden = serverVariant || (environmentIsHint && isProjectless);
   const submissionEnvironment = !environmentIsHint
     ? pickedEnvironment
     : hintHidden
@@ -1977,8 +2004,10 @@ export function NewThreadComposer({
         setIsSubmitting,
         setAttachmentError,
       });
+      resetProviderVariant();
     },
     [
+      resetProviderVariant,
       clearReuseEnvironment,
       executionInputSources,
       getPendingCount,
@@ -2049,8 +2078,9 @@ export function NewThreadComposer({
       version,
       isSettled:
         modelCatalogIsSettled &&
-        !environmentInputsPending &&
-        selectedReuseEnvironment?.status !== "pending",
+        (serverVariant ||
+          (!environmentInputsPending &&
+            selectedReuseEnvironment?.status !== "pending")),
       requestedProjectId: requestedCandidate,
       projectId,
       selectedProviderId,
@@ -2061,6 +2091,7 @@ export function NewThreadComposer({
       permissionMode,
       submissionEnvironment,
       providerIds,
+      serverVariantIds,
       changeProject,
       changeEnvironment,
       changeProvider: handleProviderChange,
@@ -2482,7 +2513,7 @@ export function NewThreadComposer({
         projectSources,
         connectedHostIds,
         primaryHostId,
-        parsedEnvironment,
+        parsedEnvironment: serverVariant ? null : parsedEnvironment,
         projectHostId,
         panelThreadId,
         selectedProviderId,

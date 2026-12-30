@@ -408,6 +408,7 @@ export const threadEventItemSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("userMessage"),
+      external: z.literal(true).optional(),
       id: z.string(),
       content: z.array(threadEventUserContentSchema),
       clientRequestId: clientTurnRequestIdSchema.optional(),
@@ -515,6 +516,7 @@ const providerEventOptions = [
     type: z.literal("thread/identity"),
     threadId: z.string(),
     providerThreadId: z.string(),
+    external: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal("turn/started"),

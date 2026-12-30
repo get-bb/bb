@@ -94,6 +94,26 @@ describe("bb thread action command output", () => {
     });
   });
 
+  it("reports the provider's Undo deadline without promising a remote write", async () => {
+    const pendingArchive = {
+      deadline: 1_700_000_010_000,
+      operationId: "op",
+      notice: "The provider will sleep running children.",
+    };
+    stubServerApi({
+      "v1.threads.:id.archive-all.$post": vi.fn(async () => ({
+        ok: true,
+        archivedThreadIds: ["remote"],
+        pendingArchive,
+      })),
+      "v1.threads.:id.$get": stubArchivedThread("remote", 1_700_000_000_000),
+    });
+    await runCommand(["thread", "archive", "remote"], register);
+    expect(collectLogLines(vi.mocked(console.log))).toEqual([
+      "Thread remote is pending archive. The provider will sleep running children. Undo with bb thread unarchive remote before 2023-11-14T22:13:30.000Z.",
+    ]);
+  });
+
   it("bb thread archive prefixes failures with thread context", async () => {
     const archivePost = vi.fn(async () => {
       throw new Error("HTTP 404: missing");

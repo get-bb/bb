@@ -1,10 +1,16 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import {
+  externalSessionHost,
+  serverItemId,
+  requirePersonalSession,
+} from "./external-sessions.js";
 import { performance } from "node:perf_hooks";
 import {
   findLastRootStoredTurnStarted,
   findLatestUnresolvedClientTurnRequestIdAfterSequence,
   getLastStoredProviderThreadId,
   getThread,
+  hasOtherPeople,
   hasStoredTurnCompleted,
   listStoredEventRows,
 } from "@bb/db";
@@ -87,6 +93,8 @@ export interface ServerBridgeSteerArgs extends ServerBridgeSessionArgs {
 }
 
 export interface ServerBridgeRuntime {
+  readonly externalSessions?: PluginServerBridge["externalSessions"];
+  interruptExternalThread?(threadId: string): Promise<void>;
   readonly providerId: string;
   readonly steerable: boolean;
   readonly prepareMessageEdit: PluginServerBridge["prepareMessageEdit"];
@@ -155,21 +163,19 @@ export function createServerBridgeRuntime(
   const ledgers = new Map<string, ReplayLedger>();
   const grammar = new ThreadEventGrammar();
   let disposed = false;
+  let personalSessions = false;
   let intake: Promise<void> = Promise.resolve();
 
   const assembler = createDeltaAssembler({
     providerId,
-    stableItemId: (threadId, providerItemId) =>
-      `sp-${createHash("sha256")
-        .update(`${threadId}\0${providerItemId}`)
-        .digest("hex")
-        .slice(0, 24)}`,
+    stableItemId: serverItemId,
     onDeferredEvents: (threadId, events) => {
       acceptEvents(threadId, events);
     },
   });
 
   function ownedThreadSession(threadId: string): Session | null {
+    if (personalSessions && hasOtherPeople(deps.db)) return null;
     const live = sessions.get(threadId);
     if (live !== undefined) {
       return live;
@@ -392,6 +398,9 @@ export function createServerBridgeRuntime(
           }
         : request.payload;
     await intake;
+    request.signal?.throwIfAborted();
+    if (disposed || activeTurnIds.get(request.threadId) !== turnId)
+      throw new Error("This turn is no longer open");
     const providerRequestId = `server:${randomUUID()}`;
     const registered = deps.pendingInteractions.registerPendingInteraction({
       interaction: {
@@ -407,11 +416,32 @@ export function createServerBridgeRuntime(
       throw new Error(registered.reason);
     }
     return new Promise<PendingInteractionResolution>((resolve, reject) => {
+      const withdraw = () => {
+        if (!interactionWaiters.delete(providerRequestId)) return;
+        deps.pendingInteractions.interruptWithdrawnProviderRequest({
+          threadId: request.threadId,
+          providerId,
+          providerThreadId: session.providerThreadId,
+          providerRequestId,
+          reason: "The provider withdrew this request",
+        });
+        reject(new Error("Request withdrawn by provider"));
+      };
+      const cleanup = () =>
+        request.signal?.removeEventListener("abort", withdraw);
       interactionWaiters.set(providerRequestId, {
-        reject,
-        resolve,
+        reject: (error) => {
+          cleanup();
+          reject(error);
+        },
+        resolve: (result) => {
+          cleanup();
+          resolve(result);
+        },
         threadId: request.threadId,
       });
+      request.signal?.addEventListener("abort", withdraw, { once: true });
+      if (request.signal?.aborted) withdraw();
     });
   }
 
@@ -490,6 +520,23 @@ export function createServerBridgeRuntime(
   }
 
   const bridge: PluginServerBridge = args.factory({
+    externalSessions: externalSessionHost(
+      deps,
+      providerId,
+      () =>
+        !disposed &&
+        deps.providerRegistry.get(providerId)?.serverBridge
+          ?.externalSessions !== undefined,
+      (threadId) => {
+        endThreadRequests(
+          threadId,
+          new Error("Provider session access revoked"),
+        );
+        sessions.delete(threadId);
+        activeTurnIds.delete(threadId);
+        ledgers.delete(threadId);
+      },
+    ),
     emit(threadId: string, deltas: readonly ThreadDelta[]): void {
       const parsed = threadDeltasSchema.safeParse(deltas);
       if (!parsed.success) {
@@ -521,6 +568,7 @@ export function createServerBridgeRuntime(
     },
   });
 
+  personalSessions = bridge.externalSessions !== undefined;
   const prepareEdit = bridge.prepareMessageEdit?.bind(bridge);
   const fork = bridge.threadFork?.bind(bridge);
 
@@ -575,6 +623,30 @@ export function createServerBridgeRuntime(
   return {
     providerId,
     steerable: bridge.turnSteer !== undefined,
+    ...(bridge.externalSessions
+      ? {
+          externalSessions: bridge.externalSessions,
+          async interruptExternalThread(threadId: string) {
+            requirePersonalSession(deps);
+            const session = ownedThreadSession(threadId);
+            const activeTurnId = activeTurnIds.get(threadId);
+            if (
+              !session ||
+              !activeTurnId ||
+              getLastStoredProviderThreadId(deps.db, threadId) !==
+                session.providerThreadId
+            )
+              throw new Error("No confirmed foreground turn to interrupt");
+            await bridge.threadStop({
+              threadId,
+              providerThreadId: session.providerThreadId,
+              activeTurnId,
+              intent: "interrupt",
+            });
+            await intake;
+          },
+        }
+      : {}),
     prepareMessageEdit:
       prepareEdit === undefined
         ? undefined
@@ -686,6 +758,20 @@ export function createServerBridgeRuntime(
     },
 
     async submitTurn(turn) {
+      if (bridge.externalSessions) {
+        requirePersonalSession(deps);
+        if (
+          turn.providerThreadId === null ||
+          turn.providerThreadId !==
+            getLastStoredProviderThreadId(deps.db, turn.threadId)
+        )
+          throw new Error("Missing or changed external session");
+        bridge.externalSessions.checkSend({
+          threadId: turn.threadId,
+          providerThreadId: turn.providerThreadId,
+          input: turn.input,
+        });
+      }
       const options = toBridgeOptions(turn.options, turn.instructions);
       let session = sessions.get(turn.threadId);
       if (
@@ -710,6 +796,8 @@ export function createServerBridgeRuntime(
                 providerThreadPrompted: turn.providerThreadPrompted,
               });
         if (identity.providerThreadId !== turn.providerThreadId) {
+          if (bridge.externalSessions)
+            throw new Error("Cannot switch external sessions");
           announceIdentity(turn.threadId, identity.providerThreadId);
         }
         session = {
@@ -737,6 +825,19 @@ export function createServerBridgeRuntime(
           `Thread ${steer.threadId} has no running turn on provider "${providerId}" to steer`,
         );
       }
+      if (bridge.externalSessions) {
+        requirePersonalSession(deps);
+        if (
+          session.providerThreadId !==
+          getLastStoredProviderThreadId(deps.db, steer.threadId)
+        )
+          throw new Error("Changed external session");
+        bridge.externalSessions.checkSend({
+          threadId: steer.threadId,
+          providerThreadId: session.providerThreadId,
+          input: steer.input,
+        });
+      }
       await bridge.turnSteer({
         threadId: steer.threadId,
         providerThreadId: session.providerThreadId,
@@ -750,6 +851,7 @@ export function createServerBridgeRuntime(
     },
 
     async stopThread({ threadId }) {
+      if (bridge.externalSessions) return { providerCheckpointId: null };
       endThreadRequests(threadId, new Error("Thread stopped"));
       const session = sessions.get(threadId);
       const activeTurnId = activeTurnIds.get(threadId) ?? null;

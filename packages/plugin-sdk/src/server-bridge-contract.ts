@@ -109,6 +109,8 @@ export interface PluginServerBridgeThreadIdentity {
 }
 
 export interface PluginServerBridgeInteractionRequest {
+  /** Withdraw just this request if a different client already answered. */
+  signal?: AbortSignal;
   threadId: string;
   /** The bridge's own turn id as it vouched for it on a delta, or null for
    * the turn that is open now. */
@@ -171,11 +173,83 @@ export interface PluginServerBridgeWrittenAttachment {
   path: string;
 }
 
+export interface ExternalSessionIdentity {
+  threadId: string;
+  providerThreadId: string;
+}
+
+export type ExternalSessionEntry = {
+  id: string;
+  createdAt: number;
+} & (
+  | { role: "user"; text: string; author?: string }
+  | { role: "assistant"; text: string }
+  | {
+      role: "tool";
+      name: string;
+      result: string;
+      status: "completed" | "failed" | "interrupted";
+    }
+);
+
+/** Only for personal instances. Bound to the registering server provider. */
+export interface ExternalSessionHost {
+  /** Validate the RPC caller, or the server owner for background work, on a personal instance. */
+  assertOwner(userId?: string): void;
+  /** Create one private, checkout-free project. Pass its saved ID on subsequent calls. */
+  project(input: { name: string; projectId?: string }): string;
+  /** Attach an existing session without sending anything. A draft ID must belong to this provider. */
+  bind(input: {
+    projectId: string;
+    providerThreadId: string;
+    threadId?: string;
+    title: string;
+    createdAt: number;
+    archived: boolean;
+  }): string;
+  /** Appends previously unseen history quietly. A live provider item with this ID counts too. */
+  replay(
+    input: ExternalSessionIdentity & {
+      entries: readonly ExternalSessionEntry[];
+    },
+  ): number;
+  /** Mirror a confirmed state without stopping work or echoing the action. */
+  reflect(
+    input: ExternalSessionIdentity & {
+      archived: boolean;
+      title?: string;
+      previousTitle?: string;
+    },
+  ): void;
+  /** Invalidate a session after confirmed loss of read access. */
+  revoke(input: ExternalSessionIdentity): void;
+}
+
+export interface ExternalSessionProvider {
+  /** In a draft show only one of these two registrations at a time. Both must belong to this plugin. */
+  pickerParentId?: string;
+  /** Validate and bind a draft before accepting its first prompt. */
+  prepare(input: {
+    threadId: string;
+    projectId: string;
+    gitRemoteUrl: string | null;
+    input: PromptInput[];
+  }): Promise<void>;
+  checkSend(input: ExternalSessionIdentity & { input: PromptInput[] }): void;
+  /** Only direct archive commands arrive here. The provider owns any deferred write and Undo. */
+  archive(
+    input: ExternalSessionIdentity,
+  ): Promise<{ deadline: number; notice: string; operationId: string }>;
+  unarchive(input: ExternalSessionIdentity): Promise<void>;
+}
+
 /**
  * What core hands a server-placed bridge. The directions a host bridge writes
  * to stdout arrive here as function calls.
  */
 export interface PluginServerBridgeHost {
+  /** Provider-bound sync for sessions that also run outside bb. */
+  externalSessions?: ExternalSessionHost;
   /** `thread/delta`: the same grammar a host bridge emits. A delta batch for
    * a thread with no open turn that opens one is how a bridge wakes a
    * thread by itself. */
@@ -248,6 +322,8 @@ export interface PluginServerBridgeModelList {
 }
 
 export interface PluginServerBridge {
+  /** Opt into externally owned sessions. Clearing or silently replacing a session is prohibited. */
+  externalSessions?: ExternalSessionProvider;
   /**
    * Opt into sent-message editing. Prepare an independent session ending just
    * before this accepted input. Do not switch the thread yet: bb can still

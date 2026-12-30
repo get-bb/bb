@@ -108,6 +108,10 @@ import {
   requestThreadEnvironmentRestore,
   scheduleThreadProvisioningAdvance,
 } from "../../services/threads/thread-provisioning.js";
+import {
+  externalBridge,
+  requirePersonalSession,
+} from "../../services/providers/external-sessions.js";
 import { archiveThreadAndChildren } from "../../services/threads/thread-archive.js";
 import {
   attributeToVerifiedCaller,
@@ -527,7 +531,21 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       db: deps.db,
       thread,
     });
-    await stopThreadForCurrentState(deps, thread, environment);
+    const bridge = externalBridge(deps, thread);
+    if (bridge?.interruptExternalThread) {
+      requirePersonalSession(deps, getRequestUser(context));
+      try {
+        await bridge.interruptExternalThread(thread.id);
+      } catch (error) {
+        throw new ApiError(
+          409,
+          "thread_stop_unfinished",
+          error instanceof Error
+            ? error.message
+            : "Remote interruption could not be confirmed",
+        );
+      }
+    } else await stopThreadForCurrentState(deps, thread, environment);
     const stopped = getThread(deps.db, thread.id);
     if (stopped === null) {
       throw new ApiError(404, "thread_not_found", "Thread not found");
@@ -743,8 +761,40 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
-  post(routes.archiveAll, (context) => {
+  post(routes.archiveAll, async (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const external = externalBridge(deps, thread)?.externalSessions;
+    if (external) {
+      requirePersonalSession(deps, getRequestUser(context));
+      const providerThreadId = getLastProviderThreadId(deps, thread.id);
+      if (!providerThreadId)
+        throw new ApiError(
+          409,
+          "invalid_request",
+          "Missing external session identity",
+        );
+      if (thread.archivedAt !== null)
+        return context.json({ ok: true, archivedThreadIds: [] });
+      try {
+        const pendingArchive = await external.archive({
+          threadId: thread.id,
+          providerThreadId,
+        });
+        return context.json({
+          ok: true,
+          archivedThreadIds: [thread.id],
+          pendingArchive,
+        });
+      } catch (error) {
+        throw new ApiError(
+          409,
+          "invalid_request",
+          error instanceof Error
+            ? error.message
+            : "Could not archive this external session",
+        );
+      }
+    }
     const archivedThreadIds = archiveThreadAndChildren(deps, {
       parentThread: thread,
     });
@@ -765,10 +815,32 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     });
   });
 
-  post(routes.unarchive, (context) => {
+  post(routes.unarchive, async (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     if (thread.archivedAt === null) return context.json(operationComplete());
     const providerThreadId = getLastProviderThreadId(deps, thread.id);
+    const external = externalBridge(deps, thread)?.externalSessions;
+    if (external) {
+      requirePersonalSession(deps, getRequestUser(context));
+      if (!providerThreadId)
+        throw new ApiError(
+          409,
+          "invalid_request",
+          "Missing external session identity",
+        );
+      try {
+        await external.unarchive({ threadId: thread.id, providerThreadId });
+      } catch (error) {
+        throw new ApiError(
+          409,
+          "invalid_request",
+          error instanceof Error
+            ? error.message
+            : "Could not reopen this external session",
+        );
+      }
+      return context.json(operationComplete());
+    }
     if (!unarchiveThread(deps.db, deps.hub, thread.id)) {
       if (getThread(deps.db, thread.id)?.archivedAt === null)
         return context.json(operationComplete());

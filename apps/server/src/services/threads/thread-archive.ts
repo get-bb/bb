@@ -12,6 +12,7 @@ import {
   archiveThread,
   deleteThreadScopedPruningCursors,
   getEnvironment,
+  hasExternalSession,
   listNonDeletedChildThreads,
   listNonDeletedHiddenSourceThreads,
 } from "@bb/db";
@@ -141,7 +142,10 @@ function archiveThreadTrees(
   ) => ArchiveThreadEnvironment | null,
 ): string[] {
   const threads = listArchiveCandidates(deps.db, roots);
-  for (const root of roots) archiveThread(deps.db, deps.hub, root.id);
+  for (const root of roots) {
+    if (root.environmentId !== null || !hasExternalSession(deps.db, root.id))
+      archiveThread(deps.db, deps.hub, root.id);
+  }
   const archivedThreadIds: string[] = [];
 
   for (const thread of threads) {
@@ -191,6 +195,7 @@ function listArchiveCandidates(db: AppDeps["db"], roots: Thread[]) {
   type ArchiveCandidate = Pick<
     Thread,
     | "id"
+    | "providerId"
     | "environmentId"
     | "status"
     | "archivedAt"
@@ -217,6 +222,8 @@ function listArchiveCandidates(db: AppDeps["db"], roots: Thread[]) {
       continue;
     }
     visited.add(thread.id);
+    if (thread.environmentId === null && hasExternalSession(db, thread.id))
+      continue;
     pending.push({ thread, expanded: true });
     const descendants = [
       ...listLifecycleThreadDependents(db, thread.id),

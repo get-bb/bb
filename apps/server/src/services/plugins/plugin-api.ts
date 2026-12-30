@@ -1318,6 +1318,7 @@ export function createPluginApi(options: {
     if (hook === "message.dispatch") requestQueueDrain();
   });
   const providers: PluginProviders = {
+    experimental_supportsExternalSessions: true,
     register: providerRegistrations.register,
     ...registry.providers,
   };

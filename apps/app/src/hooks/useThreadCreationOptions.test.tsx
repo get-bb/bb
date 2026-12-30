@@ -33,7 +33,8 @@ const PROJECT_ID = "proj_prompt_defaults";
 const GLOBAL_PROVIDER_ID = "global-provider";
 const PROJECT_PROVIDER_ID = "project-provider";
 
-vi.mock("@/lib/sdk", () => ({
+vi.mock("@/lib/sdk", async () => ({
+  BbHttpError: (await import("@bb/sdk/browser")).BbHttpError,
   sdk: {
     system: {
       executionOptions: vi.fn(),
@@ -1908,5 +1909,280 @@ describe("useThreadCreationOptions", () => {
         environmentId: "env-remote",
       });
     });
+  });
+});
+
+describe("provider picker variants", () => {
+  const host = makeProviderInfo({ id: "devin", displayName: "Devin" });
+  const cloud = makeProviderInfo({
+    id: "devin-cloud",
+    displayName: "Devin",
+    placement: "server",
+    pickerParentId: "devin",
+  });
+  const other = makeProviderInfo({ id: "codex" });
+  const options = {
+    ...executionOptionsResponse(),
+    providers: [host, other, cloud],
+  };
+  const resolveProviderRouting = () => ({
+    query: { hostId: "host_1" },
+    newMachine: false,
+  });
+
+  beforeEach(() => {
+    vi.mocked(sdk.system.executionOptions).mockResolvedValue(options);
+  });
+
+  it("keeps Cloud local to one draft across a project change and leaves another pane's pick alone after send", async () => {
+    const { result, rerender } = renderHook(
+      (project: string) => ({
+        left: useThreadCreationOptions({
+          initialProviderId: "devin",
+          resetKey: project,
+          providerDraftKey: "left",
+          resolveProviderRouting,
+        }),
+        right: useThreadCreationOptions({
+          initialProviderId: "devin",
+          resolveProviderRouting,
+        }),
+      }),
+      { wrapper: createQueryClientTestHarness().wrapper, initialProps: "a" },
+    );
+    await waitFor(() =>
+      expect(result.current.left.selectedProviderId).toBe("devin"),
+    );
+    expect(result.current.right.providerOptions.map((p) => p.value)).toEqual([
+      "devin",
+      "codex",
+    ]);
+    act(() => result.current.left.setSelectedProviderId("devin-cloud"));
+    await waitFor(() =>
+      expect(result.current.left.modelCatalogIsVerified).toBe(true),
+    );
+    expect(result.current.left.providerOptions.map((p) => p.value)).toEqual([
+      "devin-cloud",
+      "codex",
+    ]);
+    expect(result.current.left.executionOptionsRouting).toEqual({});
+    expect(result.current.left.executionInputSources.providerId).toBe(
+      "explicit",
+    );
+    expect(result.current.right.selectedProviderId).toBe("devin");
+    expect(result.current.right.executionOptionsRouting).toEqual({
+      hostId: "host_1",
+    });
+    expect(localStorage.getItem("bb.promptbox.provider")).toBeFalsy();
+    rerender("b");
+    expect(result.current.left.selectedProviderId).toBe("devin-cloud");
+    act(() => result.current.right.setSelectedProviderId("codex"));
+    await waitFor(() =>
+      expect(result.current.right.selectedProviderId).toBe("codex"),
+    );
+    expect(result.current.left.selectedProviderId).toBe("devin-cloud");
+    act(() => result.current.left.setSelectedProviderId("devin"));
+    expect(result.current.left.selectedProviderId).toBe("devin");
+    expect(result.current.right.selectedProviderId).toBe("codex");
+    act(() => result.current.left.resetProviderVariant());
+    expect(result.current.left.selectedProviderId).toBe("devin");
+    act(() => result.current.left.setSelectedProviderId("devin-cloud"));
+    expect(result.current.left.selectedProviderId).toBe("devin-cloud");
+    act(() => result.current.left.resetProviderVariant());
+    expect(result.current.left.selectedProviderId).toBe("codex");
+    expect(result.current.right.selectedProviderId).toBe("codex");
+    expect(localStorage.getItem("bb.promptbox.provider")).toBe("codex");
+  });
+
+  it.each(["not installed", "unavailable"])(
+    "offers Cloud for an explicit pick if the local agent is %s",
+    async (kind) => {
+      const local =
+        kind === "not installed" ? [] : [{ ...host, available: false }];
+      vi.mocked(sdk.system.executionOptions).mockResolvedValue({
+        ...options,
+        providers: [other, ...local, cloud],
+      });
+      const { result } = renderHook(
+        () =>
+          useThreadCreationOptions({
+            initialProviderId: "codex",
+            resolveProviderRouting,
+          }),
+        { wrapper: createQueryClientTestHarness().wrapper },
+      );
+      await waitFor(() =>
+        expect(result.current.providerOptions.map((p) => p.value)).toEqual([
+          "codex",
+          "devin-cloud",
+        ]),
+      );
+      expect(result.current.selectedProviderId).toBe("codex");
+      act(() => result.current.setSelectedProviderId("devin-cloud"));
+      await waitFor(() =>
+        expect(result.current.selectedProviderId).toBe("devin-cloud"),
+      );
+      expect(result.current.executionOptionsRouting).toEqual({});
+      act(() => result.current.resetProviderVariant());
+      expect(result.current.selectedProviderId).toBe("codex");
+    },
+  );
+  it("resumes following the shared preference when toggled back to the current default", async () => {
+    const { result } = renderHook(
+      () => ({
+        left: useThreadCreationOptions({ initialProviderId: "devin" }),
+        right: useThreadCreationOptions({ initialProviderId: "devin" }),
+      }),
+      { wrapper: createQueryClientTestHarness().wrapper },
+    );
+    await waitFor(() =>
+      expect(result.current.left.selectedProviderId).toBe("devin"),
+    );
+    act(() => result.current.left.setSelectedProviderId("devin-cloud"));
+    expect(result.current.left.selectedProviderId).toBe("devin-cloud");
+    act(() => result.current.left.setSelectedProviderId("devin"));
+    expect(result.current.left.selectedProviderId).toBe("devin");
+    expect(localStorage.getItem("bb.promptbox.provider")).toBeFalsy();
+    act(() => result.current.right.setSelectedProviderId("codex"));
+    await waitFor(() =>
+      expect(result.current.left.selectedProviderId).toBe("codex"),
+    );
+  });
+
+  it("counts the group once and never stores a variant from a combined provider/model pick", async () => {
+    vi.mocked(sdk.system.executionOptions).mockResolvedValue({
+      ...options,
+      providers: [host, cloud],
+    });
+    const { result } = renderHook(
+      () => useThreadCreationOptions({ initialProviderId: "devin" }),
+      { wrapper: createQueryClientTestHarness().wrapper },
+    );
+    await waitFor(() =>
+      expect(result.current.selectedProviderId).toBe("devin"),
+    );
+    expect(result.current.hasMultipleProviders).toBe(false);
+    act(() =>
+      result.current.setProviderModelReasoning({
+        providerId: "devin-cloud",
+        model: "project-model",
+        reasoningLevel: "medium",
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.modelCatalogIsVerified).toBe(true),
+    );
+    expect(result.current.selectedProviderId).toBe("devin-cloud");
+    expect(result.current.hasMultipleProviders).toBe(false);
+    expect(result.current.providerOptions.map((p) => p.value)).toEqual([
+      "devin-cloud",
+    ]);
+    act(() => result.current.resetProviderVariant());
+    expect(result.current.selectedProviderId).toBe("devin");
+    expect(localStorage.getItem("bb.promptbox.provider")).toBeFalsy();
+    expect(sessionStorage.getItem("bb.promptbox.provider")).toBeFalsy();
+  });
+
+  it("normalizes a stale saved variant to its parent's own catalog", async () => {
+    localStorage.setItem("bb.promptbox.provider", "devin-cloud");
+    vi.mocked(sdk.system.executionOptions).mockImplementation(async (args) => ({
+      ...providerExecutionOptionsResponse(
+        args?.providerId === "devin" ? PROJECT_PROVIDER_ID : GLOBAL_PROVIDER_ID,
+      ),
+      providers: options.providers,
+    }));
+    const { result } = renderHook(() => useThreadCreationOptions(), {
+      wrapper: createQueryClientTestHarness().wrapper,
+    });
+    await waitFor(() =>
+      expect(result.current.selectedProviderId).toBe("devin"),
+    );
+    await waitFor(() =>
+      expect(result.current.selectedModel).toBe("project-default"),
+    );
+  });
+
+  it.each(["failure", "removed"] as const)(
+    "keeps Cloud selected without borrowing the host catalog on %s",
+    async (outcome) => {
+      vi.mocked(sdk.system.executionOptions)
+        .mockResolvedValueOnce(options)
+        .mockImplementation(async () => {
+          if (outcome === "failure") throw new Error("Disconnected");
+          return { ...options, providers: [host, other] };
+        });
+      const { result } = renderHook(
+        () =>
+          useThreadCreationOptions({
+            initialProviderId: "devin",
+            resolveProviderRouting,
+          }),
+        { wrapper: createQueryClientTestHarness().wrapper },
+      );
+      await waitFor(() =>
+        expect(result.current.selectedProviderId).toBe("devin"),
+      );
+      act(() => result.current.setSelectedProviderId("devin-cloud"));
+      await waitFor(() => expect(result.current.modelLoadFailed).toBe(true));
+      expect(result.current.selectedProviderId).toBe("devin-cloud");
+      expect(result.current.modelLoadError?.code).toBe("provider_unavailable");
+      expect(result.current.modelOptions).toEqual([]);
+      expect(result.current.providerOptions.map((p) => p.value)).toContain(
+        "devin-cloud",
+      );
+      act(() => result.current.setSelectedProviderId("devin"));
+      await waitFor(() =>
+        expect(result.current.selectedProviderId).toBe("devin"),
+      );
+    },
+  );
+
+  it("keeps an existing Cloud thread's id through handoff cancellation, and resets on the next thread", async () => {
+    const { result, rerender } = renderHook(
+      (id: string) =>
+        useThreadCreationOptions({
+          scope: "component-local",
+          resetKey: id,
+          initialProviderId: id,
+          initialModel: "global-model",
+        }),
+      {
+        wrapper: createQueryClientTestHarness().wrapper,
+        initialProps: "devin-cloud",
+      },
+    );
+    await waitFor(() =>
+      expect(result.current.selectedProviderId).toBe("devin-cloud"),
+    );
+    expect(result.current.providerOptions.map((p) => p.value)).toEqual([
+      "devin-cloud",
+      "codex",
+    ]);
+    act(() => result.current.setSelectedProviderId("codex"));
+    await waitFor(() =>
+      expect(result.current.selectedProviderId).toBe("codex"),
+    );
+    act(() =>
+      result.current.setProviderModelReasoning({
+        providerId: "devin-cloud",
+        model: "global-model",
+        reasoningLevel: "medium",
+      }),
+    );
+    expect(result.current.selectedProviderId).toBe("devin-cloud");
+    rerender("devin");
+    await waitFor(() =>
+      expect(result.current.selectedProviderId).toBe("devin"),
+    );
+    expect(result.current.providerOptions.map((p) => p.value)).toEqual([
+      "devin",
+      "codex",
+    ]);
+    rerender("codex");
+    expect(result.current.selectedProviderId).toBe("codex");
+    expect(result.current.providerOptions.map((p) => p.value)).toEqual([
+      "devin",
+      "codex",
+    ]);
   });
 });

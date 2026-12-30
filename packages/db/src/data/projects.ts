@@ -144,10 +144,13 @@ export function getPublicProjectByLocalPathSource(
   return getPublicProjectWithLocalPathSource(db, source)?.project ?? null;
 }
 
-function insertProject(tx: DbTransaction, input: CreateProjectInput) {
+function insertProjectRow(
+  tx: DbTransaction,
+  input: { name: string; isPrivate: boolean },
+) {
   const now = Date.now();
   const projectId = createProjectId();
-  const sourceId = createProjectSourceId();
+
   const lastProject = getLastPublicProject(tx);
   const sortKey = lastProject
     ? createOrderKeyAfter({ previousKey: lastProject.sortKey })
@@ -157,12 +160,34 @@ function insertProject(tx: DbTransaction, input: CreateProjectInput) {
     .values({
       id: projectId,
       name: input.name,
+      isPrivate: input.isPrivate,
       sortKey,
       createdAt: now,
       updatedAt: now,
     })
     .returning()
     .get();
+  return project;
+}
+
+export function createPrivateProject(
+  db: DbConnection,
+  notifier: DbNotifier,
+  name: string,
+) {
+  const project = db.transaction(
+    (tx) => insertProjectRow(tx, { name, isPrivate: true }),
+    { behavior: "immediate" },
+  );
+  notifyProjectCreated(notifier, project.id);
+  return project;
+}
+
+function insertProject(tx: DbTransaction, input: CreateProjectInput) {
+  const project = insertProjectRow(tx, { name: input.name, isPrivate: false });
+  const projectId = project.id;
+  const sourceId = createProjectSourceId();
+  const now = project.createdAt;
   const source = tx
     .insert(projectSources)
     .values({

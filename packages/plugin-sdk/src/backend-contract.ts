@@ -2179,6 +2179,8 @@ export interface PluginAgents {
  * `contributeInstructions`.
  */
 export interface PluginProviders {
+  /** This host supports passive external-session binding and provider-owned archive. */
+  readonly experimental_supportsExternalSessions?: true;
   /**
    * Register an agent provider this plugin contributes (see
    * docs/api_to_audit.md before relying on it). The declaration is validated
