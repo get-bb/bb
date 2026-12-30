@@ -234,10 +234,13 @@ Rules:
 A plugin that discovers existing conversations can register a provider with
 `experimental_placement: "server"` and `experimental_serverBridge`. Check
 `bb.providers.experimental_supportsExternalSessions` before registering it
-on an older server. The bridge opts in with `externalSessions`. For a
-single picker option, give it the `pickerParentId` of a host provider in
-the same plugin. The composer can switch the draft's selected provider ID
-without changing defaults or choosing an environment for the server variant.
+on an older server. With `@get-bb/plugin`, inject `Providers` in the server
+entry and check `ctx.providers.supportsExternalSessions`. Register with
+`placement: "server"` and `serverBridge`. The bridge opts in with
+`externalSessions`. For a single picker option, give it the `pickerParentId`
+of a host provider in the same plugin. The composer can switch the draft's
+selected provider ID without changing defaults or choosing an environment
+for the server variant.
 
 - On a personal instance, use `host.externalSessions.assertOwner` with
   `context.experimental_user.id` before reading or changing sync state

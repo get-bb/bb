@@ -92,6 +92,29 @@ describe("the catalog", () => {
 });
 
 describe("a provider that a plugin registers", () => {
+  it.each([true, undefined])(
+    "reports external session support when the host advertises %s",
+    async (supported) => {
+      const { bb, harness } = createFakePluginHost();
+      if (!supported)
+        Reflect.deleteProperty(
+          bb.providers,
+          "experimental_supportsExternalSessions",
+        );
+      const plugin = await startPlugin(
+        definePlugin({
+          inject: [Providers],
+          apply({ providers }) {
+            expect(providers.supportsExternalSessions).toBe(supported);
+          },
+        }),
+        { bb },
+      );
+      await plugin.stop();
+      await harness.dispose();
+    },
+  );
+
   it("reaches bb under the names of V1", async () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "author",

@@ -155,6 +155,9 @@ export const v1Api = {
     to: "on",
     note: 'ctx.on("providers/environmentHealth", …, { providerId })',
   },
+  "bb.providers.experimental_supportsExternalSessions": {
+    to: "providers.supportsExternalSessions",
+  },
   "bb.providers.register": { to: "providers.register" },
   "bb.realtime.publish": {
     to: "provide",
