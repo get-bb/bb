@@ -7,6 +7,16 @@ export function isImageAttachment(attachment: ComposerAttachment): boolean {
   );
 }
 
+export function imageLabelsByPath(
+  attachments: readonly ComposerAttachment[],
+): Map<string, string> {
+  return new Map(
+    attachments
+      .filter(isImageAttachment)
+      .map(({ path }, index) => [path, `Image ${index + 1}`]),
+  );
+}
+
 export function isVideoAttachment({
   path,
   mimeType,

@@ -464,10 +464,34 @@ function pressUndo({ redo = false }: { redo?: boolean } = {}) {
 
 function uploadedAs(files: File[]): PromptDraftAttachment[] {
   return files.map((file) => ({
-    type: "localFile",
+    type: file.type.startsWith("image/") ? "localImage" : "localFile",
     path: `uploads/${file.name}`,
     name: file.name,
   }));
+}
+
+function pngFile(name: string): File {
+  return new File([name], name, { type: "image/png" });
+}
+
+function pillPaths(changes: readonly PromptChange[]): string[] {
+  return (latestChange(changes)?.mentions ?? []).flatMap(({ resource }) =>
+    resource.kind === "attachment" ? [resource.path] : [],
+  );
+}
+
+function typeAtCursor(text: string) {
+  const { editor } = getPromptEditorElement() as TiptapEditorHTMLElement;
+  act(() => {
+    editor!.view.dispatch(editor!.state.tr.insertText(text));
+  });
+}
+
+function moveCursor(position: number) {
+  const { editor } = getPromptEditorElement() as TiptapEditorHTMLElement;
+  act(() => {
+    editor!.commands.setTextSelection(position);
+  });
 }
 
 async function selectPromptAction(label: string) {
@@ -4062,7 +4086,7 @@ describe("ComposerBox mention triggers", () => {
     expect(typeaheadMenu()).toBeNull();
   });
 
-  it("offers the draft's file attachments on a bare @ and mentions the picked one", async () => {
+  it("offers the draft's attachments on a bare @ and mentions the picked one", async () => {
     const { changes, promptBoxRef } = renderPromptBox("Read @", {
       upload: async (files) => uploadedAs(files),
       initialAttachments: [
@@ -4082,7 +4106,9 @@ describe("ComposerBox mention triggers", () => {
 
     await focusPromptEnd(promptBoxRef);
     await screen.findByTitle("Attachment: Pasted text.txt");
-    expect(screen.queryByTitle("Attachment: photo.png")).toBeNull();
+    expect(screen.getByTitle("Attachment: Image 1").textContent).toBe(
+      "Image 1photo.png",
+    );
 
     fireEvent.keyDown(getPromptEditorElement(), { key: "Enter" });
 
@@ -4097,6 +4123,33 @@ describe("ComposerBox mention triggers", () => {
           kind: "attachment",
           path: "uploads/Pasted text.txt",
           label: "Pasted text.txt",
+        },
+      },
+    ]);
+  });
+
+  it("finds an image by its file name and mentions it by number", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("See @login", {
+      upload: async (files) => uploadedAs(files),
+      initialAttachments: uploadedAs([
+        pngFile("home.png"),
+        pngFile("login.png"),
+      ]),
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    await screen.findByTitle("Attachment: Image 2");
+    fireEvent.keyDown(getPromptEditorElement(), { key: "Enter" });
+
+    await waitFor(() => expect(latestValue(changes)).toBe("See @Image 2 "));
+    expect(latestChange(changes)?.mentions).toEqual([
+      {
+        start: 4,
+        end: 12,
+        resource: {
+          kind: "attachment",
+          path: "uploads/login.png",
+          label: "Image 2",
         },
       },
     ]);
@@ -4712,6 +4765,202 @@ describe("ComposerBox prompt actions", () => {
       expect(attachmentPaths()).toEqual(["uploads/photo.png"]),
     );
     expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts a pill at the cursor for each pasted image and keeps typing after it", async () => {
+    const uploads: { finish: () => void }[] = [];
+    const { changes, promptBoxRef } = renderPromptBox("Compare  please", {
+      upload: (files) => {
+        const pending = createDeferredPromise<PromptDraftAttachment[]>();
+        uploads.push({ finish: () => pending.resolve(uploadedAs(files)) });
+        return pending.promise;
+      },
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    moveCursor(9);
+    pasteClipboard({ files: [pngFile("image.png")] });
+    typeAtCursor("with ");
+    pasteClipboard({ files: [pngFile("other.png")] });
+    typeAtCursor("now ");
+    expect(latestValue(changes)).toBe(
+      "Compare @Image 1 with @Image 2 now please",
+    );
+
+    await act(async () => uploads[1]!.finish());
+    expect(latestValue(changes)).toBe(
+      "Compare @Image 1 with @Image 2 now please",
+    );
+    await act(async () => uploads[0]!.finish());
+
+    await waitFor(() =>
+      expect(latestValue(changes)).toBe(
+        "Compare @Image 2 with @Image 1 now please",
+      ),
+    );
+    expect(pillPaths(changes)).toEqual([
+      "uploads/image.png",
+      "uploads/other.png",
+    ]);
+  });
+
+  it("adds a pill per image, and none for other files, on drop and from the file picker", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("", {
+      upload: async (files) => uploadedAs(files),
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    fireEvent.drop(getPromptEditorElement().closest("form")!, {
+      dataTransfer: {
+        files: [pngFile("a.png"), new File(["log"], "b.log"), pngFile("c.png")],
+      },
+    });
+    await waitFor(() =>
+      expect(pillPaths(changes)).toEqual(["uploads/a.png", "uploads/c.png"]),
+    );
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [pngFile("d.png")] },
+    });
+    await waitFor(() =>
+      expect(pillPaths(changes)).toEqual([
+        "uploads/a.png",
+        "uploads/c.png",
+        "uploads/d.png",
+      ]),
+    );
+    expect(latestValue(changes)).toBe("@Image 1 @Image 2 @Image 3 ");
+  });
+
+  it("keeps the selected text when an image is pasted", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("Look here", {
+      upload: async (files) => uploadedAs(files),
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    const { editor } = getPromptEditorElement() as TiptapEditorHTMLElement;
+    act(() => {
+      editor!.commands.selectAll();
+    });
+    pasteClipboard({ files: [pngFile("a.png")] });
+
+    await waitFor(() => expect(pillPaths(changes)).toEqual(["uploads/a.png"]));
+    expect(latestValue(changes)).toBe("Look here @Image 1 ");
+  });
+
+  it("removes an image's pills with it, renumbers the rest, and undoes both", async () => {
+    const { attachmentPaths, changes, promptBoxRef } = renderPromptBox("", {
+      upload: async (files) => uploadedAs(files),
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("a.png")] });
+    await waitFor(() => expect(attachmentPaths()).toHaveLength(1));
+    typeAtCursor("vs ");
+    pasteClipboard({ files: [pngFile("b.png")] });
+    await waitFor(() => expect(attachmentPaths()).toHaveLength(2));
+    expect(latestValue(changes)).toBe("@Image 1 vs @Image 2 ");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove a.png" }));
+    await waitFor(() => expect(latestValue(changes)).toBe("vs @Image 1 "));
+    expect(attachmentPaths()).toEqual(["uploads/b.png"]);
+
+    pressUndo();
+    await waitFor(() =>
+      expect(latestValue(changes)).toBe("@Image 1 vs @Image 2 "),
+    );
+    expect(attachmentPaths()).toEqual(["uploads/a.png", "uploads/b.png"]);
+    expect(pillPaths(changes)).toEqual(["uploads/a.png", "uploads/b.png"]);
+  });
+
+  it("undoes and redoes a pasted image with its pill", async () => {
+    const { attachmentPaths, changes, promptBoxRef } = renderPromptBox("Fix ", {
+      upload: async (files) => uploadedAs(files),
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("a.png")] });
+    await waitFor(() => expect(pillPaths(changes)).toEqual(["uploads/a.png"]));
+
+    pressUndo();
+    await waitFor(() => expect(latestValue(changes)).toBe("Fix "));
+    expect(attachmentPaths()).toEqual([]);
+
+    pressUndo({ redo: true });
+    await waitFor(() => expect(attachmentPaths()).toEqual(["uploads/a.png"]));
+    expect(latestValue(changes)).toBe("Fix @Image 1 ");
+    expect(pillPaths(changes)).toEqual(["uploads/a.png"]);
+  });
+
+  it("redoes an image undone during its upload with a working pill", async () => {
+    const pending = createDeferredPromise<PromptDraftAttachment[]>();
+    const { attachmentPaths, changes, promptBoxRef } = renderPromptBox("", {
+      upload: () => pending.promise,
+    });
+    const image = pngFile("a.png");
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [image] });
+    pressUndo();
+    await act(async () => pending.resolve(uploadedAs([image])));
+    await waitFor(() => expect(attachmentPaths()).toEqual([]));
+    expect(latestValue(changes)).toBe("");
+
+    pressUndo({ redo: true });
+    await waitFor(() => expect(attachmentPaths()).toEqual(["uploads/a.png"]));
+    await waitFor(() => expect(pillPaths(changes)).toEqual(["uploads/a.png"]));
+    expect(latestValue(changes)).toBe("@Image 1 ");
+  });
+
+  it("drops only the pill of an image whose upload failed", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("See ", {
+      upload: async (files) => uploadedAs(files.slice(1)),
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("bad.png"), pngFile("good.png")] });
+
+    await waitFor(() =>
+      expect(pillPaths(changes)).toEqual(["uploads/good.png"]),
+    );
+    expect(latestValue(changes)).toBe("See @Image 1 ");
+  });
+
+  it("settles the pills of a draft left during an upload", async () => {
+    const uploadingPill = (start: number, name: string, label: string) => ({
+      start,
+      end: start + 8,
+      resource: {
+        kind: "attachment" as const,
+        path: `uploading:${name}`,
+        label,
+      },
+    });
+    const { changes } = renderPromptBox("@Image 1 or @Image 2 ", {
+      upload: async (files) => uploadedAs(files),
+      initialAttachments: uploadedAs([pngFile("done.png")]),
+      initialMentionRanges: [
+        uploadingPill(0, "lost.png", "Image 1"),
+        uploadingPill(12, "done.png", "Image 2"),
+      ],
+    });
+
+    await waitFor(() => expect(latestValue(changes)).toBe("or @Image 1 "));
+    expect(pillPaths(changes)).toEqual(["uploads/done.png"]);
+  });
+
+  it("opens the image when its pill is clicked", async () => {
+    const { changes, promptBoxRef } = renderPromptBox("", {
+      upload: async (files) => uploadedAs(files),
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    pasteClipboard({ files: [pngFile("a.png")] });
+    await waitFor(() => expect(pillPaths(changes)).toEqual(["uploads/a.png"]));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open Attachment: Image 1" }),
+    );
+
+    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
   it("undoes a large paste into its text, then to before the paste", async () => {

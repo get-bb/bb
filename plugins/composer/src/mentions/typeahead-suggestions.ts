@@ -5,13 +5,14 @@ import type {
   ComposerCommandTrigger,
   ComposerMentionSuggestion,
 } from "@get-bb/plugin/ui";
-import { isImageAttachment } from "../attachments";
+import { imageLabelsByPath } from "../attachments";
 import type { MentionTarget } from "../editor/composer-mentions";
 
 export interface AttachmentMentionSuggestion {
   kind: "attachment";
   key: string;
   text: string;
+  fileName: string | null;
   mention: Extract<MentionTarget, { kind: "attachment" }>;
 }
 
@@ -60,10 +61,14 @@ function normalizeTerm(term: string): string {
   return term.trim().toLowerCase();
 }
 
-function attachmentMatchRank(name: string, query: string): number {
-  const normalizedName = normalizeTerm(name);
-  if (query.length === 0 || normalizedName === query) return 0;
-  return normalizedName.startsWith(query) ? 1 : 2;
+function attachmentMatchRank(
+  names: readonly string[],
+  query: string,
+): number | null {
+  const normalizedNames = names.map(normalizeTerm);
+  if (query.length === 0 || normalizedNames.includes(query)) return 0;
+  if (normalizedNames.some((name) => name.startsWith(query))) return 1;
+  return normalizedNames.some((name) => name.includes(query)) ? 2 : null;
 }
 
 export function attachmentMentionGroup(
@@ -71,26 +76,25 @@ export function attachmentMentionGroup(
   query: string,
 ): MenuMentionGroup | null {
   const normalizedQuery = normalizeTerm(query);
+  const imageLabels = imageLabelsByPath(attachments);
   const suggestions = attachments
-    .filter(
-      (attachment) =>
-        !isImageAttachment(attachment) &&
-        attachment.name.toLowerCase().includes(normalizedQuery),
-    )
-    .map((attachment, index) => ({
-      index,
-      rank: attachmentMatchRank(attachment.name, normalizedQuery),
-      suggestion: {
+    .flatMap((attachment, index) => {
+      const imageLabel = imageLabels.get(attachment.path);
+      const label = imageLabel ?? attachment.name;
+      const rank = attachmentMatchRank(
+        [label, attachment.name],
+        normalizedQuery,
+      );
+      if (rank === null) return [];
+      const suggestion: AttachmentMentionSuggestion = {
         kind: "attachment",
         key: JSON.stringify(["attachment", attachment.path]),
-        text: attachment.name,
-        mention: {
-          kind: "attachment",
-          path: attachment.path,
-          label: attachment.name,
-        },
-      } satisfies AttachmentMentionSuggestion,
-    }))
+        text: label,
+        fileName: imageLabel === undefined ? null : attachment.name,
+        mention: { kind: "attachment", path: attachment.path, label },
+      };
+      return [{ index, rank, suggestion }];
+    })
     .sort((left, right) => left.rank - right.rank || left.index - right.index)
     .map(({ suggestion }) => suggestion);
   return suggestions.length === 0

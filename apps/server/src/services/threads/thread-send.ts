@@ -84,6 +84,7 @@ import {
   type PromptWithGroups,
 } from "./deferred-first-turn-context.js";
 import { addSenderName } from "./sender-name.js";
+import { labelReferencedImages } from "./image-reference-labels.js";
 import type {
   TelemetryInitiator,
   TelemetryMessageSource,
@@ -567,25 +568,17 @@ async function sendThreadMessageWithoutContextClear(
     senderThreadId: payload.senderThreadId,
     targetThread: thread,
   });
-  let inputGroups = payload.inputGroups
-    ? payload.inputGroups.map((inputGroup) =>
-        senderThreadId
-          ? formatAgentThreadInput({
-              input: inputGroup,
-              senderThreadId,
-            })
-          : inputGroup,
-      )
-    : undefined;
+  const formatInput = (group: PromptInput[]) =>
+    labelReferencedImages(
+      senderThreadId
+        ? formatAgentThreadInput({ input: group, senderThreadId })
+        : group,
+    );
+  let inputGroups = payload.inputGroups?.map(formatInput);
   let input =
     inputGroups !== undefined
       ? flattenPromptInputGroups(inputGroups)
-      : senderThreadId
-        ? formatAgentThreadInput({
-            input: payload.input,
-            senderThreadId,
-          })
-        : payload.input;
+      : formatInput(payload.input);
   if (!senderThreadId && args.retryOf === undefined && !args.systemNotice) {
     ({ input, inputGroups } = addSenderName(deps.db, {
       prompt: { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },

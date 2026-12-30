@@ -27,7 +27,7 @@ import {
 import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { CommandManager } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import { TextSelection } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useEditor, type Editor } from "@tiptap/react";
 import { nanoid } from "nanoid";
@@ -86,6 +86,7 @@ import { blurActiveKeyboardInputWithin } from "@/components/ui/overlay-trigger";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { cn } from "@/lib/utils";
 import { AttachmentPreview } from "./AttachmentPreview";
+import { isImageAttachment } from "./attachments";
 import { areDraftsEqual, isDraftEmpty } from "./composer-draft";
 import {
   commandMentionTarget,
@@ -102,6 +103,12 @@ import {
   AttachmentHistory,
   attachmentHistoryTransaction,
 } from "./editor/attachment-history";
+import {
+  deleteAttachmentPills,
+  insertUploadingImagePills,
+  syncAttachmentPills,
+} from "./editor/attachment-pills";
+import { dispatchPromptEditorTransaction } from "./editor/prompt-editor-transaction";
 import {
   cancelPromptThreadLinkPaste,
   createPromptThreadLinkPasteExtension,
@@ -226,6 +233,10 @@ function uniqueAttachmentName(
     candidate = `${stem} ${index}${extension}`;
   }
   return candidate;
+}
+
+function isImageFile(file: File): boolean {
+  return file.type.toLowerCase().startsWith("image/");
 }
 
 function withUniqueAttachmentNames(
@@ -406,12 +417,8 @@ interface AttachmentHistoryEntry {
   present: boolean;
 }
 
-function recordAttachmentHistory(
-  view: EditorView,
-  id: string,
-  present: boolean,
-): void {
-  view.dispatch(attachmentHistoryTransaction(view.state.tr, id, present));
+function dispatchAttachmentHistory(view: EditorView, tr: Transaction): void {
+  view.dispatch(tr);
   view.dispatch(closeHistory(view.state.tr));
 }
 
@@ -1150,6 +1157,8 @@ export function PromptBoxInternal({
   const onAttachFilesRef = useRef(onAttachFiles);
   const attachmentNamesRef = useRef<ReadonlySet<string>>(new Set());
   const attachmentItemsRef = useRef<readonly ComposerAttachment[]>([]);
+  const pendingUploadsRef = useRef(pendingUploads);
+  const uploadingImageNamesRef = useRef(new Set<string>());
   const onUpdateAttachmentsRef = useRef(onUpdateAttachments);
   const attachmentDraftKeyRef = useRef<string | null>(null);
   const attachmentHistoryRef = useRef(
@@ -1371,6 +1380,7 @@ export function PromptBoxInternal({
 
   useEffect(() => {
     attachmentItemsRef.current = attachments;
+    pendingUploadsRef.current = pendingUploads;
     attachmentNamesRef.current = new Set([
       ...attachments.map((attachment) => attachment.name),
       ...(pendingUploads ?? []).map((upload) => upload.file.name),
@@ -1451,6 +1461,35 @@ export function PromptBoxInternal({
     [removeHistoryAttachments, restoreHistoryAttachments],
   );
 
+  const uploadingImageNames = useCallback(
+    () =>
+      new Set([
+        ...uploadingImageNamesRef.current,
+        ...(pendingUploadsRef.current ?? []).flatMap(({ file }) =>
+          isImageFile(file) ? [file.name] : [],
+        ),
+      ]),
+    [],
+  );
+
+  const syncPills = useCallback(
+    (added: readonly ComposerAttachment[] = []) => {
+      const currentEditor = editorRef.current;
+      if (!currentEditor || currentEditor.isDestroyed) return;
+      const items = attachmentItemsRef.current;
+      const paths = new Set(items.map((item) => item.path));
+      dispatchPromptEditorTransaction(
+        currentEditor,
+        syncAttachmentPills(
+          currentEditor.state,
+          [...items, ...added.filter((item) => !paths.has(item.path))],
+          uploadingImageNames(),
+        ),
+      );
+    },
+    [uploadingImageNames],
+  );
+
   const attachFilesWithHistory = useCallback(
     (files: File[], recordHistory?: (id: string, editor: Editor) => void) => {
       const attach = onAttachFilesRef.current;
@@ -1463,19 +1502,46 @@ export function PromptBoxInternal({
         present: true,
       };
       attachmentHistoryRef.current.set(id, entry);
+      const namedFiles = withUniqueAttachmentNames(
+        files,
+        attachmentNamesRef.current,
+      );
+      const imageNames = namedFiles
+        .filter(isImageFile)
+        .map((file) => file.name);
+      const earlierImageCount =
+        attachmentItemsRef.current.filter(isImageAttachment).length +
+        uploadingImageNames().size;
+      for (const name of imageNames) uploadingImageNamesRef.current.add(name);
       const currentEditor = editorRef.current;
       if (currentEditor && !currentEditor.isDestroyed) {
         if (recordHistory) recordHistory(id, currentEditor);
-        else recordAttachmentHistory(currentEditor.view, id, true);
+        else {
+          const { view } = currentEditor;
+          dispatchAttachmentHistory(
+            view,
+            insertUploadingImagePills(
+              attachmentHistoryTransaction(view.state.tr, id, true),
+              imageNames.map((name, index) => ({
+                name,
+                label: `Image ${earlierImageCount + index + 1}`,
+              })),
+            ).setMeta("uiEvent", "attach"),
+          );
+        }
       }
-      void attach(
-        withUniqueAttachmentNames(files, attachmentNamesRef.current),
-      ).then((added) => {
+      void attach(namedFiles).then((added) => {
         entry.attachments = added;
-        if (!entry.present) removeHistoryAttachments(entry, added);
+        for (const name of imageNames)
+          uploadingImageNamesRef.current.delete(name);
+        if (entry.present) syncPills(added);
+        else {
+          removeHistoryAttachments(entry, added);
+          syncPills();
+        }
       });
     },
-    [removeHistoryAttachments],
+    [removeHistoryAttachments, syncPills, uploadingImageNames],
   );
 
   const removeAttachment = useCallback(
@@ -1495,7 +1561,14 @@ export function PromptBoxInternal({
       removeHistoryAttachments(entry, [attachment]);
       const currentEditor = editorRef.current;
       if (currentEditor && !currentEditor.isDestroyed) {
-        recordAttachmentHistory(currentEditor.view, id, false);
+        const { view } = currentEditor;
+        dispatchAttachmentHistory(
+          view,
+          deleteAttachmentPills(
+            attachmentHistoryTransaction(view.state.tr, id, false),
+            path,
+          ),
+        );
       }
     },
     [removeHistoryAttachments],
@@ -1887,8 +1960,15 @@ export function PromptBoxInternal({
               .setMeta(promptThreadLinkPasteKey, { skip: skipThreadLinks })
               .run();
             if (attachFiles) {
+              const attachWithoutPill = (files: File[]) =>
+                attachFilesWithHistoryRef.current(files, (id, { view }) =>
+                  dispatchAttachmentHistory(
+                    view,
+                    attachmentHistoryTransaction(view.state.tr, id, true),
+                  ),
+                );
               if (pastedFiles.length > 0) {
-                attachFilesWithHistoryRef.current(pastedFiles);
+                attachWithoutPill(pastedFiles);
               } else {
                 const editor = editorRef.current;
                 const href = window.location.href;
@@ -1903,7 +1983,7 @@ export function PromptBoxInternal({
                       editorRef.current === editor &&
                       window.location.href === href
                     )
-                      attachFilesWithHistoryRef.current([file]);
+                      attachWithoutPill([file]);
                   })
                   .catch(() => {
                     if (
@@ -2178,6 +2258,10 @@ export function PromptBoxInternal({
     syncTriggerState,
     value,
   ]);
+
+  useEffect(() => {
+    if (editor) syncPills();
+  }, [attachments, composerKey, editor, pendingUploads, syncPills]);
 
   useLayoutEffect(() => {
     scheduleRevealEditorSelection();
@@ -3042,6 +3126,17 @@ export function PromptBoxInternal({
     [history, scheduleRevealEditorSelection, syncTriggerState],
   );
 
+  const resolvePillLink = useCallback(
+    (mention: MentionTarget) =>
+      mention.kind === "attachment" &&
+      attachments.some(
+        (item) => item.path === mention.path && isImageAttachment(item),
+      )
+        ? () => setExpandedImagePath(mention.path)
+        : (mentionResolveLink?.(mention) ?? null),
+    [attachments, mentionResolveLink],
+  );
+
   const collapsePromptBox = useCallback(() => {
     if (!onCollapse) return;
     blurPromptEditor(editorRef.current);
@@ -3435,7 +3530,7 @@ export function PromptBoxInternal({
               isCompactLayout={showCompactLayout}
               minHeight={minHeight}
               layout={surface === "new-thread" ? "root-compose" : "thread"}
-              resolveMentionLink={mentionResolveLink}
+              resolveMentionLink={resolvePillLink}
             />
           </div>
 

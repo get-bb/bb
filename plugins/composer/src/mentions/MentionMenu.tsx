@@ -398,6 +398,8 @@ function MentionResults({
                   const directory = directoryFromPath(item.mention.path);
                   secondaryContext = directory || null;
                   secondaryContextKind = directory ? "path" : null;
+                } else if (item.kind === "attachment") {
+                  secondaryContext = item.fileName;
                 }
 
                 const rowProps = {

@@ -99,6 +99,7 @@ import {
   toThreadResponseFromThread,
 } from "./thread-runtime-display.js";
 import { addSenderName } from "./sender-name.js";
+import { labelReferencedImages } from "./image-reference-labels.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import { isPreStartThreadStatus } from "./thread-status.js";
 import { queueInputForStartingTurn } from "./thread-turn-starting.js";
@@ -821,7 +822,7 @@ async function runDispatchAttempt(
   if (serverPlaced) {
     const mentioned = await appendPluginMentionContext(
       {
-        input:
+        input: labelReferencedImages(
           senderThreadId === null
             ? args.retryOf !== undefined || systemNotice !== null
               ? resolvedPayload.input
@@ -834,6 +835,7 @@ async function runDispatchAttempt(
                 input: resolvedPayload.input,
                 senderThreadId,
               }),
+        ),
       },
       messageSender(senderThreadId, args.senderUserId),
     );
