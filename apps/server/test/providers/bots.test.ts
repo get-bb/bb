@@ -185,7 +185,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
   }
 }, 60000);
 
-it("scopes native tools to one bot, requires one approval per invocation, and receives its child report", async () => {
+it("offers toolsets by default, isolates opt-outs, asks before each call and receives child reports", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
   });
@@ -211,18 +211,14 @@ it("scopes native tools to one bot, requires one approval per invocation, and re
       dataDir: join(dir, "machine"),
     });
     const args = { machine: "orchard", command: "printf ripe" };
-    const { id } = await createServerPlacedThread(
-      harness,
-      "bots",
-      toolLine("bash", args),
-    );
+    const { id } = await createServerPlacedThread(harness, "bots", "Hello");
     await waitForStatus(harness, id, "idle", 10000);
     expect(machine.methods).not.toContain("commandStart");
-    const update = (capabilities: Record<string, boolean>) =>
+    const update = (capabilities: Record<string, boolean>, threadId = id) =>
       api(harness, "POST", "/plugins/services/call", {
         service: "bots",
         member: "update",
-        id,
+        id: threadId,
         input: { capabilities },
       });
     async function ask(
@@ -260,13 +256,23 @@ it("scopes native tools to one bot, requires one approval per invocation, and re
       await waitForStatus(harness, id, "idle", 12000);
       return lastAnswer(harness, id);
     }
-    await update({ shell: true, pluginTools: true, subagents: true });
-    const second = await createServerPlacedThread(
-      harness,
-      "bots",
-      toolLine("bash", args),
-    );
+    const second = await createServerPlacedThread(harness, "bots", "Hello");
     await waitForStatus(harness, second.id, "idle", 10000);
+    await update({ shell: false }, second.id);
+    await send(harness, second.id, toolLine("bash", args));
+    await waitForStatus(harness, second.id, "idle", 10000);
+    expect(await ask("machines", {}, false)).toContain("declined");
+    expect(
+      await ask("read", { machine: "orchard", path: log }, false),
+    ).toContain("declined");
+    expect(await ask("skill", {}, false)).toContain("declined");
+    expect(
+      await ask(
+        "browser",
+        { request: { action: "open", machine: "orchard" } },
+        false,
+      ),
+    ).toContain("declined");
     expect(await ask("bash", args, false)).toContain("declined");
     expect(
       await ask("bash", args, true, () => update({ shell: false })),

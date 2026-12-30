@@ -102,26 +102,26 @@ test("existing looks become Plush without disturbing memory or scheduled work", 
   expect(store.due(60000)).toHaveLength(1);
 });
 
-test("legacy profiles keep web search only and tool edits survive restart without rescheduling", () => {
+test("new and legacy profiles default to all tools and opt-outs survive restart without rescheduling", () => {
   const { db, store } = setup();
   store.update("bot", "alice", { schedule }, 0);
   db.exec("UPDATE bots SET settings=json_remove(settings,'$.capabilities')");
   const defaults = {
     webSearch: true,
-    machines: false,
-    filesystem: false,
-    shell: false,
-    skills: false,
-    browser: false,
-    pluginTools: false,
-    subagents: false,
+    machines: true,
+    filesystem: true,
+    shell: true,
+    skills: true,
+    browser: true,
+    pluginTools: true,
+    subagents: true,
   };
   expect(store.read("bot", "alice").capabilities).toEqual(defaults);
   store.update("bot", "alice", { capabilities: { webSearch: false } });
-  store.update("bot", "alice", { capabilities: { browser: true } });
+  store.update("bot", "alice", { capabilities: { browser: false } });
   const restart = createStore(db);
   expect(restart.read("bot", "alice")).toMatchObject({
-    capabilities: { ...defaults, webSearch: false, browser: true },
+    capabilities: { ...defaults, webSearch: false, browser: false },
     nextAt: 60000,
   });
   expect(restart.read("other", "alice").capabilities).toEqual(defaults);

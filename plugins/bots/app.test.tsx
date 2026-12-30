@@ -65,12 +65,11 @@ it("keeps the draft on a failed save and commits exactly the chosen appearance o
 it("saves only toggled tools so unrelated edits cannot restore revoked access", () => {
   const save = vi.fn().mockResolvedValue(undefined);
   const value = initial("thr_moss");
-  value.capabilities.shell = true;
   render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
 
   const toggle = (name: string) =>
     fireEvent.click(screen.getByRole("checkbox", { name }));
-  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(8);
   expect(screen.getByText(/approve each use/)).toBeTruthy();
   toggle("Web search");
   toggle("Files");
@@ -79,7 +78,23 @@ it("saves only toggled tools so unrelated edits cannot restore revoked access", 
   toggle("Subagents");
   click("Save");
   expect(save).toHaveBeenCalledWith({
-    capabilities: { webSearch: false, filesystem: true, browser: true },
+    capabilities: { webSearch: false, filesystem: false, browser: false },
+  });
+});
+
+it("lets an existing bot enable all tools without saving until confirmed", () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const value = initial("thr_moss");
+  value.capabilities.shell = false;
+  value.capabilities.machines = false;
+  render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(6);
+  click("Enable all");
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(8);
+  click("Save");
+  expect(save).toHaveBeenCalledWith({
+    capabilities: { shell: true, machines: true },
   });
 });
 

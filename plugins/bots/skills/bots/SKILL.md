@@ -21,7 +21,7 @@ Only the fields supplied change. Memory is replaced, not appended. The four look
 
 ## Tool access
 
-Inspect `capabilities` before changing tool access. Only web search starts enabled. At the owner's request, change just the named switches, e.g. `bb bots update <thread> '{"capabilities":{"machines":true,"filesystem":true}}'`. The boolean keys are `webSearch`, `machines`, `filesystem`, `shell`, `skills`, `browser`, `pluginTools`, and `subagents`. Every toolset except web search needs separate confirmation for each call, scheduled or not. Shell and browser scripts run trusted code on a machine. Plugin tools act with the owner's access. Subagents launch visible bb harness children with independent tool access and usage; reports return automatically. Never approve on the owner's behalf.
+Inspect `capabilities` before changing tool access. New Bots start with all eight toolsets enabled. Existing Bots retain saved choices. At the owner's request, change just the named switches, e.g. `bb bots update <thread> '{"capabilities":{"shell":false,"subagents":false}}'`. The boolean keys are `webSearch`, `machines`, `filesystem`, `shell`, `skills`, `browser`, `pluginTools`, and `subagents`. Every toolset except web search needs separate confirmation for each call, scheduled or not. Shell and browser scripts run trusted code on a machine. Plugin tools act with the owner's access. Subagents launch visible bb harness children with independent tool access and usage; reports return automatically. Never approve on the owner's behalf.
 
 ## Pausing checks
 

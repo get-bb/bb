@@ -16,9 +16,11 @@ Pause prevents new checks, not work already submitted. Use normal thread control
 
 ## Tool access
 
-Under **Info → Bot → Edit bot**, toggle individual tools, then **Save**.
-Only web search starts enabled. You can also run
-`bb bots update <thread> '{"capabilities":{"machines":true,"filesystem":true}}'`.
+New Bots and older profiles without tool settings start with all eight toolsets
+enabled. Existing saved switches are preserved. Under **Info → Bot → Edit bot**,
+choose **Enable all** or toggle individual tools, then **Save**. To disable shell
+and delegation from the CLI, run
+`bb bots update <thread> '{"capabilities":{"shell":false,"subagents":false}}'`.
 Each new tool call beyond search requires confirmation with the proposed
 arguments, including during scheduled check-ins. Deny or stop unexpected
 requests. Disable a tool to prevent future calls; already started work may
@@ -35,7 +37,7 @@ delegation IDs. Bots do not automatically run extra verification passes.
 
 ## Scope
 
-The Bot has web search (when supported by your account) and a settings tool. In-chat changes to the thread title, a memory note, or the recurring check require an explicit answer. It doesn't inherit the normal harness's machine access, shell, bb SDK, or arbitrary plugin tools. Notes and instructions are sent to the model on future turns. Don't store secrets here. The interval is in minutes; this isn't a calendar scheduler.
+The Bot has web search (when supported by your account) and a settings tool. In-chat changes to the thread title, a memory note, or the recurring check require an explicit answer. It doesn't expose the bb SDK or codemode directly. Notes and instructions are sent to the model on future turns. Don't store secrets here. The interval is in minutes; this isn't a calendar scheduler.
 
 The server plugin consumes `HarnessAgents` from `@get-bb/plugins/bb-harness` with the 1.0 plugin API. The harness owns the model sessions and Pi storage, and Bots owns the profile service, scheduler and UI. The plugin's [skill](skills/bots/SKILL.md) covers the CLI and service methods.
 

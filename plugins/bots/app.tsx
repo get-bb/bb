@@ -4,6 +4,7 @@ import { definePlugin, useObserve } from "@get-bb/plugin/app";
 import { InfoSection, THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
 import {
   Bots,
+  defaultCapabilities,
   generatedLook,
   type BotCapabilities,
   type Changes,
@@ -77,6 +78,7 @@ export function Preferences({
   onCancel: () => void;
 }) {
   const id = useId();
+  const [access, setAccess] = useState(value.capabilities);
   const [enabled, setEnabled] = useState(!!value.schedule);
   return (
     <form
@@ -90,7 +92,7 @@ export function Preferences({
           changes.persona = text("persona");
         if (text("memory") !== value.memory) changes.memory = text("memory");
         for (const { key } of tools) {
-          const checked = form.has(key);
+          const checked = access[key];
           if (checked !== value.capabilities[key]) {
             changes.capabilities ??= {};
             changes.capabilities[key] = checked;
@@ -126,6 +128,15 @@ export function Preferences({
       </label>
       <fieldset className="bots-tools">
         <legend>Tool access</legend>
+        {tools.some(({ key }) => !value.capabilities[key]) && (
+          <button
+            type="button"
+            disabled={tools.every(({ key }) => access[key])}
+            onClick={() => setAccess(defaultCapabilities)}
+          >
+            Enable all
+          </button>
+        )}
         <p>
           Except for web search, you must approve each use, even during
           scheduled check-ins.
@@ -137,7 +148,10 @@ export function Preferences({
               name={key}
               aria-label={name}
               aria-describedby={id + key}
-              defaultChecked={value.capabilities[key]}
+              checked={access[key]}
+              onChange={(e) =>
+                setAccess({ ...access, [key]: e.target.checked })
+              }
             />
             <span>
               {name}
@@ -251,10 +265,12 @@ function ProfileSection({
               <p>
                 <strong>Tool access</strong>
                 <br />
-                {tools
-                  .filter(({ key }) => value.capabilities[key])
-                  .map(({ name }) => name)
-                  .join(", ") || "None"}
+                {tools.every(({ key }) => value.capabilities[key])
+                  ? "All tools enabled"
+                  : tools
+                      .filter(({ key }) => value.capabilities[key])
+                      .map(({ name }) => name)
+                      .join(", ") || "None"}
               </p>
               {value.schedule ? (
                 <>

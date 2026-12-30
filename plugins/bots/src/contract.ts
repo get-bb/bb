@@ -39,13 +39,13 @@ const capabilities = z.strictObject({
 export type BotCapabilities = z.infer<typeof capabilities>;
 export const defaultCapabilities: BotCapabilities = {
   webSearch: true,
-  machines: false,
-  filesystem: false,
-  shell: false,
-  skills: false,
-  browser: false,
-  pluginTools: false,
-  subagents: false,
+  machines: true,
+  filesystem: true,
+  shell: true,
+  skills: true,
+  browser: true,
+  pluginTools: true,
+  subagents: true,
 };
 const configuration = z
   .object({
