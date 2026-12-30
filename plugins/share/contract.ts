@@ -38,35 +38,42 @@ const page = z.object({ messages: z.array(message), hasMore: z.boolean() });
 export type ChatMessage = z.infer<typeof message>;
 export type ChatPage = z.infer<typeof page>;
 
-export const Share = defineService("bb--share", {
-  changed: event(z.object({}), { access: "everyone" }),
-  room: state({
-    id: threadId,
-    output: page,
-    access: { thread: "viewer" },
-  }),
-  earlier: method({
-    input: z.strictObject({ threadId, before: z.number().int().positive() }),
-    output: page,
-    access: { thread: "viewer" },
-  }),
-  image: method({
-    input: z.strictObject({ threadId, id: z.number().int().positive() }),
-    output: z.object({ mime: z.enum(IMAGE_TYPES), content: z.string() }),
-    access: { thread: "viewer" },
-  }),
-  sendMessage: method({
-    input: z
-      .strictObject({
-        threadId,
-        text: z.string().trim().max(MAX_MESSAGE),
-        images: z.array(upload).max(MAX_IMAGES).optional(),
-      })
-      .refine(
-        ({ text, images }) => !!text || !!images?.length,
-        "Add text or an image.",
-      ),
-    output: z.object({ ok: z.literal(true), progress: z.literal("complete") }),
-    access: { thread: "editor" },
-  }),
-});
+export const Share = defineService(
+  "bb--share",
+  {
+    changed: event(z.object({}), { access: "everyone" }),
+    room: state({
+      id: threadId,
+      output: page,
+      access: { thread: "viewer" },
+    }),
+    earlier: method({
+      input: z.strictObject({ threadId, before: z.number().int().positive() }),
+      output: page,
+      access: { thread: "viewer" },
+    }),
+    image: method({
+      input: z.strictObject({ threadId, id: z.number().int().positive() }),
+      output: z.object({ mime: z.enum(IMAGE_TYPES), content: z.string() }),
+      access: { thread: "viewer" },
+    }),
+    sendMessage: method({
+      input: z
+        .strictObject({
+          threadId,
+          text: z.string().trim().max(MAX_MESSAGE),
+          images: z.array(upload).max(MAX_IMAGES).optional(),
+        })
+        .refine(
+          ({ text, images }) => !!text || !!images?.length,
+          "Add text or an image.",
+        ),
+      output: z.object({
+        ok: z.literal(true),
+        progress: z.literal("complete"),
+      }),
+      access: { thread: "editor" },
+    }),
+  },
+  { version: "1.1" },
+);
