@@ -409,6 +409,7 @@ export async function verifySessionCookieDetails(
   cookieValue: string,
   secret: string,
   db: ConnectDb,
+  fresh = false,
 ): Promise<VerifiedSessionCookie | null> {
   const decoded = safeDecode(cookieValue);
   const dot = decoded.lastIndexOf(".");
@@ -435,7 +436,7 @@ export async function verifySessionCookieDetails(
         );
       },
     });
-  let cachedSession = await read(false);
+  let cachedSession = await read(fresh);
   if (
     !loaded &&
     cachedSession !== null &&

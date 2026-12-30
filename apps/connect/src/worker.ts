@@ -582,11 +582,15 @@ const gate = {
     }
 
     const { db } = openGateDb(env);
+    const rpcSocket =
+      target === null &&
+      url.pathname === "/ws/plugin-rpc-v1" &&
+      request.headers.get("upgrade")?.toLowerCase() === "websocket";
     const isTunnelDial = url.pathname === "/__tunnel";
     const resolved = await resolveLabel(
       label,
       db,
-      isTunnelDial ? { fresh: true } : undefined,
+      isTunnelDial || rpcSocket ? { fresh: true } : undefined,
     );
     if (!resolved) {
       return text(
@@ -774,8 +778,14 @@ const gate = {
     const appUrl = runtime.accountAppUrl;
     if (!cookie && !desktopCookie)
       return signInPage(label, appUrl, url.toString());
+    const checkedAt = Date.now();
     const verifiedSession = cookie
-      ? await verifySessionCookieDetails(cookie, env.BETTER_AUTH_SECRET, db)
+      ? await verifySessionCookieDetails(
+          cookie,
+          env.BETTER_AUTH_SECRET,
+          db,
+          rpcSocket,
+        )
       : null;
     const sessionUserId = verifiedSession?.userId ?? null;
     const verifiedDesktop = desktopCookie
@@ -844,6 +854,24 @@ const gate = {
           name: visitorName,
         });
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      if (rpcSocket) {
+        if (
+          resolved.kind !== "server" ||
+          !isOwner ||
+          verifiedSession?.userId !== resolved.userId ||
+          verifiedSession.needsRefresh ||
+          request.headers.get("origin") !== url.origin
+        ) {
+          return text(
+            "bb connect: plugin calls require a current owner session",
+            403,
+          );
+        }
+        doRequest.headers.set(
+          "x-bb-gate-rpc-until",
+          String(checkedAt + 30_000),
+        );
+      }
       return responseForVisitor(await tunnelDo(doRequest), null, []);
     }
     // What others get from the API is never taken from the owner's cache.

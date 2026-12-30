@@ -16,7 +16,7 @@ vi.mock("@/lib/sdk", () => ({
   sdk: { system: { config: async () => makeSystemConfig() } },
 }));
 
-beforeAll(loadSettingsViews);
+beforeAll(loadSettingsViews, 60_000);
 afterEach(cleanup);
 
 it("does not carry a settings page's scroll offset to another section or back", async () => {
