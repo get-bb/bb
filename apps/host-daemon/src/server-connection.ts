@@ -132,6 +132,54 @@ function summarizeServerMessagePayload(
   };
 }
 
+function connectRetryDelayMs(outageMs: number): number {
+  const minutes = outageMs / 60_000;
+  if (minutes < 1) return 0;
+  const ceiling = minutes < 5 ? 30_000 : minutes < 30 ? 60_000 : 120_000;
+  return Math.round(ceiling * (0.75 + Math.random() * 0.25));
+}
+
+class ConnectBackoff {
+  private outage: {
+    since: number;
+    lastFailure: number;
+    delayMs: number;
+  } | null = null;
+
+  get active(): boolean {
+    return this.outage !== null;
+  }
+
+  recordFailure(): void {
+    const now = performance.now();
+    const previous = this.outage;
+    const since =
+      previous === null ||
+      isLikelySystemSuspensionDelay({
+        gapMs: now - previous.lastFailure,
+        intervalMs: previous.delayMs,
+      })
+        ? now
+        : previous.since;
+    this.outage = {
+      since,
+      lastFailure: now,
+      delayMs: connectRetryDelayMs(now - since),
+    };
+  }
+
+  remainingMs(): number {
+    if (this.outage === null) return 0;
+    const { lastFailure, delayMs } = this.outage;
+    const elapsed = Math.max(0, performance.now() - lastFailure);
+    return Math.max(0, Math.ceil(delayMs - elapsed));
+  }
+
+  reset(): void {
+    this.outage = null;
+  }
+}
+
 export class ServerConnection {
   private readonly createWebSocket: CreateReconnectingWebSocket;
   private readonly startupTimeoutMs: number;
@@ -148,6 +196,7 @@ export class ServerConnection {
   private lastHeartbeatAcknowledgedAt: number | null = null;
   private lastHeartbeatTickAt: number | null = null;
   private stopped = false;
+  private cancelRetry: (() => void) | null = null;
   private sessionCloseHandler: SessionCloseHandler | undefined;
   private fatalConnectError: ServerResponseError | null = null;
   private protocolMismatchObserved = false;
@@ -184,6 +233,7 @@ export class ServerConnection {
 
   async shutdown(): Promise<void> {
     this.stopped = true;
+    this.cancelRetry?.();
     this.pendingRecoverableMessages.clear();
     this.sessionInvalidationInProgress = false;
     this.clearHeartbeat();
@@ -508,10 +558,46 @@ export class ServerConnection {
     );
   }
 
+  private async selectRoute(
+    backoff: ConnectBackoff,
+    retryConnect: boolean,
+  ): Promise<void> {
+    const { routes } = this.options;
+    while (backoff.remainingMs() > 0) {
+      const direct = await routes.selectDirect();
+      if (this.stopped) throw new Error("Connection stopped");
+      if (direct === "selected") return;
+      const remaining = backoff.remainingMs();
+      if (remaining === 0) break;
+      const waitMs =
+        direct === "none"
+          ? remaining
+          : Math.min(remaining, DEFAULT_MAX_RECONNECTION_DELAY);
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, waitMs);
+        this.cancelRetry = () => {
+          clearTimeout(timer);
+          reject(new Error("Connection stopped"));
+        };
+      }).finally(() => {
+        this.cancelRetry = null;
+      });
+    }
+    await routes.select(() => {
+      if (retryConnect) backoff.recordFailure();
+    });
+  }
+
   private async connectWebSocket(): Promise<HostDaemonSessionOpenResponse> {
+    let hasOpened = false;
+    const backoff = new ConnectBackoff();
     const websocket = this.createWebSocket(
       async () => {
-        await this.options.routes.select();
+        if (this.stopped) throw new Error("Connection stopped");
+        const retryConnect =
+          hasOpened || this.options.retryConnectOnStartup === true;
+        await this.selectRoute(backoff, retryConnect);
+        if (this.stopped) throw new Error("Connection stopped");
         const resumable = this.resumableSession();
         if (resumable !== null) {
           this.dialingResume = true;
@@ -522,8 +608,24 @@ export class ServerConnection {
         }
         this.dialingResume = false;
         this.abandonSession();
-        const session = await this.openSession();
-        return this.buildWebSocketUrl(session.sessionId, null);
+        try {
+          const session = await this.openSession();
+          backoff.reset();
+          return this.buildWebSocketUrl(session.sessionId, null);
+        } catch (error) {
+          if (
+            retryConnect &&
+            error instanceof ServerResponseError &&
+            (error.status === 503 ||
+              error.status === 403 ||
+              (hasOpened && error.status === 401)) &&
+            this.options.routes.activeUsesConnect()
+          ) {
+            backoff.recordFailure();
+            this.fatalConnectError = null;
+          }
+          throw error;
+        }
       },
       {
         minReconnectionDelay: DEFAULT_MIN_RECONNECTION_DELAY,
@@ -545,10 +647,9 @@ export class ServerConnection {
 
     return new Promise<HostDaemonSessionOpenResponse>((resolve, reject) => {
       let settled = false;
-      let hasOpened = false;
 
       const startupTimer = setTimeout(() => {
-        if (this.protocolMismatchObserved) {
+        if (this.protocolMismatchObserved || backoff.active) {
           return;
         }
         fail(
@@ -577,6 +678,7 @@ export class ServerConnection {
             websocket.reconnect(1000, "session-abandoned");
             return;
           }
+          backoff.reset();
           this.resumeSession(websocket, session, sequencer);
           return;
         }

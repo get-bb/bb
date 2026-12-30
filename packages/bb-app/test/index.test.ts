@@ -529,6 +529,35 @@ describe("bb-app launcher", () => {
     }
   });
 
+  it("keeps waiting for a responding, disconnected service without reporting it ready", async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const status = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => {
+        now += 600;
+        return Response.json({
+          hostId: "host-expected",
+          serverUrl: "https://test.getbb.app",
+          connected: now >= 1_800,
+        });
+      });
+    try {
+      await waitForHostDaemonStatus({
+        childProcess: null,
+        expectedHostId: "host-expected",
+        expectedServerUrl: "https://test.getbb.app",
+        port: 38887,
+        timeoutMs: 1_000,
+        waitWhileDisconnected: true,
+      });
+      expect(status).toHaveBeenCalledTimes(3);
+    } finally {
+      status.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
   it("does not accept another daemon's successful health response", async () => {
     const server = createServer((request, response) => {
       response.writeHead(200, { "content-type": "application/json" });
@@ -558,6 +587,7 @@ describe("bb-app launcher", () => {
           expectedHostId: "host-expected",
           expectedServerUrl: "https://bb.example.test",
           port: address.port,
+          waitWhileDisconnected: true,
           timeoutMs: 25,
         }),
       ).rejects.toThrow("Timed out waiting for host daemon host-expected");

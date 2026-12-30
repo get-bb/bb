@@ -126,6 +126,7 @@ export interface ServerConnectionOptions {
   onServerMoved?: (move: ServerMovedNotice) => Promise<void>;
   createWebSocket?: CreateReconnectingWebSocket;
   startupTimeoutMs?: number;
+  retryConnectOnStartup?: boolean;
 }
 
 export const DEFAULT_MIN_RECONNECTION_DELAY = 1_000;
