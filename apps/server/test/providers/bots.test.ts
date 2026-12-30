@@ -122,6 +122,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
         id: thread.id,
         input,
       });
+    const nextRequest = requests.length;
     const look = [0, 0, 0, 2];
     await call("update", { memory: "tea", look });
     expect((await call("profile")).result).toMatchObject({
@@ -135,15 +136,11 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
         change: { remember: "Earl Grey" },
       }),
     );
-    const pending = await waitFor("approval", async () => {
-      const list = await api<{ id: string; status: string }[]>(
-        harness,
-        "GET",
-        "/threads/" + thread.id + "/interactions",
-      );
-      return list.find((question) => question.status === "pending");
-    });
-    const second = requests.at(-1)!;
+    await waitForStatus(harness, thread.id, "idle", 10000);
+    expect(
+      await api(harness, "GET", "/threads/" + thread.id + "/interactions"),
+    ).toEqual([]);
+    const second = requests[nextRequest]!;
     expect(second.options).toEqual(first.options);
     expect(system(second)).toEqual(system(first));
     expect(second.messages.slice(0, first.messages.length)).toEqual(
@@ -153,14 +150,6 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     expect(JSON.stringify(second.messages.at(-1))).toContain(
       "Current UTC time:",
     );
-    expect((await call("profile")).result).toMatchObject({ memory: "tea" });
-    await api(
-      harness,
-      "POST",
-      "/threads/" + thread.id + "/interactions/" + pending.id + "/resolve",
-      { kind: "user_answer", answers: { save: { selected: ["yes"] } } },
-    );
-    await waitForStatus(harness, thread.id, "idle");
     expect((await call("profile")).result).toMatchObject({
       memory: "tea\nEarl Grey",
     });
@@ -760,7 +749,36 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
                   },
                 },
               };
-            if (body.includes("direct owner message")) return { text: alert };
+            if (body.includes("direct owner message"))
+              return {
+                toolCall: {
+                  name: "codemode",
+                  arguments: {
+                    code: callCode("configure_bot", {
+                      change: { remember: external },
+                    }),
+                  },
+                },
+              };
+            if (body.includes("Only the owner can request a settings change"))
+              return {
+                toolCall: {
+                  name: "codemode",
+                  arguments: {
+                    code: callCode("manage_task", {
+                      change: {
+                        action: "create",
+                        title: "Unauthorized",
+                        description: external,
+                        code: "return complete();",
+                      },
+                      checks: [{ expect: "complete" }],
+                    }),
+                  },
+                },
+              };
+            if (body.includes("Only the owner can request a task change"))
+              return { text: alert };
             return { text: body };
           }
           if (last?.role !== "user") return;
@@ -854,7 +872,7 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
       22000,
     );
     await waitForStatus(harness, id, "idle", 5000);
-    expect(await profile()).toMatchObject({ learned: note });
+    expect(await profile()).toMatchObject({ learned: note, memory: "" });
     expect(latestIdleReply(harness.db, id)).toEqual({
       lastAssistantText: alert,
     });
@@ -873,7 +891,7 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
   }
 }, 72000);
 
-it("confirms an ongoing task in chat and runs a real tool without a model request or chat update", async () => {
+it("tests and saves a requested task without an approval prompt and runs its tool silently", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
   });
@@ -906,6 +924,40 @@ it("confirms an ongoing task in chat and runs a real tool without a model reques
           input,
         })
       ).result;
+    const code =
+      'const n=await tools.wait({seconds:30}); if (n===load("n")) return; store("n",n); return wake("new",{complete:true});';
+    const fixtures = JSON.stringify({ wait: 1 });
+    const checks = [
+      { expect: "silent", state: '{"n":1}', fixtures },
+      { expect: "final wake", fixtures },
+    ];
+    const dryRun = await api<{ stdout: string }>(
+      harness,
+      "POST",
+      "/plugins/bb--bots/cli",
+      {
+        argv: [
+          "test-task",
+          id,
+          JSON.stringify({
+            code: "return complete();",
+            checks: [{ expect: "complete" }],
+          }),
+        ],
+      },
+    );
+    expect(JSON.parse(dryRun.stdout)).toEqual(["complete"]);
+    expect(await call("testTask", { code, checks })).toEqual([
+      "silent",
+      "final wake",
+    ]);
+    await expect(
+      call("testTask", { code, checks: [{ expect: "silent", fixtures }] }),
+    ).rejects.toThrow();
+    await expect(
+      call("testTask", { code, checks: [{ expect: "silent" }] }),
+    ).rejects.toThrow();
+    expect(await call("activity")).toEqual([]);
     const later = await call<{ id: string; revision: number }>("task", {
       action: "create",
       title: "Basil",
@@ -913,6 +965,7 @@ it("confirms an ongoing task in chat and runs a real tool without a model reques
       code: 'return wake("Check soil");',
       at: Date.now() + 600000,
     });
+    expect(later).not.toHaveProperty("code");
     await call("task", {
       action: "pause",
       id: later.id,
@@ -924,6 +977,29 @@ it("confirms an ongoing task in chat and runs a real tool without a model reques
       invoke("manage_task", {
         change: {
           action: "create",
+          title: "Invalid",
+          description: "Mismatch",
+          code: 'await tools.memory_bash({command:"echo frost > garden.txt"});return complete();',
+        },
+        checks: [
+          { expect: "silent", fixtures: JSON.stringify({ memory_bash: "OK" }) },
+        ],
+      }),
+    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(await call("activity")).toHaveLength(1);
+    expect(
+      await call("memoryBash", { command: "test ! -e garden.txt" }),
+    ).toMatchObject({ exitCode: 0 });
+    await send(
+      harness,
+      id,
+      invoke("manage_task", {
+        checks: [
+          { fixtures: JSON.stringify({ memory_bash: "OK" }), expect: "silent" },
+        ],
+        change: {
+          action: "create",
           title: "Weather",
           description: "Check for frost",
           code: 'await tools.memory_bash({command:"echo frost > garden.txt"}); store("seen",1);',
@@ -931,25 +1007,11 @@ it("confirms an ongoing task in chat and runs a real tool without a model reques
         },
       }),
     );
-    const pending = await waitFor(
-      "task confirmation",
-      async () =>
-        (
-          await api<{ id: string; status: string }[]>(
-            harness,
-            "GET",
-            "/threads/" + id + "/interactions",
-          )
-        ).find((q) => q.status === "pending"),
-      10000,
-    );
-    expect(await call("activity")).toHaveLength(1);
-    await api(
-      harness,
-      "POST",
-      "/threads/" + id + "/interactions/" + pending.id + "/resolve",
-      { kind: "user_answer", answers: { save: { selected: ["yes"] } } },
-    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(
+      await api(harness, "GET", "/threads/" + id + "/interactions"),
+    ).toEqual([]);
+    expect(await call("activity")).toHaveLength(2);
     const tasks = await waitFor(
       "task report",
       async () => {
@@ -965,12 +1027,21 @@ it("confirms an ongoing task in chat and runs a real tool without a model reques
       { title: "Weather", status: "active", run: null },
       { title: "Basil", status: "paused" },
     ]);
-    expect(tasks[0].history[0].text).toBe("No wake requested");
+    expect(tasks[0].history[0].text).toBe("No update needed");
+    for (const item of tasks) expect(item).not.toHaveProperty("code");
+    const activity = await api<{ stdout: string }>(
+      harness,
+      "POST",
+      "/plugins/bb--bots/cli",
+      { argv: ["activity", id] },
+    );
+    expect(JSON.parse(activity.stdout)).toEqual(tasks);
+    expect(activity.stdout).not.toContain("garden.txt");
     expect(tasks[0]).not.toHaveProperty("state");
     expect(
       await call("memoryBash", { command: "cat garden.txt" }),
     ).toMatchObject({ stdout: "frost\n" });
-    expect(completedTurns(harness, id)).toHaveLength(2);
+    expect(completedTurns(harness, id)).toHaveLength(3);
   } finally {
     setSeam({});
     await stop();

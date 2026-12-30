@@ -214,7 +214,6 @@ it("shows just the task name and next time or status until expanded", () => {
     revision: 4,
     title: "Brief",
     description: "Send a launch brief",
-    code: 'return wake("Brief");',
     everyMinutes: 1440,
     run: null,
     nextAt: 10000,
@@ -247,6 +246,8 @@ it("shows just the task name and next time or status until expanded", () => {
     "No blockers",
   );
   fireEvent.click(screen.getByText("History"));
+  expect(screen.queryByText("Program")).toBeNull();
+  expect(view.container.querySelector("pre,code")).toBeNull();
   expect(screen.getByText("History").closest("details")?.open).toBe(true);
   expect(
     view.container.querySelector("button,input,select,textarea,form"),

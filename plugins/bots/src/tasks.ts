@@ -8,6 +8,18 @@ const spec = z.strictObject({
   at: timestamp.optional(),
   everyMinutes: z.int().min(5).max(525600).optional(),
 });
+export const checks = z
+  .array(
+    z.strictObject({
+      fixtures: z.string().max(16384).optional(),
+      state: z.string().max(16384).optional(),
+      expect: z.enum(["silent", "wake", "complete", "final wake"]),
+    }),
+  )
+  .min(1)
+  .max(4);
+export const preview = z.strictObject({ code: spec.shape.code, checks });
+export const previewResult = z.array(z.string());
 const key = z.strictObject({
   id: z.string().min(1).max(100),
   revision: z.int().positive(),
@@ -34,7 +46,6 @@ export type Decision = z.infer<typeof decision>;
 export const task = key.extend({
   title: spec.shape.title,
   description: spec.shape.description,
-  code: spec.shape.code,
   everyMinutes: spec.shape.everyMinutes,
   nextAt: timestamp,
   status: z.enum(["active", "paused", "blocked", "completed", "cancelled"]),
@@ -49,6 +60,7 @@ export const task = key.extend({
 });
 export type Task = z.infer<typeof task>;
 export const storedTask = task.extend({
+  code: spec.shape.code,
   state: programState,
   run: z
     .strictObject({
@@ -61,8 +73,29 @@ export const storedTask = task.extend({
     .nullable(),
 });
 export type StoredTask = z.infer<typeof storedTask>;
-export function publicTask({ state: _, run, ...item }: StoredTask): Task {
-  return { ...item, run: run ? { startedAt: run.startedAt } : null };
+function activityText(text: string) {
+  if (text.startsWith("Program stopped:"))
+    return "Check failed. Ask the Bot to review this task.";
+  if (text === "Program completed") return "Task completed";
+  if (text === "No wake requested") return "No update needed";
+  if (text === "Wake finished") return "Check completed";
+  return text;
+}
+export function publicTask({
+  code: _code,
+  state: _state,
+  run,
+  history,
+  ...item
+}: StoredTask): Task {
+  return {
+    ...item,
+    history: history.map((entry) => ({
+      ...entry,
+      text: activityText(entry.text),
+    })),
+    run: run ? { startedAt: run.startedAt } : null,
+  };
 }
 
 export function finished(t: Task) {

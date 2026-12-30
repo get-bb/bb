@@ -8,13 +8,13 @@ From this checkout run `pnpm install`, then `pnpm dev`. Open the app address pri
 
 Bots is off by default, including for early adopters. From the CLI, run `bb settings experiment bbHarness true` and `bb settings experiment bots true`. Turning off Bots removes the provider and stops new programs without disabling bb harness. Existing threads and profiles are kept. When both experiments are back on, overdue programs can run again.
 
-1. New thread → model picker → **Bot** (robot with a sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” Confirm any proposed profile changes. Normal thread rename and pin work too.
+1. New thread → model picker → **Bot** (robot with a sprout). Pick a model and send a message. Try “Call yourself Moss and remember that my garden has tomatoes.” The Bot applies those changes directly. Normal thread rename and pin work too.
 2. Click the little character next to the title. Choose a Plush character, color, expression and motion, then save. Reopen the thread to see the saved character.
 3. Open the right panel → Info → **Bot** → **Edit bot**. Add instructions or memory.
 
 ## Activity
 
-Ask “Check the printer's proof every 30 minutes until the correction is approved. Separately, send me a launch brief every 24 hours.” Confirm each proposed task in chat. To change one, say “Pause the proof checks but keep the daily brief.” A repeat continues until stopped. **Thread context → Activity** shows upcoming checks, paused tasks and ones that need you. **View details** opens Info. Activity is read-only. Each row shows a task and its next check or status. Expand it for the schedule, description, last result and history. Finished tasks stay in Info.
+Ask “Check the printer's proof every 30 minutes until the correction is approved. Separately, send me a launch brief every 24 hours.” To change one, say “Pause the proof checks but keep the daily brief.” A repeat continues until stopped. **Thread context → Activity** shows upcoming checks, paused tasks and ones that need you. **View details** opens Info. Activity is read-only. Each row shows a task and its next check or status. Expand it for the schedule, description, last result and history. Activity does not receive program source, saved state or raw errors. Finished tasks stay in Info.
 
 Each task can run once or on a fixed interval (5 minutes to 365 days). Specify a start time or let the Bot start when idle. Daily means 24 hours, not a timezone-aware calendar. Asking the Bot to run a task now resets the interval. Overdue checks coalesce. The server must be running. Neither Tasks nor Automations is required.
 
@@ -27,6 +27,24 @@ Each idle Bot runs at most one task. SQLite records the claim before execution, 
 Pause or cancel prevents new dispatches and signals active programs to stop. Neither undoes tool effects or withdraws a submitted turn. Use normal thread controls for that. Archive pauses tasks; delete removes them. Overdue work may run immediately on resume.
 
 Bots service 3.0 discards all former prompt tasks and goal follow-ups without conversion. Settings, identity, pinned notes and memory files stay in place.
+
+## Testing a program
+
+When you ask for a new or edited program in chat, the Bot runs one to four simulated checks and saves it automatically if they pass. Each runs the proposed source with disposable state and mock responses instead of live tools. A missing response throws. Tests check whether it stays silent, wakes, completes, or wakes one last time. They do not verify real credentials, service behavior or correctness of the Bot’s reasoning. A failed check, changed owner request or stale task revision prevents the save. Inspect the schedule and results in Activity.
+
+For example, ask “Watch build.txt in your memory folder every 15 minutes. Tell me only about new failures.” A program can read that file, remember the last value, and only wake on a new failure:
+
+```js
+const result = await tools.memory_bash({
+  command: "cat build.txt",
+});
+const build = JSON.parse(result).stdout.trim();
+if (build === load("last")) return;
+store("last", build);
+if (build.includes("failed")) return wake(build);
+```
+
+Use `bb bots test-task` or `testTask` to run simulated checks yourself. The owner CLI and service can save programs directly without running simulated checks. See the [skill](skills/bots/SKILL.md) for input examples.
 
 ## Chat and background work
 
@@ -53,7 +71,7 @@ Limits per home: 64 MiB including paths, 16,384 files and directories combined, 
 
 ## Pinned notes
 
-- **Memory** holds pinned notes you enter or confirm in chat. They are separate from the files and remain active even with learning off. Turning off learning, Files or Shell stops new automatic notes and omits both working files from new section updates, without deleting them. Forgetting means editing the relevant files, not erasing prior messages, tool results, model context or backups. Check important edits yourself.
+- **Memory** holds pinned notes you enter in settings or ask the Bot to remember in chat. They are separate from the files and remain active even with learning off. Turning off learning, Files or Shell stops new automatic notes and omits both working files from new section updates, without deleting them. Forgetting means editing the relevant files, not erasing prior messages, tool results, model context or backups. Check important edits yourself.
 
 ## Tool access
 
@@ -66,8 +84,7 @@ and delegation from the CLI, run
 additional approval step for a machine command, file operation, SDK call,
 browser, plugin tool or delegation, including in a background job or
 scheduled program. Machines still enforce their own limits. A tool that
-requires user input can still ask for it. The separate Bot settings tool
-still confirms profile changes.
+requires user input can still ask for it.
 
 The bb SDK is the harness's normal owner-level SDK, including mutations and
 deletes, not a read-only view. The switches control which tools are offered,
@@ -84,7 +101,7 @@ delegation IDs. Bots do not automatically run extra verification passes.
 
 ## Scope
 
-Web search depends on your account. In-chat changes to the title, pinned notes or schedules require confirmation.
+Web search depends on your account. The Bot applies your requests to change its name, pinned notes or schedules without asking you to confirm. Scheduled turns and tool results cannot authorize those changes.
 
 The server plugin consumes `HarnessAgents` from `@get-bb/plugins/bb-harness` with the 1.0 plugin API. The harness owns the model sessions and Pi storage, and Bots owns the profile service, scheduler and UI. The plugin's [skill](skills/bots/SKILL.md) covers the CLI and service methods.
 

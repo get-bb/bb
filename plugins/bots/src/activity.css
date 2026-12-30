@@ -77,3 +77,7 @@
     min-height: 32px;
   }
 }
+
+.bots-task-content summary {
+  cursor: pointer;
+}
