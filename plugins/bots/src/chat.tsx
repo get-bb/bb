@@ -15,20 +15,16 @@ function together(
 
 export function ChatMessage({
   message,
-  previousMessage,
   nextMessage,
   content,
   actions,
 }: AgentMessageProps) {
   return (
-    <div className="bots-chat">
-      <div
-        className="bots-chat-bubble"
-        data-continued={together(message, previousMessage) || undefined}
-        data-continues={together(message, nextMessage) || undefined}
-      >
-        {content}
-      </div>
+    <div
+      className="bots-chat"
+      data-continues={together(message, nextMessage) || undefined}
+    >
+      <div className="bots-chat-bubble">{content}</div>
       <div className="bots-chat-actions">{actions}</div>
     </div>
   );

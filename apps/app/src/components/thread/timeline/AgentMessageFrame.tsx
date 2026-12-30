@@ -2,6 +2,7 @@ import { createContext, Suspense, type ReactNode } from "react";
 import type { ThreadTimelineViewRow } from "@bb/thread-view";
 import type { AgentMessageProps, AgentMessageSummary } from "@get-bb/plugin/ui";
 import type { PluginProviderIconSlot } from "@/lib/plugin-slots";
+import { InlineTimeContext } from "./MessageMetadata.js";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 
 type Frame = Omit<AgentMessageProps, "content" | "actions"> & {
@@ -58,10 +59,20 @@ export function AgentMessageFrame({
     >
       <Suspense fallback={children}>
         <div
-          className="group/message w-full min-w-0 text-sm leading-relaxed"
+          className="w-full min-w-0 text-sm leading-relaxed"
           data-message-column="assistant"
         >
-          <Message {...props} content={content} actions={actions} />
+          <div className="group/message contents">
+            <Message
+              {...props}
+              content={content}
+              actions={
+                <InlineTimeContext.Provider value={false}>
+                  {actions}
+                </InlineTimeContext.Provider>
+              }
+            />
+          </div>
         </div>
       </Suspense>
     </PluginSlotMount>

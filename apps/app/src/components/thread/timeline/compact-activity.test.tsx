@@ -253,7 +253,10 @@ it("frames only the owner's replies across work and turns, preserving native pro
   expect(
     screen.getByTestId("frame-assistant").querySelector("strong")?.textContent,
   ).toBe("Ready");
-  expect(container.querySelectorAll("time")).toHaveLength(3);
+  expect(container.querySelectorAll("time")).toHaveLength(2);
+  expect(
+    screen.getByTestId("frame-assistant").querySelector("time"),
+  ).toBeNull();
   expect(screen.getByRole("button", { name: /Worked/ })).toBeTruthy();
   expect(
     screen.getAllByRole("button", { name: "Message actions" }),

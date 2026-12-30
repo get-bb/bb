@@ -38,33 +38,38 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
   ).toBeNull();
 });
 
-it("groups only consecutive Bot replies, keeping native actions below each bubble", () => {
+it("keeps actions beside each reply and adds space only at the end of a run", () => {
   const start = new Date(2026, 6, 1, 18, 0).getTime();
-  const first = { id: "first", createdAt: start, role: "assistant" as const };
-  const message = (createdAt: number, previous = first) => (
+  const message = (
+    createdAt: number,
+    next: number,
+    role: "assistant" | "user" = "assistant",
+  ) => (
     <ChatMessage
-      message={{ id: "second", createdAt, role: "assistant" }}
+      message={{ id: "first", createdAt, role: "assistant" }}
       threadId="demo"
-      previousMessage={previous}
-      nextMessage={{ id: "last", createdAt: createdAt + 1000, role: "user" }}
+      previousMessage={null}
+      nextMessage={{ id: "next", createdAt: next, role }}
       content="Body"
       actions={<button>Menu</button>}
     />
   );
-  const { rerender } = render(message(start + 1000));
+  const { rerender } = render(message(start, start + 1000));
   const bubble = screen.getByText("Body");
-  expect(bubble.hasAttribute("data-continued")).toBe(true);
-  expect(bubble.hasAttribute("data-continues")).toBe(false);
+  const continues = () => bubble.parentElement?.hasAttribute("data-continues");
+  expect(continues()).toBe(true);
   expect(
     bubble.nextElementSibling?.contains(
       screen.getByRole("button", { name: "Menu" }),
     ),
   ).toBe(true);
-  rerender(message(start + 1800000));
-  expect(bubble.hasAttribute("data-continued")).toBe(false);
+  rerender(message(start, start + 1000, "user"));
+  expect(continues()).toBe(false);
+  rerender(message(start, start + 1800000));
+  expect(continues()).toBe(false);
   const midnight = new Date(2026, 6, 2, 0, 0).getTime();
-  rerender(message(midnight, { ...first, createdAt: midnight - 500 }));
-  expect(bubble.hasAttribute("data-continued")).toBe(false);
+  rerender(message(midnight - 500, midnight));
+  expect(continues()).toBe(false);
 });
 
 it("previews a new character without mutating the saved look on cancel", () => {

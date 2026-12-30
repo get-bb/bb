@@ -101,7 +101,7 @@ can also pass `message: ChatMessage` to `agentPresentation.add`. This is
 independent of `activity` and frames assistant replies only. User messages
 keep bb’s standard layout. In a component typed with `AgentMessageProps`
 from `@get-bb/plugin/ui`, render `content` (native Markdown and attachments)
-and `actions` (the native action row, metadata and timestamp).
+and `actions` (native controls and metadata, with time in the menu).
 Use `message`, `previousMessage` and `nextMessage` for layout. Each has an
 `id`, `role` and millisecond `createdAt`; a missing neighbor is null. Neighbors
 follow the loaded conversation across work rows and turn boundaries. Don't
