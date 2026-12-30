@@ -531,7 +531,6 @@ export default definePlugin({
           threadId={threadId}
           bots={ctx.bbBots}
           card={card}
-          archived={data.archivedAt !== null}
         />
       ) : null;
     }

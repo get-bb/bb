@@ -1,5 +1,4 @@
 .bots-activity-link,
-.bots-task-controls button,
 .bots-task-past > summary {
   font-size: 12px;
   color: var(--muted-foreground);
@@ -8,7 +7,6 @@
   border-radius: 5px;
 }
 .bots-activity-link:hover,
-.bots-task-controls button:hover,
 .bots-task-past > summary:hover {
   color: var(--foreground);
   background: color-mix(in srgb, currentColor 6%, transparent);
@@ -18,8 +16,7 @@
   font-size: 13px;
   line-height: 1.45;
 }
-.bots-activity > p,
-.bots-task-editor p {
+.bots-activity > p {
   font-size: 12px;
   color: var(--muted-foreground);
 }
@@ -65,16 +62,6 @@
 .bots-task-content li {
   white-space: pre-wrap;
 }
-.bots-task-controls {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 6px -4px;
-  gap: 3px;
-}
-.bots-task-controls button:first-child {
-  color: var(--foreground);
-  font-weight: 500;
-}
 .bots-task-content ol {
   list-style: none;
   max-height: 150px;
@@ -109,14 +96,4 @@
   margin-top: 8px;
   padding-left: 9px;
   border-left: 2px solid var(--border);
-}
-.bots-task-editor select,
-.bots-task-editor input[type="text"] {
-  display: block;
-  width: 100%;
-  padding: 5px 9px;
-  margin-top: 5px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-  font-weight: 400;
 }

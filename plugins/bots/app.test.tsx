@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { TaskEditor, TaskDetails } from "./src/activity.js";
+import { TaskDetails } from "./src/activity.js";
 import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { ChatMessage } from "./src/chat.js";
@@ -279,63 +279,33 @@ it("shows the pending follow-up and lets the owner cancel or resume it", () => {
   expect(save).toHaveBeenLastCalledWith({ paused: false });
 });
 
-it("creates a daily task and targets individual controls at the displayed revision", () => {
-  const change = vi.fn();
-  const spec = {
+it("shows the instructions, latest check and history without task controls", () => {
+  const item = {
+    id: "one",
+    revision: 4,
     title: "Brief",
     instructions: "Send a launch brief",
     everyMinutes: 1440,
-  };
-  const view = render(
-    <TaskEditor item={null} change={change} cancel={vi.fn()} />,
-  );
-  fireEvent.change(screen.getByLabelText("Name"), {
-    target: { value: spec.title },
-  });
-  fireEvent.change(screen.getByLabelText("What should I do?"), {
-    target: { value: spec.instructions },
-  });
-  fireEvent.change(screen.getByLabelText("Repeat"), {
-    target: { value: "1440" },
-  });
-  click("Add task");
-  expect(change).toHaveBeenCalledWith({ action: "create", ...spec });
-  const key = { id: "one", revision: 4 };
-  const item = {
-    ...spec,
-    ...key,
     run: null,
     nextAt: 10000,
-    history: [{ at: 200, text: "No blockers", result: true as const }],
+    history: [
+      { at: 300, text: "Paused" },
+      { at: 200, text: "No blockers", result: true as const },
+    ],
   };
-  view.rerender(
-    <TaskDetails
-      item={{ ...item, status: "active" }}
-      change={change}
-      edit={vi.fn()}
-    />,
+  const view = render(<TaskDetails item={{ ...item, status: "paused" }} />);
+  expect(screen.getByText(item.instructions)).toBeTruthy();
+  expect(screen.getByText(/Last check/).parentElement?.textContent).toContain(
+    "No blockers",
   );
-  click("Pause");
-  expect(change).toHaveBeenLastCalledWith({ action: "pause", ...key });
-  view.rerender(
-    <TaskDetails
-      item={{ ...item, status: "paused", revision: 5 }}
-      change={change}
-      edit={vi.fn()}
-    />,
-  );
-  click("Resume");
-  expect(change).toHaveBeenLastCalledWith({
-    action: "resume",
-    id: "one",
-    revision: 5,
-  });
-  click("Cancel task");
-  expect(change).toHaveBeenCalledTimes(3);
-  click("Confirm cancellation");
-  expect(change).toHaveBeenLastCalledWith({
-    action: "cancel",
-    id: "one",
-    revision: 5,
-  });
+  fireEvent.click(screen.getByText("History"));
+  expect(screen.getByText("Paused").closest("details")?.open).toBe(true);
+  expect(
+    view.container.querySelector("button,input,select,textarea,form"),
+  ).toBeNull();
+  view.rerender(<TaskDetails item={{ ...item, status: "active" }} />);
+  expect(screen.getByRole("list").children).toHaveLength(2);
+  expect(
+    view.container.querySelector("button,input,select,textarea,form"),
+  ).toBeNull();
 });
