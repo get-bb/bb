@@ -11,6 +11,7 @@ import {
   holdQueuedThreadMessageForEdit,
   isOrdinaryTurnEndQueuedMessage,
   isThreadQueueAutoSendPaused,
+  readThreadRunState,
   releaseQueuedMessageClaim,
   releaseQueuedThreadMessageEditHold,
   releaseStaleQueuedMessageClaims,
@@ -18,6 +19,7 @@ import {
   type QueuedThreadMessageExecution,
   type QueuedThreadMessageGroupClaimPolicy,
   type QueuedThreadMessageGroupEligibility,
+  type QueuedThreadMessageRow,
 } from "@bb/db";
 import {
   flattenPromptInputGroups,
@@ -72,6 +74,10 @@ import {
 } from "../lib/lifecycle-api-errors.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { requestQueuedMessageDispatch } from "./queued-message-dispatch.js";
+import {
+  isChildOutcomeNotice,
+  isPendingChildOutcomeSteer,
+} from "./system-message-kind.js";
 import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
 import { ThreadContextClearInProgressError } from "./thread-context-mutation-guard.js";
 
@@ -102,6 +108,13 @@ interface SendClaimedQueuedMessageForThreadArgs {
   thread: Thread;
 }
 
+export function isCoalescedChildOutcome(row: QueuedThreadMessageRow): boolean {
+  return (
+    row.coalesceKey !== null &&
+    isChildOutcomeNotice(parseStoredQueuedThreadMessageSystemNotice(row))
+  );
+}
+
 export function createAutomaticQueuedMessageGroupEligibility(
   deps: Pick<AppDeps, "db" | "hub">,
   args: { now: number; retryingFailure: boolean; thread: Thread },
@@ -117,7 +130,14 @@ export function createAutomaticQueuedMessageGroupEligibility(
         case "plugin":
           return true;
         case "time":
-          return member.sendAt !== null && member.sendAt <= args.now;
+          if (member.sendAt === null || member.sendAt > args.now) return false;
+          return !(
+            args.thread.status === "active" &&
+            isCoalescedChildOutcome(member) &&
+            readThreadRunState(deps.db, args.thread.id).requests.some(
+              isPendingChildOutcomeSteer,
+            )
+          );
         case "thread-busy":
           return (
             args.thread.status === "idle" ||

@@ -1,4 +1,9 @@
-import type { SystemMessageKind, ThreadEventTurnStatus } from "@bb/domain";
+import type { ThreadTurnRequestState } from "@bb/db";
+import type {
+  QueuedMessageSystemNotice,
+  SystemMessageKind,
+  ThreadEventTurnStatus,
+} from "@bb/domain";
 import type { TemplateId } from "@bb/templates";
 
 const STATIC_SYSTEM_MESSAGE_KIND_BY_TEMPLATE = {
@@ -31,4 +36,27 @@ export function childOutcomeSystemMessageKind(
       return exhaustiveCheck;
     }
   }
+}
+
+export function isChildOutcomeNotice(
+  notice: QueuedMessageSystemNotice | null,
+): boolean {
+  return (
+    notice?.kind === "child-completed" ||
+    notice?.kind === "child-failed" ||
+    notice?.kind === "child-interrupted" ||
+    notice?.kind === "child-outcome-batch"
+  );
+}
+
+export function isPendingChildOutcomeSteer(
+  request: ThreadTurnRequestState,
+): boolean {
+  return (
+    request.kind === "steer" &&
+    (request.phase === "sent" || request.phase === "unread") &&
+    request.messages?.some((message) =>
+      isChildOutcomeNotice(message.systemNotice),
+    ) === true
+  );
 }

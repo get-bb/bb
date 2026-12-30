@@ -1,6 +1,7 @@
 import {
   claimQueuedThreadMessageGroup,
   listQueuedThreadMessages,
+  readThreadRunState,
   setThreadExecutionOverride,
   updateQueuedThreadMessage,
   getOwnerUserId,
@@ -22,6 +23,8 @@ import {
 } from "../../src/services/plugins/plugin-hook-registry.js";
 import { queueChildThreadTurnNotificationBestEffort } from "../../src/services/threads/child-thread-notifications.js";
 import { queueChildThreadNeedsAttentionNotificationBestEffort } from "../../src/services/threads/child-thread-notifications.js";
+import { finishThreadLifecycle } from "../../src/services/threads/lifecycle/finish.js";
+import { runThreadLifecycleTransaction } from "../../src/services/threads/lifecycle/run.js";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
 import {
   createQueuedMessageForThread,
@@ -220,6 +223,88 @@ describe("system notices", () => {
 });
 
 describe("child outcome notices", () => {
+  it.each(["sent", "unread"] as const)(
+    "retains a revised child result while the first submission is %s",
+    async (phase) => {
+      await withTestHarness(async (h) => {
+        const { thread, project } = seedRunnableThread(h, {
+          hostId: "notice-window-test",
+          status: "active",
+        });
+        const childThread = seedThread(h.deps, {
+          projectId: project.id,
+          parentThreadId: thread.id,
+        });
+        const pending = () =>
+          readThreadRunState(h.db, thread.id)
+            .requests.filter((request) => request.kind === "steer")
+            .map((request) => request.phase);
+        const post = (turnStatus: "failed" | "completed") =>
+          queueChildThreadTurnNotificationBestEffort(h.deps, {
+            parentThreadId: thread.id,
+            childThread,
+            turnStatus,
+            turnId: null,
+          });
+        const flush = () =>
+          runQueuedMessageDispatch(h.deps, {
+            kind: "time-reached",
+            now: Date.now() + 5000,
+          });
+
+        await post("failed");
+        await flush();
+        expect(turnSubmitTargets(h, thread.id)).toMatchObject([
+          { expectedTurnId: "turn-notice-window-test" },
+        ]);
+        const submission = await waitForQueuedCommand(
+          h,
+          ({ command }) => command.type === "turn.submit",
+        );
+        if (submission.command.type !== "turn.submit")
+          throw new Error("Expected turn.submit");
+        if (phase === "unread") {
+          await reportQueuedCommandSuccess(h, submission, {
+            trace: { spans: [] },
+          });
+        }
+        await vi.waitFor(() => expect(pending()).toEqual([phase]));
+        expect(queuedRows(h, thread.id)).toEqual([]);
+
+        await post("failed");
+        await post("completed");
+        const [batch] = listQueuedThreadMessages(h.db, thread.id);
+        expect(queuedRows(h, thread.id)).toMatchObject([
+          { systemNotice: { kind: "child-completed" } },
+        ]);
+        vi.useFakeTimers({ toFake: ["Date"] });
+        try {
+          vi.setSystemTime(batch!.sendAt! + 1);
+          await flush();
+          expect({
+            phases: pending(),
+            queued: queuedRows(h, thread.id).length,
+          }).toEqual({ phases: [phase], queued: 1 });
+
+          const before = turnRequests(h, thread.id).length;
+          const accepted = runThreadLifecycleTransaction(h.deps, thread.id, {
+            type: "request.accepted",
+            requestId: submission.command.requestId,
+          });
+          await finishThreadLifecycle(h.deps, accepted);
+          await vi.waitFor(() => {
+            expect(turnRequests(h, thread.id).slice(before)).toMatchObject([
+              { systemMessageKind: "child-completed" },
+            ]);
+          });
+          expect(queuedRows(h, thread.id)).toEqual([]);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    },
+  );
+
   it("are one durable row per window that the due sweep delivers as one turn", async () => {
     await withTestHarness(async (harness) => {
       const { project, thread: parent } = seedRunnableThread(harness, {
