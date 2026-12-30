@@ -104,9 +104,17 @@ Background tasks:
   BB_THREAD_ID and its matching BB_THREAD_TOKEN), or CLI (with any unverified
   BB_THREAD_ID).
 
-  Archive is not a hard stop: for 30 seconds a running turn and the thread's
-  terminals keep going, and unarchiving within that window leaves everything in
-  place. Use `thread stop` to end a run now.
+  An external session provider can queue an archive on its own service.
+  Check `pendingArchive` in the JSON result. Read its notice for the effect
+  on remote work. Use `bb thread unarchive <id>` before the deadline (Unix
+  milliseconds) to undo a pending operation. After the deadline this command
+  can reopen the remote session. A linked thread keeps its provider identity
+  and refuses `thread clear`. To change context, start a new thread. The
+  provider may keep background work alive after a foreground stop.
+
+  When bb handles the archive locally, a running turn and the thread's
+  terminals keep going for 30 seconds. Unarchiving within that window
+  leaves everything in place. Use `thread stop` to end a run now.
 
   `thread stop` preserves the thread history, metadata, environment, and future
   resume behavior. It stops active work and releases an idle agent runtime (bb

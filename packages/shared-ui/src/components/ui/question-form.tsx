@@ -99,7 +99,7 @@ function QuestionOptionRow({
       aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
       onClick={onSelect}
       className={cn(
-        "flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors",
+        "flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors max-md:min-h-11 max-md:items-center pointer-coarse:min-h-11 pointer-coarse:items-center",
         checked ? "bg-surface-selected" : "hover:bg-state-hover",
       )}
     >
@@ -266,7 +266,7 @@ function QuestionTabs({
                   tabRefs.current[index] = element;
                 }}
                 className={cn(
-                  "relative inline-flex h-7 shrink-0 items-center rounded-md",
+                  "relative inline-flex h-7 shrink-0 items-center rounded-md max-md:h-11 pointer-coarse:h-11",
                   isActive
                     ? "bg-muted text-foreground"
                     : "text-muted-foreground hover:bg-state-hover",
@@ -278,7 +278,7 @@ function QuestionTabs({
                   onClick={() => onSelect(index)}
                   aria-pressed={isActive}
                   title={question.prompt}
-                  className="flex h-full min-w-0 items-center rounded-md px-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="flex h-full min-w-0 items-center rounded-md px-2 max-md:min-w-11 pointer-coarse:min-w-11 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span
                     className={cn(
@@ -603,7 +603,10 @@ export function QuestionForm({
   if (!currentQuestion) return null;
 
   const currentState = answerStateFor(formState, currentQuestion);
-  const compactButtonClass = density === "compact" ? "font-normal" : undefined;
+  const actionButtonClass = cn(
+    "max-md:min-h-11 pointer-coarse:min-h-11",
+    density === "compact" && "font-normal",
+  );
 
   return (
     <div
@@ -670,7 +673,7 @@ export function QuestionForm({
           type="button"
           size="sm"
           variant="ghost"
-          className={compactButtonClass}
+          className={actionButtonClass}
           aria-keyshortcuts={actionShortcuts.get("cancel")?.ariaKeyshortcuts}
           disabled={cancelBlocked}
           onClick={() => void handleCancel()}
@@ -683,7 +686,7 @@ export function QuestionForm({
               type="button"
               size="sm"
               variant="outline"
-              className={compactButtonClass}
+              className={actionButtonClass}
               aria-keyshortcuts={
                 actionShortcuts.get("previous")?.ariaKeyshortcuts
               }
@@ -696,7 +699,7 @@ export function QuestionForm({
           <Button
             type="button"
             size="sm"
-            className={compactButtonClass}
+            className={actionButtonClass}
             aria-keyshortcuts={actionShortcuts.get("submit")?.ariaKeyshortcuts}
             disabled={navigationDisabled || (isLast && !canSubmit)}
             onClick={handleAdvance}

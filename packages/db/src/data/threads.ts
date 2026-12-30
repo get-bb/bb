@@ -323,6 +323,7 @@ function upsertThreadTitleSearchSegments(
 }
 
 export interface CreateThreadInput {
+  external?: { createdAt: number; archived: boolean };
   projectId: string;
   createdByUserId: string;
   environmentId?: string | null;
@@ -356,7 +357,7 @@ export function createThread(
   input: CreateThreadInput,
 ) {
   const visibility = input.visibility ?? "visible";
-  const now = Date.now();
+  const now = input.external?.createdAt ?? Date.now();
   const id = createThreadId();
   const originKind = input.originKind ?? null;
   const thread = db.transaction(
@@ -382,6 +383,8 @@ export function createThread(
         .insert(threads)
         .values({
           id,
+          isPrivate: input.external !== undefined,
+          archivedAt: input.external?.archived ? Date.now() : null,
           projectId: input.projectId,
           environmentId: input.environmentId ?? null,
           providerId: input.providerId,
@@ -2814,6 +2817,32 @@ export function markThreadStorageDeleted(
       .returning()
       .get() ?? null
   );
+}
+
+export function reflectProviderArchive(
+  db: DbConnection,
+  notifier: DbNotifier,
+  id: string,
+  archived: boolean,
+) {
+  const now = Date.now();
+  const changed = db
+    .update(threads)
+    .set({ archivedAt: archived ? now : null, updatedAt: now })
+    .where(
+      and(
+        eq(threads.id, id),
+        isNull(threads.deletedAt),
+        archived ? isNull(threads.archivedAt) : isNotNull(threads.archivedAt),
+      ),
+    )
+    .returning()
+    .get();
+  if (changed)
+    notifier.notifyThread(id, ["archived-changed"], {
+      projectId: changed.projectId,
+    });
+  return changed;
 }
 
 export function archiveThread(

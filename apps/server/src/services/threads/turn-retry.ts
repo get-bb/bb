@@ -1,6 +1,7 @@
 import {
   getFirstUnclaimedQueuedRetry,
   getThreadFailureKind,
+  hasExternalSession,
   hasQueuedRetryOfTurnRequest,
   updateQueuedThreadMessage,
   type QueuedThreadMessageRow,
@@ -96,7 +97,26 @@ function findFailedTurn(
       message: `Thread ${thread.id} failed before it dispatched a turn, so there is nothing to retry.`,
     };
   }
+  if (deliveryUnconfirmed(deps, thread, failed)) {
+    return {
+      kind: "none",
+      message:
+        "Verify delivery in the external session before sending a new message.",
+    };
+  }
   return { kind: "found", failed };
+}
+
+function deliveryUnconfirmed(
+  deps: Pick<TurnRetryDeps, "db">,
+  thread: Thread,
+  failed: FailedTurnRecord,
+) {
+  return (
+    thread.environmentId === null &&
+    hasExternalSession(deps.db, thread.id) &&
+    !wasFailedTurnInputAccepted(deps.db, { threadId: thread.id, failed })
+  );
 }
 
 /**
@@ -323,7 +343,7 @@ export async function retryTurnAfterRestart(
 ): Promise<RetryTurnResponse> {
   if (args.thread.status === "idle") {
     const latest = loadFailedTurn(deps.db, args.thread.id);
-    if (latest === null) {
+    if (latest === null || deliveryUnconfirmed(deps, args.thread, latest)) {
       throw new ApiError(
         409,
         "no_failed_turn",

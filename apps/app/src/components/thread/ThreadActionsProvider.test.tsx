@@ -326,6 +326,26 @@ describe("ThreadActionsProvider archive confirmation", () => {
     },
   );
 
+  it("leaves the pending server archive notice and Undo to the provider", async () => {
+    mockCascade({ thr_parent: [] });
+    vi.mocked(sdk.threads.archiveAll).mockResolvedValue({
+      ok: true,
+      archivedThreadIds: ["thr_parent"],
+      pendingArchive: {
+        operationId: "operation",
+        notice: "Sleeping after Undo",
+        deadline: Date.now() + 10000,
+      },
+    });
+    renderProvider(<ArchiveButton thread={makeThread()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await vi.waitFor(() =>
+      expect(mocks.closePanesForThreads).toHaveBeenCalled(),
+    );
+    expect(appToast.success).not.toHaveBeenCalled();
+    expect(sdk.threads.unarchive).not.toHaveBeenCalled();
+  });
+
   it("archives parent and children immediately when confirmation is disabled", async () => {
     mocks.confirmThreadArchive = false;
     renderProvider(<ArchiveButton thread={makeThread()} />);

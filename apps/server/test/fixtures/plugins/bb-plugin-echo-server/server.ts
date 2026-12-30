@@ -49,6 +49,9 @@ function promptText(input: TurnStartParams["input"]): string {
 function createBridge(
   host: experimental_PluginServerBridgeHost,
 ): experimental_PluginServerBridge {
+  const external = (globalThis as { __echoExternalTest?: typeof createBridge })
+    .__echoExternalTest;
+  if (external) return external(host);
   const sessions = new Map<string, Session>();
   const log = bridgeLog();
 

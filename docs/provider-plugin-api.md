@@ -229,6 +229,51 @@ Rules:
 - Third-party ACP agents (for example Amp) register the same way, with a
   bridge built from the published ACP kit.
 
+### Sessions started outside bb
+
+A plugin that discovers existing conversations can register a provider with
+`experimental_placement: "server"` and `experimental_serverBridge`. Check
+`bb.providers.experimental_supportsExternalSessions` before registering it
+on an older server. With `@get-bb/plugin`, inject `Providers` in the server
+entry and check `ctx.providers.supportsExternalSessions`. Register with
+`placement: "server"` and `serverBridge`. The bridge opts in with
+`externalSessions`. For a single picker option, give it the `pickerParentId`
+of a host provider in the same plugin. The composer can switch the draft's
+selected provider ID without changing defaults or choosing an environment
+for the server variant.
+
+- On a personal instance, use `host.externalSessions.assertOwner` with
+  `context.experimental_user.id` before reading or changing sync state
+  through RPC. Keep the authenticated account and workspace stable. Use
+  `project` once to create a private project without a checkout, then save
+  and pass its ID. An inaccessible project stops import.
+- Use `bind` for passive discovery. It returns the existing provider-scoped
+  thread or creates a private one. Never send a prompt to import history.
+  For work started in bb, call `bind` with the pending thread and project
+  IDs in `prepare` before dispatching the first turn. Validate the draft
+  and remote identity there. A bound session goes through `threadResume`.
+  Reject unavailable or read-only destinations in `checkSend`.
+  Emit `input.accepted` only after confirmation. A remote message can arrive
+  even when its receipt is lost, so bb withholds generic resend and automatic
+  retries for unconfirmed input on bound sessions. Surface the delivery state
+  in the plugin and reconcile it before allowing another send.
+- Send historical entries through `replay` in source order in batches of
+  at most 500. Use stable IDs across transports and source times in Unix
+  milliseconds. Namespace IDs by item type if the provider reuses them.
+  Use the same ID on live item keys and `input.provider.providerItemId`.
+  Quiet replay indexes chat without live delivery, directives or notifications.
+- Send current work through `host.emit`. Use `host.requestInteraction` for
+  outstanding decisions only. Abort its signal if a different client answers.
+  Use `reflect` to mirror archive state locally without invoking the provider.
+  Call `revoke` only after confirmed loss of read access. This removes the
+  local synchronized copy. A network failure or missing page never suffices.
+- The server calls `threadStop` for explicit interruption. It routes manual
+  archives and reopens to `archive` and `unarchive` on the bridge. Persist
+  the operation, its Undo deadline and any pending remote write on the
+  server. The plugin owns the warning, Undo and any conflict UI. The SDK
+  and CLI expose the same pending receipt. Reconcile the remote result
+  before reporting completion.
+
 ## 2. Bridge (plugin `bb.host` artifact, runs on the host)
 
 ```ts

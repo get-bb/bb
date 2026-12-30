@@ -88,7 +88,7 @@ export function loadThreadExecutionDefaults(
   deps: Pick<AppDeps, "db" | "providerRegistry">,
   thread: Pick<Thread, "parentThreadId" | "projectId" | "providerId">,
 ): ThreadExecutionDefaults {
-  return resolveThreadExecutionDefaults(deps.providerRegistry, {
+  const defaults = resolveThreadExecutionDefaults(deps.providerRegistry, {
     parent: loadThreadParentExecution(
       deps,
       thread.parentThreadId === null
@@ -100,6 +100,13 @@ export function loadThreadExecutionDefaults(
     }),
     providerId: thread.providerId,
   });
+  const provider = deps.providerRegistry.get(thread.providerId);
+  if (!provider?.serverBridge?.externalSessions || defaults.model)
+    return defaults;
+  const model =
+    provider.fallbackModels.find((entry) => entry.isDefault) ??
+    provider.fallbackModels[0];
+  return model ? { ...defaults, model: model.model } : defaults;
 }
 
 function isSelectableProvider(

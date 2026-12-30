@@ -102,6 +102,7 @@ import {
   markThreadDeleted,
   markThreadStorageDeleted,
   pinThread,
+  reflectProviderArchive,
   reorderPinnedThread,
   searchThreadsWithPendingInteractionState,
   setThreadExecutionOverride,
@@ -506,6 +507,18 @@ const THREAD_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
     name: `${THREADS}#markThreadStorageDeleted`,
     run: (db, _fixture, seed) =>
       markThreadStorageDeleted(db, { threadId: seed.deletedPurgeThreadId }),
+  },
+  {
+    name: `${THREADS}#reflectProviderArchive`,
+    variant: "archive",
+    run: (db, fixture) =>
+      reflectProviderArchive(db, noopNotifier, fixture.threadId, true),
+  },
+  {
+    name: `${THREADS}#reflectProviderArchive`,
+    variant: "reopen",
+    run: (db, _fixture, seed) =>
+      reflectProviderArchive(db, noopNotifier, seed.archivedRootId, false),
   },
   {
     name: `${THREADS}#archiveThread`,

@@ -12,6 +12,14 @@ the picker, register it with `visibility: "linked"` (`experimental_visibility`
 in the V1 example below). Explicit provider IDs still resolve. Verify the
 binding at thread start: discovery is not access control.
 
+To sync an existing session without sending a prompt, check
+`ctx.providers.supportsExternalSessions` on the server with `@get-bb/plugin`
+1.0.0-rc.17 or later. The V1 flag is
+`bb.providers.experimental_supportsExternalSessions` in SDK 0.6.361.
+If the flag is absent, skip sync. Otherwise, use a server bridge with
+`externalSessions` and follow “Sessions started outside bb” in
+`docs/provider-plugin-api.md` for binding, replay and archive.
+
 The contract lives in two documents in the bb repository (see
 distribution.md for getting a checkout): `docs/provider-plugin-api.md` (the
 declaration fields and their limits, handshake, vocabulary, presentation,

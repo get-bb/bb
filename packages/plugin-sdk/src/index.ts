@@ -11,6 +11,10 @@ export * from "./app-contract.js";
 export * from "./backend-contract.js";
 export type {
   PluginProviderPlacement as experimental_PluginProviderPlacement,
+  ExternalSessionHost as experimental_ExternalSessionHost,
+  ExternalSessionProvider as experimental_ExternalSessionProvider,
+  ExternalSessionEntry as experimental_ExternalSessionEntry,
+  ExternalSessionIdentity as experimental_ExternalSessionIdentity,
   PluginServerBridge as experimental_PluginServerBridge,
   PluginServerBridgeAttachment as experimental_PluginServerBridgeAttachment,
   PluginServerBridgeAttachmentRequest as experimental_PluginServerBridgeAttachmentRequest,

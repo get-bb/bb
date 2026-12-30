@@ -1559,6 +1559,7 @@ function createFakePluginHostInternal(
   };
 
   const providers: PluginProviders = {
+    experimental_supportsExternalSessions: true,
     register(declaration) {
       return registerProviderDeclaration(declaration);
     },

@@ -1024,6 +1024,18 @@ first user.
 7. Decide whether server-placed providers (bb harness) should receive the
    servers once they have an MCP client.
 
+## External sessions in a server bridge
+
+`bb.providers.experimental_supportsExternalSessions` advertises
+`experimental_ExternalSessionHost`, `experimental_ExternalSessionProvider`,
+`experimental_ExternalSessionEntry` and `experimental_ExternalSessionIdentity`.
+The server bridge supplies provider-scoped binding, quiet historical replay
+and an abort signal for withdrawing decisions resolved in another client.
+
+See [Sessions started outside bb](provider-plugin-api.md#sessions-started-outside-bb).
+Before stabilization, review access boundaries for shared instances,
+retention on revocation, identity reuse and cross-client archive conflicts.
+
 ## `bb.providers.experimental_contributeEnvHealth`
 
 Registers one host-scoped readiness resolver beside a provider environment

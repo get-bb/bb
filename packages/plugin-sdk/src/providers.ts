@@ -55,6 +55,8 @@ export type ProviderDeclaration = Omit<
   readonly serverBridge?: ProviderServerBridgeFactory;
 };
 export interface Providers {
+  /** The server bridge can bind existing sessions and replay their history. */
+  readonly supportsExternalSessions?: true;
   register(
     declaration: ProviderDeclaration,
   ): ReturnType<PluginProviders["register"]>;

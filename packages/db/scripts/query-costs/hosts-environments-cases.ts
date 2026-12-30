@@ -129,6 +129,7 @@ import {
   updateProjectSourceFolderPath,
 } from "../../src/data/project-source-folders.js";
 import {
+  createPrivateProject,
   createProject,
   deleteProject,
   ensurePersonalProject,
@@ -1149,6 +1150,10 @@ const PROJECT_CASES: readonly Case[] = [
         hostId: seed.busyHostId,
         path: "/Users/dev/code/new-project",
       }),
+  },
+  {
+    name: `${PROJECTS}#createPrivateProject`,
+    run: (db) => createPrivateProject(db, noopNotifier, "private-project"),
   },
   {
     name: `${PROJECTS}#createProject`,

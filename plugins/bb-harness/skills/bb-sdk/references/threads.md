@@ -14,7 +14,7 @@ Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edi
 }
 ```
 
-Returns: `{ ok: true; archivedThreadIds: string[]; }`
+Returns: `{ ok: true; archivedThreadIds: string[]; pendingArchive?: { deadline: number; notice: string; operationId: string; } | undefined; }`
 
 ## threads.archiveAll
 
@@ -26,7 +26,7 @@ Returns: `{ ok: true; archivedThreadIds: string[]; }`
 }
 ```
 
-Returns: `{ ok: true; archivedThreadIds: string[]; }`
+Returns: `{ ok: true; archivedThreadIds: string[]; pendingArchive?: { deadline: number; notice: string; operationId: string; } | undefined; }`
 
 ## threads.cancelPlan
 

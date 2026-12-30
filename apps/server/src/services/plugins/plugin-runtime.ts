@@ -1961,6 +1961,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           })
         : null;
     if (registration.placement === "server") {
+      const pickerParent = serverBridge?.externalSessions?.pickerParentId;
+      if (
+        pickerParent &&
+        deps.providerRegistry.get(pickerParent)?.pluginId === pluginId &&
+        pickerParent !== providerId
+      )
+        registration.info.pickerParentId = pickerParent;
       registration.info.capabilities.supportsSessionRewind =
         serverBridge?.prepareMessageEdit !== undefined;
       registration.info.capabilities.supportsFork =

@@ -459,6 +459,7 @@ export function ThreadActionsProvider({
       archivedThreadIds: readonly string[],
       toastId: string,
       singleThread: Thread | null,
+      providerOwnsUndo = false,
     ) => {
       const browserSdk = getPluginBoundSdk(sdk, "thread-list", queryClient);
       const displacedThreadId = viewedThreadIdRef.current;
@@ -478,6 +479,7 @@ export function ThreadActionsProvider({
         : null;
       const previousRoute = viewedRouteRef.current;
       if (destination !== null) viewedRouteRef.current = destination;
+      if (providerOwnsUndo) return;
       appToast.success(
         singleThread !== null || archivedThreadIds.length === 1
           ? "Thread archived"
@@ -560,13 +562,15 @@ export function ThreadActionsProvider({
           lifecycleOperation: "archive_thread",
         });
       }
-      const archivedThreadIds = [
-        ...new Set(
-          results.flatMap((result) =>
-            result.status === "fulfilled" ? result.value.archivedThreadIds : [],
-          ),
-        ),
-      ];
+      const confirmed = new Set<string>();
+      const deferred = new Set<string>();
+      for (const result of results) {
+        if (result.status !== "fulfilled") continue;
+        const target = result.value.pendingArchive ? deferred : confirmed;
+        for (const id of result.value.archivedThreadIds) target.add(id);
+      }
+      if (deferred.size) presentArchivedThreads([...deferred], "", null, true);
+      const archivedThreadIds = [...confirmed];
       if (archivedThreadIds.length === 0) return;
       const singleThread = threads.length === 1 ? (threads[0] ?? null) : null;
       presentArchivedThreads(

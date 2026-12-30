@@ -140,6 +140,7 @@ export const providerInfoSchema = z.object({
   activeTurnDisplay: activeTurnDisplaySchema.optional(),
   available: z.boolean(),
   placement: z.enum(["host", "server"]).optional(),
+  pickerParentId: z.string().min(1).optional(),
   strings: providerStringsSchema.optional(),
   serviceTiers: z.array(providerOptionDescriptorSchema).optional(),
   reasoningLevels: z.array(providerOptionDescriptorSchema).optional(),

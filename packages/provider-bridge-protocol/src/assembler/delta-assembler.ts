@@ -1374,7 +1374,8 @@ export function createDeltaAssembler(
           scope: turnScope(state.currentTurnId),
           item: {
             type: "userMessage",
-            id: mintItemId(),
+            id: mintItemId(state, delta.providerItemId),
+            ...(delta.providerItemId ? { external: true as const } : {}),
             content: [{ type: "text", text: delta.text }],
             ...(parentToolCallId === undefined ? {} : { parentToolCallId }),
           },

@@ -8,6 +8,7 @@ import {
   FORK_HISTORY_COPY_MARK,
   getEnvironment,
   getThread,
+  hasExternalSession,
   listThreadIdsCopyingForkHistory,
   markThreadDeleted,
 } from "@bb/db";
@@ -76,6 +77,7 @@ import {
   isServerPlacedProvider,
   recordIdleServerPlacedFork,
 } from "./server-placed-thread.js";
+import { requirePersonalSession } from "../providers/external-sessions.js";
 import { buildWhereHintInput } from "./where-hint.js";
 import { startThreadTitleGeneration } from "./thread-metadata-inference.js";
 import { getActiveTurnId } from "./thread-events.js";
@@ -435,6 +437,17 @@ async function createServerPlacedThread(
   args: CreateServerPlacedThreadArgs,
 ) {
   const { requestInput, sourceThread } = args;
+  const external = deps.providerRegistry.get(args.providerId)?.serverBridge
+    ?.externalSessions;
+  if (external) {
+    requirePersonalSession(deps, requestInput.createdByUserId);
+    if (requestInput.lifecycleOwnerThreadId)
+      throw new ApiError(
+        409,
+        "invalid_request",
+        "An external session has its own lifecycle.",
+      );
+  }
   if (
     sourceThread !== null &&
     !deps.providerRegistry.supportsFork(args.providerId)
@@ -455,7 +468,7 @@ async function createServerPlacedThread(
   // A thread here has no environment, so the one the request names is not
   // made or reused: the agent is told of it, once, as where to start.
   const whereHintInput =
-    requestInput.environment.type === "project-default"
+    external || requestInput.environment.type === "project-default"
       ? null
       : buildWhereHintInput(deps, {
           environment: requestInput.environment,
@@ -552,6 +565,24 @@ async function createServerPlacedThread(
       });
     }
     execution = await buildExecutionOptions(deps, request, executionDefaults);
+    if (external) {
+      try {
+        await external.prepare({
+          threadId: thread.id,
+          projectId: args.project.id,
+          gitRemoteUrl: args.project.gitRemoteUrl,
+          input: messageInput,
+        });
+      } catch (error) {
+        throw new ApiError(
+          409,
+          "invalid_request",
+          error instanceof Error
+            ? error.message
+            : "External session setup failed",
+        );
+      }
+    }
     if (isIdleFork) {
       recordIdleServerPlacedFork(deps, {
         execution,
@@ -592,7 +623,8 @@ async function createServerPlacedThread(
     discardUnstartedThread(deps, thread);
     throw error;
   }
-  rememberProjectExecutionDefaultsForCreate(deps, { execution, request });
+  if (!external?.pickerParentId)
+    rememberProjectExecutionDefaultsForCreate(deps, { execution, request });
   if (!request.title && !isIdleFork)
     startThreadTitleGeneration(deps, {
       input: messageInput,
@@ -795,6 +827,15 @@ export async function createThreadFromRequest(
   }
   const pluginMetadata = resolveCreateThreadPluginMetadata(rawRequestInput);
   const requestInput = { ...rawRequestInput };
+  if (
+    requestInput.lifecycleOwnerThreadId &&
+    hasExternalSession(deps.db, requestInput.lifecycleOwnerThreadId)
+  )
+    throw new ApiError(
+      409,
+      "invalid_request",
+      "An external session cannot own another thread's lifecycle.",
+    );
   requestInput.input = (
     await appendPluginMentionContext(
       { input: requestInput.input },

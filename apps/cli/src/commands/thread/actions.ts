@@ -294,16 +294,16 @@ export function registerActionsCommands(
         async (id: string | undefined, opts: ThreadArchiveCommandOptions) => {
           const threadId = requireThreadIdOrSelf(id, opts);
           const sdk = createCliBbSdk(getUrl());
-          let archivedThreadIds: string[];
+          let result: Awaited<ReturnType<typeof sdk.threads.archive>>;
           try {
-            archivedThreadIds = (await sdk.threads.archive({ threadId }))
-              .archivedThreadIds;
+            result = await sdk.threads.archive({ threadId });
           } catch (err: unknown) {
             throw prependErrorContext(
               `Failed to archive thread ${threadId}`,
               err,
             );
           }
+          const { archivedThreadIds, pendingArchive } = result;
           const alreadyArchived = !archivedThreadIds.includes(threadId);
           const { archivedAt } = await sdk.threads.get({ threadId });
           if (
@@ -313,8 +313,15 @@ export function registerActionsCommands(
               alreadyArchived,
               archivedAt,
               archivedThreadIds,
+              ...(pendingArchive ? { pendingArchive } : {}),
             })
           ) {
+            return;
+          }
+          if (pendingArchive) {
+            console.log(
+              `Thread ${threadId} is pending archive. ${pendingArchive.notice} Undo with bb thread unarchive ${threadId} before ${new Date(pendingArchive.deadline).toISOString()}.`,
+            );
             return;
           }
           const headline = !alreadyArchived

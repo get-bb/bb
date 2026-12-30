@@ -10,7 +10,7 @@ import { resourceId, scopedRequest, type ResolveSdk } from "./resources.js";
 export function providerCalls(
   resolve: ResolveSdk,
   signal: AbortSignal,
-): Omit<Providers, "register"> {
+): Omit<Providers, "register" | "supportsExternalSessions"> {
   const read = scopedRequest(signal);
   function sdk() {
     signal.throwIfAborted();
@@ -74,8 +74,11 @@ export function providerService(
   resolve: ResolveSdk,
   signal: AbortSignal,
 ): Providers {
+  const supportsExternalSessions =
+    registrar.experimental_supportsExternalSessions;
   return {
     ...providerCalls(resolve, signal),
+    ...(supportsExternalSessions && { supportsExternalSessions }),
     register(declaration) {
       signal.throwIfAborted();
       const {
