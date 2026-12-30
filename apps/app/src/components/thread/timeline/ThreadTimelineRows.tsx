@@ -42,6 +42,7 @@ import {
   buildTimelineViewRows,
   createTimelineViewRowsCache,
   findActiveLatestBundleId,
+  isProviderInputRow,
   parseSentThreadMessage,
   workRowGlyph,
   workRowPluginGlyph,
@@ -2236,6 +2237,7 @@ function TimelineRowItem({
           value={{
             slot: messagePresentation,
             threadId: row.threadId,
+            messageSeq: row.messageSeq,
             message: summary(row),
             previousMessage: previousMessage ? summary(previousMessage) : null,
             nextMessage: nextMessage ? summary(nextMessage) : null,
@@ -2444,7 +2446,12 @@ function TimelineRowsList({
               );
             }
             const frame =
-              item.row.kind === "conversation" && item.row.role === "assistant"
+              item.row.kind === "conversation" &&
+              (item.row.role === "assistant"
+                ? messagePresentation?.message
+                : messagePresentation?.importedContent &&
+                  item.row.initiator === "user" &&
+                  isProviderInputRow(item.row))
                 ? messagePresentation
                 : undefined;
             return (

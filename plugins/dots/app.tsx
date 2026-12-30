@@ -18,8 +18,9 @@ import {
   THREAD_ACTION_GROUPS,
   THREAD_INFO_SECTION_GROUPS,
   type MessageMetadataProps,
+  type ImportedMessageProps,
 } from "@get-bb/plugin/ui";
-import { Dots } from "./contract";
+import { Dots, type CallSummary } from "./contract";
 import { createPhone, Phone, Glyph } from "./src/phone";
 import { Avatar, Shimmer, OrbitMark } from "./src/character";
 import { clearStills } from "./src/thumbnails";
@@ -93,8 +94,9 @@ function Account() {
       </div>
       {!connected && (
         <p>
-          Experimental. The bb server stores this sign-in and reads linked chats
-          for new messages. Messages you send here go to ChatGPT. Only approve a
+          Experimental. Dots uses undocumented ChatGPT endpoints that may
+          change. The bb server stores this sign-in and reads linked chats for
+          new messages. Messages you send here go to ChatGPT. Only approve a
           code you requested here.
         </p>
       )}
@@ -347,6 +349,34 @@ export function Reactions({ values }: { values?: string[] }) {
     </span>
   );
 }
+export function CallBubble({ detail }: { detail: CallSummary }) {
+  return (
+    <div className="dots-call-history">
+      {detail.calls.map(({ label, duration }, i) => (
+        <div key={i} className="dots-call-outcome">
+          <Glyph />
+          <span>
+            {label}
+            {duration !== null && (
+              <span className="dots-call-duration"> · {duration}</span>
+            )}
+          </span>
+        </div>
+      ))}
+      {detail.pending && <span role="status">Summarizing…</span>}
+      {detail.summary && <div>{detail.summary}</div>}
+    </div>
+  );
+}
+function ImportedContent({
+  threadId,
+  messageSeq,
+  children,
+}: ImportedMessageProps) {
+  const { data, status } = useObserve(useService(Dots).callHistory(threadId));
+  const detail = status !== "error" && data?.[messageSeq];
+  return detail ? <CallBubble detail={detail} /> : children;
+}
 function ReactionRow({
   message,
 }: {
@@ -482,6 +512,7 @@ export default definePlugin({
       providerId: "bb--dots",
       activity: "compact",
       message: ChatMessage,
+      importedContent: ImportedContent,
       timelineFooter: Indicator,
       icon: ({ className, threadId }) => (
         <span className={className}>

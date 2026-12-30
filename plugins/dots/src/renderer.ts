@@ -7,6 +7,7 @@ type View = {
   live: boolean;
   canvas: HTMLCanvasElement;
   drawn: (live: boolean) => void;
+  unavailable: () => void;
   playing?: boolean;
 };
 type Job = { id: number; portrait: string; live: boolean };
@@ -56,9 +57,21 @@ function stage() {
     channel = frame = controller = job = undefined;
     ready = false;
   }
+  function unavailable(portrait?: string) {
+    if (portrait) failed.add(portrait);
+    for (const view of views) {
+      if (
+        (!portrait || portrait === view.portrait) &&
+        view.playing === undefined &&
+        !loading.has(view.portrait)
+      )
+        view.unavailable();
+    }
+    if (!portrait) dispose();
+  }
   function paint(v: View, image: ImageData, live = false) {
     const ctx = v.canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
+    if (!ctx) return v.unavailable();
     ctx.putImageData(image, 0, 0);
     if (v.playing !== live) {
       v.playing = live;
@@ -79,10 +92,10 @@ function stage() {
       )
         return;
       if (!job || data.stage === "abort") {
-        dispose();
+        unavailable();
         return;
       }
-      failed.add(job.portrait);
+      unavailable(job.portrait);
       job = undefined;
       schedule();
       return;
@@ -90,7 +103,7 @@ function stage() {
     if (data.kind !== "frame" || !job || job.id !== data.id) return;
     if (!completeFrame(data.pixels)) {
       if (!job.live) {
-        failed.add(job.portrait);
+        unavailable(job.portrait);
         job = undefined;
         schedule();
       }
@@ -113,7 +126,7 @@ function stage() {
   async function start() {
     const local = new AbortController();
     controller = local;
-    timer = window.setTimeout(dispose, 45000);
+    timer = window.setTimeout(() => unavailable(), 45000);
     const [module, wasm, data] = await Promise.all(
       ["module", "wasm", "data"].map((name) => asset(name, local.signal)),
     );
@@ -163,8 +176,10 @@ function stage() {
       return;
     }
     if (!controller) {
-      void start().catch(() => {
-        if (!ready) dispose();
+      const startup = start();
+      const attempt = controller;
+      void startup.catch(() => {
+        if (controller === attempt && !ready) unavailable();
       });
       return;
     }
@@ -189,7 +204,8 @@ function stage() {
       if (thumb) {
         thumbs.set(view.portrait, thumb);
         paint(view, thumb);
-      } else if (!loading.has(view.portrait)) hydrate(view.portrait);
+      } else if (failed.has(view.portrait)) view.unavailable();
+      else if (!loading.has(view.portrait)) hydrate(view.portrait);
       schedule();
       return () => {
         views.delete(view);

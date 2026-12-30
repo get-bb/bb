@@ -2,7 +2,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import type { AgentMessageProps } from "@get-bb/plugin/ui";
+import type {
+  AgentMessageProps,
+  ImportedMessageProps,
+} from "@get-bb/plugin/ui";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ActiveThinking } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
@@ -130,6 +133,7 @@ it("keeps approvals, background controls, notices, failures and interruptions ou
 
 function transcript(
   message?: (props: AgentMessageProps) => React.ReactElement,
+  importedContent?: (props: ImportedMessageProps) => React.ReactElement,
 ) {
   setPluginSlotRegistrations(
     "owner",
@@ -141,6 +145,7 @@ function transcript(
           icon: () => null,
           activity: "compact",
           message,
+          importedContent,
         },
       ],
     }),
@@ -465,4 +470,38 @@ it("keeps live background jobs visible without automatically opening script outp
     "false",
   );
   expect(job?.textContent).not.toContain("Raw script output");
+});
+
+it("only lets the owning provider present its own imported input inside the native user bubble", () => {
+  const view = transcript(undefined, ({ messageSeq }) => (
+    <b>Updated {messageSeq}</b>
+  ));
+  const rows = [
+    conversationRow({
+      threadId: tool.threadId,
+      seq: 1,
+      id: "local",
+      role: "user",
+      text: "Local",
+    }),
+    conversationRow({
+      threadId: tool.threadId,
+      seq: 2,
+      id: tool.threadId + ":provider-input:remote",
+      role: "user",
+      initiator: "user",
+      text: "Original",
+    }),
+  ];
+  const { rerender } = render(view(rows));
+  expect(
+    screen.getByText("Updated 2").closest("[data-message-column]"),
+  ).toBeTruthy();
+  expect(screen.getByText("Local")).toBeTruthy();
+  expect(
+    screen.getAllByRole("button", { name: "Message actions" }),
+  ).toHaveLength(2);
+  rerender(view(rows, false, null, "other"));
+  expect(screen.getByText("Original")).toBeTruthy();
+  expect(screen.queryByText("Updated 2")).toBeNull();
 });

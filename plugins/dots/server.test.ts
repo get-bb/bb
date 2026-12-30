@@ -170,6 +170,12 @@ it("rejects mismatched sends and hides error bodies", async () => {
     fixture(() => new Response("secret body", { status: 403 })).api.list(),
   ).rejects.toThrow("denied");
 });
+it("reports unexpected ChatGPT response formats without surfacing their contents", async () => {
+  const { api } = fixture(() => new Response("<html>private text</html>"));
+  await expect(api.history(binding)).rejects.toThrow(
+    /^Unexpected Dots room response\.$/,
+  );
+});
 it("rejects malformed room identifiers before requesting history", async () => {
   const { api, send } = fixture(() => ({
     ...profile,
@@ -361,7 +367,9 @@ it("keeps sign-in server-side, serializes refresh and invalidates active clients
       waiting: false,
       error: null,
     });
-    expect(statSync(join(dir, readdirSync(dir)[0])).mode & 0o777).toBe(0o600);
+    expect(readdirSync(dir)).toEqual(["dots-login.json"]);
+    if (process.platform !== "win32")
+      expect(statSync(join(dir, "dots-login.json")).mode & 0o777).toBe(0o600);
     const [s] = await Promise.all([auth.read(), auth.read()]);
     expect(refresh).toHaveBeenCalledTimes(1);
     auth.disconnect();
@@ -496,4 +504,148 @@ it("cleans up late allocations, prevents overlap, checks permissions and expires
   expect(mock.mock.calls.some(([url]) => String(url).endsWith("/calls"))).toBe(
     false,
   );
+});
+
+function summaryMessage(
+  id: string,
+  duration_ms: number,
+  text: string,
+  pending = false,
+) {
+  return {
+    ...msg(id, "me"),
+    generation: { status: pending ? "in_progress" : "complete" },
+    content: {
+      text,
+      attachments: [
+        { type: "call", outcome: "ended", duration_ms, call_id: "rtc_example" },
+      ],
+    },
+    reactions: { "leaf-member": "❤️" },
+  };
+}
+it("formats call outcomes without exposing raw metadata or consuming other attachments", async () => {
+  const { api } = fixture(() => ({
+    items: [
+      summaryMessage("one", 22999, "Done"),
+      {
+        ...msg("two", "me"),
+        content: {
+          text: "",
+          attachments: [
+            { type: "call", outcome: "not_connected" },
+            { type: "call", outcome: "failed" },
+            { type: "call", outcome: "interrupted", duration_ms: 65999 },
+            { type: "file" },
+          ],
+        },
+      },
+      {
+        ...msg("three", "me"),
+        content: {
+          text: "Summarizing your call…",
+          attachments: [{ type: "file" }],
+        },
+      },
+    ],
+  }));
+  const { items } = await api.history(binding);
+  expect(items.map((x) => x.text)).toEqual([
+    "Call ended · 0:22\nDone",
+    "Call didn’t connect\nCall failed\nCall interrupted · 1:05\n[Attachment]",
+    "Summarizing your call…\n[Attachment]",
+  ]);
+  expect(items[2].call).toBeNull();
+  expect(JSON.stringify(items)).not.toContain("rtc_example");
+});
+it("backfills a previous call and updates two pending summaries without reimporting or simulating a reply", async () => {
+  vi.useFakeTimers();
+  const db = new Database(":memory:");
+  db.exec(migrations.slice(0, 2).join("\n"));
+  const prior = store(db);
+  prior.add("t", "o", binding, "old");
+  prior.advance("t", "old");
+  prior.record("t", ["old"]);
+  prior.index("t", ["old"], [4]);
+  prior.loaded("t");
+  db.exec(migrations[2]);
+  const rooms = store(db);
+  const emit = vi.fn(),
+    delivered = vi.fn(),
+    feedback = vi.fn();
+  let arrived = false,
+    finished = false;
+  const { api, send } = fixture((path) => {
+    if (path === "wham/accounts/check") return { accounts: [personal] };
+    if (path === "messaging/rooms/" + room) return membership;
+    if (path.endsWith("before=earlier"))
+      return { items: [summaryMessage("old", 22000, "Earlier recap")] };
+    const items = arrived
+      ? ["second", "third"].map((id) =>
+          summaryMessage(
+            id,
+            11000,
+            finished ? id + " recap" : "Summarizing your call…",
+            !finished,
+          ),
+        )
+      : [];
+    if (path.includes("&after="))
+      return { items: path.endsWith("after=old") ? items : [] };
+    return { items, prev_cursor: "earlier" };
+  });
+  const { bridge, poll, wake } = createBridge(
+    { emit } as unknown as ServerBridgeHost,
+    {
+      rooms,
+      access: async () => ({ owner: "o", idle: true }),
+      api: async () => api,
+      claim: vi.fn(),
+      report: vi.fn(),
+      refresh: vi.fn(),
+      feedback,
+      delivered,
+      replied: vi.fn(),
+      original: vi.fn(),
+    },
+  );
+  try {
+    wake("t", true);
+    await poll("t");
+    expect(rooms.callHistory("t")).toMatchObject({
+      4: { summary: "Earlier recap", calls: [{ duration: "0:22" }] },
+    });
+    expect(emit).not.toHaveBeenCalled();
+    arrived = true;
+    vi.advanceTimersByTime(3100);
+    await poll("t");
+    expect(emit).toHaveBeenCalledOnce();
+    expect(emit.mock.calls[0][1].slice(1, 3)).toEqual(
+      Array(2).fill({ kind: "input.provider", text: "Call ended · 0:11" }),
+    );
+    rooms.index("t", rooms.unindexed("t"), [10, 11]);
+    expect(rooms.callHistory("t")[10]).toMatchObject({
+      pending: true,
+      summary: "",
+    });
+    finished = true;
+    vi.advanceTimersByTime(3100);
+    await poll("t");
+    expect(rooms.callHistory("t")).toMatchObject({
+      10: { pending: false, summary: "second recap" },
+      11: { pending: false, summary: "third recap" },
+    });
+    expect(rooms.reactions("t")[10]).toEqual(["❤️"]);
+    wake("t");
+    await poll("t");
+    expect(emit).toHaveBeenCalledOnce();
+    expect(feedback).toHaveBeenCalledTimes(3);
+    expect(delivered).not.toHaveBeenCalled();
+    expect(send.mock.calls.every(([, init]) => init?.method === "GET")).toBe(
+      true,
+    );
+  } finally {
+    await bridge.dispose?.();
+    db.close();
+  }
 });

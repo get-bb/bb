@@ -117,7 +117,7 @@ export default definePlugin({
       });
     }
     const calls = createCalls(linked, target, ctx.signal, (thread) =>
-      runner?.wake(thread),
+      runner?.wake(thread, true),
     );
     ctx.effect(() => () => {
       void calls.end();
@@ -140,10 +140,14 @@ export default definePlugin({
       provided.refresh("links");
     });
     ctx.effect(() => () => auth.dispose());
+    function refreshMetadata(thread: string) {
+      provided.refresh("callHistory", thread);
+      provided.refresh("reactions", thread);
+    }
     function refresh(thread: string) {
       provided.refresh("links");
       provided.refresh("profile", thread);
-      provided.refresh("reactions", thread);
+      refreshMetadata(thread);
       provided.refresh("typing", thread);
       provided.refresh("recent", thread);
       provided.refresh("activity", thread);
@@ -404,6 +408,13 @@ export default definePlugin({
         if (live.watch(thread, b, session.signal, remote)) runner?.wake(thread);
         return true;
       },
+      async callHistory(thread) {
+        const link = await linked(thread);
+        if (!link) return {};
+        await indexMessages(thread);
+        link.session.signal.throwIfAborted();
+        return rooms.callHistory(thread);
+      },
       async reactions(thread) {
         const link = await linked(thread);
         if (!link) return {};
@@ -566,7 +577,7 @@ export default definePlugin({
           claim,
           report,
           feedback: (thread) => {
-            provided.refresh("reactions", thread);
+            refreshMetadata(thread);
             provided.refresh("recent", thread);
           },
           delivered: (thread) => live.delivered(thread),
@@ -587,8 +598,7 @@ export default definePlugin({
       },
     });
     ctx.on("threads/appended", ({ thread }) => {
-      if (thread.providerId === ctx.pluginId)
-        provided.refresh("reactions", thread.id);
+      if (thread.providerId === ctx.pluginId) refreshMetadata(thread.id);
     });
     ctx.on("threads/archived", ({ thread }) => {
       if (thread.providerId !== ctx.pluginId) return;

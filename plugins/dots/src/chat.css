@@ -84,3 +84,29 @@
     }
   }
 }
+
+.dots-call-history {
+  display: grid;
+  gap: 4px;
+  max-width: 40ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.dots-call-outcome {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+}
+.dots-call-outcome svg {
+  flex: none;
+  transform: rotate(135deg);
+}
+.dots-call-duration,
+.dots-call-history [role="status"] {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.dots-call-duration {
+  white-space: nowrap;
+}

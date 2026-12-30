@@ -57,7 +57,11 @@ import {
   closeUnterminatedMarkdownCodeSpan,
   USER_MESSAGE_CHAR_CAP,
 } from "@bb/client-core";
-import { AgentMessageContext, AgentMessageFrame } from "./AgentMessageFrame.js";
+import {
+  AgentMessageContext,
+  AgentMessageFrame,
+  ImportedMessageContent,
+} from "./AgentMessageFrame.js";
 import { turnRequestLabel } from "@bb/client-core";
 import { resolveStreamingMarkdown } from "./streaming-markdown-split.js";
 import { TurnRequestLabel } from "./TurnRequestLabel.js";
@@ -448,13 +452,15 @@ function UserConversationMessage({
           )}
           <div className="max-w-full rounded-xl border border-border-seam bg-surface-recessed px-4 py-2.5 text-sm leading-relaxed text-foreground">
             {messageText ? (
-              <CollapsibleMessageText
-                mentions={mentions}
-                resolveMentionLink={resolveMentionLink}
-                linkRouting={linkRouting}
-                text={text}
-                mutePrefixLength={mutePrefixLength || undefined}
-              />
+              <ImportedMessageContent>
+                <CollapsibleMessageText
+                  mentions={mentions}
+                  resolveMentionLink={resolveMentionLink}
+                  linkRouting={linkRouting}
+                  text={text}
+                  mutePrefixLength={mutePrefixLength || undefined}
+                />
+              </ImportedMessageContent>
             ) : (
               <p className="text-muted-foreground">Sent attachments</p>
             )}

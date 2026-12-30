@@ -296,7 +296,9 @@ export function ThreadTimelineSurface({
             activeTurnDisplay={compact ? "rows" : activeTurnDisplay}
             compactActivity={compact}
             messagePresentation={
-              presentation?.message ? presentation : undefined
+              presentation?.message || presentation?.importedContent
+                ? presentation
+                : undefined
             }
             initialExpanded={activity?.reveal}
             onEditMessage={onEditMessage}

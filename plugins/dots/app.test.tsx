@@ -16,7 +16,7 @@ import { completeFrame } from "./src/thumbnails";
 import { portraitSize } from "./src/orbit";
 import * as renderer from "./src/renderer";
 import { Avatar, Character } from "./src/character";
-import { Reactions, TypingBubble } from "./app";
+import { Reactions, TypingBubble, CallBubble } from "./app";
 import { createPhone, Phone } from "./src/phone";
 import type { VoiceRequest } from "./contract";
 import type { SignalCall } from "./src/voice";
@@ -39,6 +39,7 @@ it("registers the Dots presentation, settings and both activity surfaces", async
     { id: "call", placement: "header", icon: "DotsPhone" },
   ]);
   expect(slot.message).toBe(ChatMessage);
+  expect(slot.importedContent).toEqual(expect.any(Function));
   expect(slot.timelineFooter).toEqual(expect.any(Function));
   expect(addedTo(app, Shell, "settingsSection")).toMatchObject([
     { id: "account" },
@@ -453,4 +454,34 @@ it("exposes the native right-hand action only while an eligible Dot header is op
   renderSlot({ component: Page }, { thread: "shared" }, options);
   await screen.findByTitle("Leaf");
   expect(screen.getByText("unavailable")).toBeTruthy();
+});
+
+it("replaces the pending call status in the same bubble and omits missing durations", () => {
+  const detail = {
+    calls: [{ label: "Call ended" as const, duration: "0:22" }],
+    pending: true,
+    summary: "",
+  };
+  const view = render(<CallBubble detail={detail} />);
+  const label = screen.getByText("Call ended");
+  expect(label.textContent).toBe("Call ended · 0:22");
+  expect(screen.getByRole("status")).toBeTruthy();
+  view.rerender(
+    <CallBubble
+      detail={{ ...detail, pending: false, summary: "Final recap." }}
+    />,
+  );
+  expect(screen.getByText("Call ended")).toBe(label);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByText("Final recap.")).toBeTruthy();
+  view.rerender(
+    <CallBubble
+      detail={{
+        calls: [{ label: "Call failed", duration: null }],
+        pending: false,
+        summary: "",
+      }}
+    />,
+  );
+  expect(view.container.textContent).toBe("Call failed");
 });

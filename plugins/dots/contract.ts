@@ -33,6 +33,27 @@ export const emoji = z
     /^(?=[\s\S]*(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3))[\p{Emoji}\u200d\ufe0f\u20e3\u{e0020}-\u{e007f}]+$/u,
   );
 export const reactions = z.array(emoji).max(2);
+export const callSummary = z.object({
+  calls: z
+    .array(
+      z.object({
+        label: z.enum([
+          "Call ended",
+          "Call interrupted",
+          "Call failed",
+          "Call didn’t connect",
+        ]),
+        duration: z
+          .string()
+          .regex(/^\d+:[0-5]\d$/)
+          .nullable(),
+      }),
+    )
+    .min(1),
+  summary: z.string(),
+  pending: z.boolean(),
+});
+export type CallSummary = z.infer<typeof callSummary>;
 const history = z.array(
   z.object({
     id,
@@ -71,6 +92,7 @@ export const Dots = defineService(
     links: state({ output: z.record(z.string(), link) }),
     add: method({ id, output: z.object({ threadId: id }) }),
     list: state({ output: z.array(dot) }),
+    callHistory: state({ id, output: z.record(z.string(), callSummary) }),
     reactions: state({ id, output: z.record(z.string(), reactions) }),
     typing: state({
       id,

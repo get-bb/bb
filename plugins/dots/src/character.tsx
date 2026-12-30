@@ -77,6 +77,10 @@ export function Character({
       canvas,
       portrait,
       live,
+      unavailable() {
+        window.clearTimeout(timeout);
+        setFailed(true);
+      },
       drawn(value) {
         window.clearTimeout(timeout);
         setPlaying(value);

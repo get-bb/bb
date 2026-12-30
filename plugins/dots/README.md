@@ -3,7 +3,10 @@
 An experimental, built-in TypeScript provider for talking to OpenAI Dots.
 Not an OpenAI product. No enrolled computer, Codex process, Rust, or bb Harness
 installation is required. Use an owner-only bb thread and a personal ChatGPT
-account with Dots. Workspace accounts aren't supported.
+account with Dots. Workspace accounts aren't supported. This experiment
+uses undocumented ChatGPT messaging and voice endpoints. They can change
+or stop working independently of bb. Access with Codex sign-in does not
+establish third-party support or permission from OpenAI.
 
 ## Try it
 
@@ -34,6 +37,11 @@ open while you chat, change threads or navigate in bb. Drag the grip to
 move it, or click the Dot's name to return to its thread. Changing tabs
 or threads doesn't mute the microphone. Use the mic button to mute or
 unmute and the red phone to hang up. Closing or reloading bb ends the call.
+
+When ChatGPT posts the call, the thread shows its outcome and duration
+(if available). The summary updates in the same bubble when it arrives.
+Existing links recheck older calls once, without reposting the messages.
+The underlying bb events still reflect what was available at import time.
 
 The browser exchanges audio directly with OpenAI over WebRTC. The plugin
 uses your Dots login to negotiate the call and doesn't record audio or save
@@ -69,7 +77,7 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
 ## Data and limitations
 
 - Separate OAuth credentials are held in the plugin's server data directory
-  (an owner-only 0600 file, **not encrypted**). Disconnect cancels the local
+  (**not encrypted**, 0600 on POSIX; on Windows, protect the data directory with account permissions). Disconnect cancels the local
   sign-in, stops requests, and removes this file. It does not revoke a grant at
   OpenAI, clear backups, or erase messages already saved in bb threads.
 - Text sync: only direct owner messages are forwarded, not instructions,
@@ -81,7 +89,7 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   import time. Info shows the latest 20 messages with their original times.
   Linked threads poll for new messages from either side (about once a minute,
   faster after sending). Message IDs and request tokens prevent local echoes.
-  Attachments are marked rather than downloaded.
+  Other attachments are marked rather than downloaded.
   Activity reads up to 100 automation entries where permitted; it doesn't edit them.
 - ChatGPT-side owner messages appear as your own user bubbles. Reaction badges
   show the two room participants' emoji on messages from either side. Existing

@@ -1,4 +1,4 @@
-import { createContext, Suspense, type ReactNode } from "react";
+import { createContext, useContext, Suspense, type ReactNode } from "react";
 import type { ThreadTimelineViewRow } from "@bb/thread-view";
 import type { AgentMessageProps, AgentMessageSummary } from "@get-bb/plugin/ui";
 import type { PluginProviderIconSlot } from "@/lib/plugin-slots";
@@ -8,7 +8,31 @@ import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 type Frame = Omit<AgentMessageProps, "content" | "actions"> & {
   slot: PluginProviderIconSlot;
 };
-export const AgentMessageContext = createContext<Frame | null>(null);
+export const AgentMessageContext = createContext<
+  (Frame & { messageSeq: number }) | null
+>(null);
+export function ImportedMessageContent({ children }: { children: ReactNode }) {
+  const frame = useContext(AgentMessageContext);
+  const Content = frame?.slot.importedContent;
+  if (!frame || !Content || frame.message.role !== "user") return children;
+  const { threadId, slot, messageSeq } = frame;
+  return (
+    <PluginSlotMount
+      pluginId={slot.pluginId}
+      slotKind="agentPresentation"
+      slotId={slot.providerId}
+      instanceId={threadId + ":import:" + messageSeq}
+      crashResetKey={String(slot.generation)}
+      crashFallback={children}
+    >
+      <Suspense fallback={children}>
+        <Content threadId={threadId} messageSeq={messageSeq}>
+          {children}
+        </Content>
+      </Suspense>
+    </PluginSlotMount>
+  );
+}
 
 export function summary(
   row: Extract<ThreadTimelineViewRow, { kind: "conversation" }>,

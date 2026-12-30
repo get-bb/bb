@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { dot, id, reactions } from "../contract";
+import { dot, id, reactions, callSummary, type CallSummary } from "../contract";
 import { DotsError, roomId, type Binding } from "./api";
 export const migrations = [
   `
@@ -16,6 +16,9 @@ ALTER TABLE seen ADD COLUMN emoji TEXT;
 CREATE INDEX seen_pending ON seen(thread) WHERE seq IS NULL;
 CREATE INDEX seen_reactions ON seen(thread) WHERE emoji IS NOT NULL;
 CREATE UNIQUE INDEX seen_seq ON seen(thread,seq);`,
+  `ALTER TABLE seen ADD COLUMN call_summary TEXT;
+CREATE INDEX seen_calls ON seen(thread) WHERE call_summary IS NOT NULL;
+UPDATE rooms SET reactions_loaded=0;`,
 ];
 const binding = z.object({
   dot,
@@ -91,19 +94,42 @@ export function store(db: Database.Database) {
         thread,
       );
     },
-    updateReactions: db.transaction(
-      (thread: string, messages: { id: string; reactions: string[] }[]) => {
+    updateMetadata: db.transaction(
+      (
+        thread: string,
+        messages: {
+          id: string;
+          reactions: string[];
+          call: CallSummary | null;
+        }[],
+      ) => {
         const write = db.prepare(
-          "UPDATE seen SET emoji=? WHERE thread=? AND message=? AND emoji IS NOT ?",
+          "UPDATE seen SET emoji=?, call_summary=? WHERE thread=? AND message=? AND (emoji IS NOT ? OR call_summary IS NOT ?)",
         );
         let changed = false;
         for (const m of messages) {
           const data = m.reactions.length ? JSON.stringify(m.reactions) : null;
-          if (write.run(data, thread, m.id, data).changes) changed = true;
+          const detail = m.call ? JSON.stringify(m.call) : null;
+          if (write.run(data, detail, thread, m.id, data, detail).changes)
+            changed = true;
         }
         return changed;
       },
     ),
+    callHistory(thread: string) {
+      const out: Record<string, CallSummary> = {};
+      for (const entry of db
+        .prepare(
+          "SELECT seq,call_summary FROM seen WHERE thread=? AND seq IS NOT NULL AND call_summary IS NOT NULL",
+        )
+        .all(thread)) {
+        const { seq, call_summary } = z
+          .object({ seq: z.number(), call_summary: z.string() })
+          .parse(entry);
+        out[seq] = callSummary.parse(JSON.parse(call_summary));
+      }
+      return out;
+    },
     reactions(thread: string) {
       const out: Record<string, string[]> = {};
       for (const entry of db

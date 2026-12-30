@@ -107,7 +107,19 @@ it("links a Dot only through the experiment and syncs both sides without sending
       }
       if (before === "early0")
         return Response.json({
-          items: [message("oldQuestion", true), message("oldReply")],
+          items: [
+            message("oldQuestion", true),
+            message("oldReply"),
+            {
+              ...message("historyCall", true),
+              content: {
+                text: "Recap",
+                attachments: [
+                  { type: "call", outcome: "ended", duration_ms: 22960 },
+                ],
+              },
+            },
+          ],
         });
       if (url.searchParams.get("after") === "laterReply")
         return Response.json({ items: resumed ? [message("whileAway")] : [] });
@@ -222,6 +234,17 @@ it("links a Dot only through the experiment and syncs both sides without sending
             senderUserId: expect.any(String),
             turnRequest: { kind: "message" },
           });
+      const historyCall = timeline.rows.find(
+        (row) => row.text === "Call ended · 0:22\nRecap",
+      );
+      expect(historyCall).toBeDefined();
+      expect(await call("callHistory", threadId)).toEqual({
+        [historyCall!.messageSeq]: {
+          calls: [{ label: "Call ended", duration: "0:22" }],
+          pending: false,
+          summary: "Recap",
+        },
+      });
       const badges = await call<Record<string, string[]>>(
         "reactions",
         threadId,
@@ -240,6 +263,7 @@ it("links a Dot only through the experiment and syncs both sides without sending
     expect(imported).toEqual([
       ["user", "oldQuestion"],
       ["assistant", "oldReply"],
+      ["user", "Call ended · 0:22\nRecap"],
       ...["early", "mid"].flatMap((prefix) =>
         Array.from({ length: 20 }, (_, i) => [
           i % 2 === 0 ? "user" : "assistant",

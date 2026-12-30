@@ -140,12 +140,15 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
       const last = messages.at(-1);
       if (last && !saved.syncing) {
         if (!last.mine) deps.replied(thread);
-        else if (Date.now() - last.at < 90000) {
+        else if (!last.call && Date.now() - last.at < 90000) {
           fastUntil.set(thread, Date.now() + 90000);
           deps.delivered(thread);
         }
       }
-      let changed = rooms.updateReactions(thread, page.items);
+      let changed = rooms.updateMetadata(thread, page.items);
+      let summarizing = page.items.some((m) => m.call?.pending);
+      if (messages.some((m) => m.call?.pending))
+        fastUntil.set(thread, Date.now() + 90000);
       if (saved.syncing || cursor === null) {
         rooms.loaded(thread);
         review.set(thread, Date.now() + 60000);
@@ -155,11 +158,13 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
         ).catch(() => null);
         remote.active.throwIfAborted();
         if (latest) {
-          changed = rooms.updateReactions(thread, latest.items) || changed;
+          changed = rooms.updateMetadata(thread, latest.items) || changed;
+          summarizing = latest.items.some((m) => m.call?.pending);
           if (!saved.loaded) rooms.loaded(thread);
           review.set(thread, Date.now() + 60000);
         }
       }
+      if (summarizing) review.delete(thread);
       if (changed) deps.feedback(thread);
       if (saved.syncing || cursor !== page.cursor) {
         rooms.advance(thread, page.cursor);
@@ -268,7 +273,8 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
   return {
     bridge,
     poll,
-    wake(thread: string) {
+    wake(thread: string, afterCall = false) {
+      if (afterCall) fastUntil.set(thread, Date.now() + 90000);
       if (reading.has(thread)) pending.add(thread);
       review.delete(thread);
       due.delete(thread);

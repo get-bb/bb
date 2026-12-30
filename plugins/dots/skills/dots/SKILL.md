@@ -22,7 +22,7 @@ Only at the owner's request:
 - `bb dots activity <thread>`: read scheduled work where permitted.
 
 The `bb--dots` service exposes status(), list(), links(), add(dotId),
-profile(threadId), recent(threadId), reactions(threadId) keyed by bb message
+profile(threadId), recent(threadId), reactions(threadId) and callHistory(threadId) keyed by bb message
 sequence, typing(threadId) and activity(threadId). The timeline renews
 watch(threadId) while visible to receive typing and message updates; it reports
 foreground presence. The pulse can mean awaiting a reply rather than confirmed
@@ -31,7 +31,7 @@ To call a personal Dot, the owner chooses Call on the right of the thread header
 (or in its menu on narrow screens) over HTTPS and grants mic access. Calls
 continue across thread changes. Drag the floating card by its grip, click
 the name to return to the original thread, use the mic to mute and the red
-phone to end. Audio goes to OpenAI via WebRTC; text access doesn't guarantee voice
+phone to end. When ChatGPT posts a call, its bubble shows the outcome and available duration, then updates with the summary. Audio goes to OpenAI via WebRTC; text access doesn't guarantee voice
 support. Never start calls, request microphone access or pass voice connection
 data from an agent or the CLI. `list` and `profile` may include a
 base64 Orbit `portrait`. bb locally caches stills by appearance for fast

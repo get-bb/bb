@@ -62,7 +62,7 @@ function setup() {
     const paint = vi.fn();
     const drawn = vi.fn();
     const canvas = documentCanvas(paint);
-    return { canvas, portrait, live, drawn, paint };
+    return { canvas, portrait, live, drawn, paint, unavailable: vi.fn() };
   }
   return { files, open, match, image, view, fetch };
 }
@@ -106,6 +106,24 @@ it("shares a persistent still across simultaneous views and waits to start Orbit
     expect(f.match).toHaveBeenCalledOnce();
   } finally {
     abort();
+  }
+});
+it("stops waiting when the renderer is offline and preserves cached views", async () => {
+  const f = setup();
+  const { saveStill } = await import("./thumbnails");
+  await saveStill("cached", f.image);
+  const { attach } = await import("./renderer");
+  const cached = f.view("cached"),
+    missing = f.view("uncached");
+  const a = attach(cached),
+    b = attach(missing);
+  try {
+    await vi.waitFor(() => expect(missing.unavailable).toHaveBeenCalledOnce());
+    expect(cached.drawn).toHaveBeenCalledWith(false);
+    expect(cached.unavailable).not.toHaveBeenCalled();
+  } finally {
+    a();
+    b();
   }
 });
 it("invalidates on a new appearance, rejects incomplete and blank frames, and clears both stores", async () => {

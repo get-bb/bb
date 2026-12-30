@@ -2,7 +2,7 @@ import { audioSdp, emoji } from "../contract";
 import { encodeAppearance } from "./appearance";
 import { z } from "zod";
 import type { Session } from "./auth";
-import type { Dot } from "../contract";
+import type { CallSummary, Dot } from "../contract";
 
 const key = z.string().regex(/^[a-zA-Z0-9_~-]{1,200}$/);
 export const roomId = z.union([z.string().regex(/^[a-f0-9]{32}$/i), z.guid()]);
@@ -67,7 +67,37 @@ const room = z.object({
     z.object({ account_user_id: z.string(), aeon_id: z.string().nullish() }),
   ),
 });
+const callAttachment = z.object({
+  type: z.literal("call"),
+  duration_ms: z.number().nullish().catch(null),
+  outcome: z.string().nullish().catch(null),
+});
+function callDetails(value: unknown): CallSummary["calls"] {
+  const parsed = callAttachment.safeParse(value);
+  if (!parsed.success) return [];
+  const { duration_ms, outcome } = parsed.data;
+  const seconds = Math.floor(Math.max(0, duration_ms ?? 0) / 1000);
+  return [
+    {
+      label:
+        outcome === "failed"
+          ? "Call failed"
+          : outcome === "interrupted"
+            ? "Call interrupted"
+            : outcome === "not_connected"
+              ? "Call didn’t connect"
+              : "Call ended",
+      duration:
+        duration_ms == null
+          ? null
+          : Math.floor(seconds / 60) +
+            ":" +
+            String(seconds % 60).padStart(2, "0"),
+    },
+  ];
+}
 const message = z.object({
+  generation: z.object({ status: z.string() }).nullish().catch(null),
   id: key,
   role: z.string(),
   created_at: z.iso.datetime({ offset: true }),
@@ -145,7 +175,11 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
     post?: object | null,
   ) {
     const response = await raw(path, post);
-    const parsed = schema.safeParse(await response.json());
+    const payload: unknown = await response.json().catch((error) => {
+      if (post !== undefined || !(error instanceof SyntaxError)) throw error;
+      return null;
+    });
+    const parsed = schema.safeParse(payload);
     active.throwIfAborted();
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -349,9 +383,28 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
           (m.account_user_id !== user && m.account_user_id !== b.member)
         )
           return [];
+        const attachments = m.content?.attachments ?? [];
+        const calls = attachments.flatMap(callDetails);
+        const body = m.content?.text?.trim() ?? "";
+        const pending =
+          calls.length > 0 &&
+          (m.generation?.status === "in_progress" ||
+            /^Summarizing your call(?:…|\.{3})$/i.test(body));
+        const summary = [
+          pending ? null : body,
+          attachments.length > calls.length ? "[Attachment]" : null,
+        ]
+          .filter(Boolean)
+          .join("\n");
+        const call =
+          calls.length && m.account_user_id === user
+            ? { calls, summary, pending }
+            : null;
         const text = [
-          m.content?.text?.trim(),
-          m.content?.attachments?.length ? "[Attachment]" : null,
+          ...calls.map(({ label, duration }) =>
+            duration ? label + " · " + duration : label,
+          ),
+          summary,
         ]
           .filter(Boolean)
           .join("\n");
@@ -360,6 +413,7 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
               {
                 id: m.id,
                 mine: m.account_user_id === user,
+                call,
                 text,
                 at: Date.parse(m.created_at),
                 request: m.request_id,
