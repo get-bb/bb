@@ -179,9 +179,10 @@ it("keeps a single disclosure open as thinking streams, tools run and the answer
     updatedAt: 1500,
   };
   const { container, rerender } = render(view([], true, thinking));
-  const disclosure = screen.getByRole("button", { name: /Thinking.*1 step/ });
+  const disclosure = screen.getByRole("button", { name: /^Thinking…/ });
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
   expect(container.textContent).not.toContain(thinking.text);
+  expect(disclosure.textContent).not.toContain("step");
   fireEvent.click(disclosure);
   expect(disclosure.getAttribute("aria-expanded")).toBe("true");
   expect(
@@ -190,18 +191,17 @@ it("keeps a single disclosure open as thinking streams, tools run and the answer
   rerender(
     view([thought, { ...tool, status: "pending", completedAt: null }], true),
   );
-  expect(screen.getByRole("button", { name: /Working.*2 steps/ })).toBe(
-    disclosure,
-  );
+  expect(screen.getByRole("button", { name: /^Working…/ })).toBe(disclosure);
   expect(
     container.querySelector('[data-timeline-row-id="read"]'),
   ).not.toBeNull();
   rerender(view([thought, tool, reply]));
-  expect(screen.getByRole("button", { name: /Worked for 12s.*2 steps/ })).toBe(
+  expect(screen.getByRole("button", { name: /^Worked for 12s/ })).toBe(
     disclosure,
   );
   expect(disclosure.getAttribute("aria-expanded")).toBe("true");
   expect(container.textContent).toContain("Here is the answer.");
+  expect(disclosure.textContent).not.toContain("steps");
   fireEvent.click(disclosure);
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
 });
@@ -212,7 +212,9 @@ it("does not let an unrelated icon override change the thread's display", () => 
   expect(
     container.querySelector('[data-timeline-row-id="read"]'),
   ).not.toBeNull();
-  expect(screen.queryByRole("button", { name: /1 step/ })).toBeNull();
+  expect(
+    container.querySelector('[data-timeline-row-id="activity:read"]'),
+  ).toBeNull();
 });
 
 it("shows the harness script description instead of the nested command and step count", () => {
@@ -303,10 +305,25 @@ it("updates the compact label to the latest script and keeps the work expandable
   const second = script("two", "Checking available storage");
   const { rerender } = render(view([first], true));
   const disclosure = screen.getByRole("button", { name: /^Listing machines/ });
-  rerender(view([{ ...first, status: "completed" }, second], true));
+  const finished = { ...first, status: "completed" as const };
+  rerender(view([finished, second], true));
   expect(
     screen.getByRole("button", { name: /^Checking available storage/ }),
   ).toBe(disclosure);
+  const done = [finished, { ...second, status: "completed" as const }];
+  rerender(view(done, true));
+  expect(disclosure.textContent).toContain("Checking available storage");
+  expect(disclosure.textContent).not.toMatch(/Working|steps/);
+  rerender(
+    view(done, true, {
+      id: "next",
+      text: "Private details",
+      startedAt: 4000,
+      updatedAt: 5000,
+    }),
+  );
+  expect(disclosure.textContent).toContain("Checking available storage");
+  expect(disclosure.textContent).not.toMatch(/Thinking|steps|Private details/);
   fireEvent.click(disclosure);
   expect(disclosure.getAttribute("aria-expanded")).toBe("true");
   expect(
@@ -325,7 +342,7 @@ it("uses a high-level label for a nested live call without displaying raw argume
   const { container } = render(view([nested], true));
   expect(
     screen
-      .getByRole("button", { name: /Reading files.*1 step/ })
+      .getByRole("button", { name: /^Reading files…/ })
       .getAttribute("aria-expanded"),
   ).toBe("false");
   expect(container.textContent).not.toContain("private-file");

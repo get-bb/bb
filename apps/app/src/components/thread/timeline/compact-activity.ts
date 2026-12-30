@@ -179,14 +179,17 @@ function currentActivity(row: ThreadTimelineViewRow | undefined): string {
   return "Working…";
 }
 
-function isPresentedScript(child: ThreadTimelineViewRow) {
-  return (
-    child.kind === "work" &&
+function toolCall(child: ThreadTimelineViewRow) {
+  return child.kind === "work" &&
     (child.workKind === "tool" ||
-      (child.workKind === "delegation" && child.toolArgs !== undefined)) &&
-    child.toolName === "codemode" &&
-    child.presentation !== undefined
-  );
+      (child.workKind === "delegation" && child.toolArgs !== undefined))
+    ? child
+    : undefined;
+}
+
+function isPresentedScript(child: ThreadTimelineViewRow) {
+  const call = toolCall(child);
+  return call?.toolName === "codemode" && call.presentation !== undefined;
 }
 
 export function compactActivityBody(row: TimelineViewTurnRow) {
@@ -194,44 +197,50 @@ export function compactActivityBody(row: TimelineViewTurnRow) {
   return only && isPresentedScript(only) ? only : row;
 }
 
+function latestWork(row: TimelineViewTurnRow) {
+  if (!row.children) return undefined;
+  let last;
+  for (let i = row.children.length - 1; i >= 0; i--) {
+    const child = row.children[i];
+    if (child?.kind !== "work") continue;
+    if (child.status === row.status) return child;
+    last ??= child;
+  }
+  return last;
+}
+
 export function compactActivityTitle(row: TimelineViewTurnRow): TimelineTitle {
   const active = row.status === "pending";
-  if (row.children && (active || row.status === "completed")) {
-    for (let i = row.children.length - 1; i >= 0; i--) {
-      const child = row.children[i];
-      if (child?.kind !== "work" || child.status !== row.status) continue;
-      if (isPresentedScript(child)) {
-        return buildTimelineRowTitle(child, {
-          summaryStyle: "bundle",
-          workStyle: "default",
-        });
-      }
-      break;
-    }
+  const work = latestWork(row);
+  if (
+    work &&
+    work.status === row.status &&
+    (active || row.status === "completed") &&
+    isPresentedScript(work)
+  ) {
+    return buildTimelineRowTitle(work, {
+      summaryStyle: "bundle",
+      workStyle: "default",
+    });
   }
   const elapsed = (row.completedAt ?? row.startedAt) - row.startedAt;
   let label =
     elapsed >= 1000
       ? "Worked for " + durationToCompactString(elapsed)
       : "Worked";
-  if (active) label = currentActivity(row.children?.at(-1));
+  if (active) {
+    const presented = work && toolCall(work)?.presentation?.label;
+    label =
+      (work?.status === "pending"
+        ? presented?.pending
+        : presented?.completed) ?? currentActivity(row.children?.at(-1));
+  }
   if (row.status === "interrupted") label = "Interrupted";
   if (row.status === "error") label = "Work failed";
-  const steps =
-    "· " + row.summaryCount + (row.summaryCount === 1 ? " step" : " steps");
   return {
-    plain: label + " " + steps,
+    plain: label,
     tone: "default",
-    segments: [
-      { text: label, em: false, shimmer: active, truncate: true },
-      {
-        text: steps,
-        em: false,
-        shimmer: false,
-        truncate: false,
-        accent: "subtle",
-      },
-    ],
+    segments: [{ text: label, em: false, shimmer: active, truncate: true }],
     decorations: active
       ? [
           {
