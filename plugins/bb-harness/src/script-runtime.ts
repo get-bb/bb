@@ -147,6 +147,9 @@ export function createScriptRuntime(args: ScriptRuntimeArgs) {
 
   return {
     codeMode,
+    forgetProgram(id: ConversationId, parent: string) {
+      nested.of(id).forget(parent);
+    },
     threadOf,
     machine,
     bridge(server: ServerHarness) {
