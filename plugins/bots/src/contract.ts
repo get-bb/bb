@@ -97,12 +97,28 @@ export function initial(key: string): Profile {
     lastResult: "",
   });
 }
+export const memoryCommand = z.strictObject({
+  command: z.string().min(1).max(16384),
+});
+export const memoryResult = z.strictObject({
+  stdout: z.string().max(32768),
+  stderr: z.string().max(32768),
+  exitCode: z.number().int(),
+});
+
 export const Bots = defineService(
   "bb--bots",
   {
     appearances: state({
       output: z.record(z.string(), appearance),
       description: "Saved bot appearances by thread.",
+    }),
+    memoryBash: method({
+      id,
+      input: memoryCommand,
+      output: memoryResult,
+      description:
+        "Run a command in this Bot’s virtual memory home, not on a host.",
     }),
     activity: state({
       id,
@@ -128,5 +144,5 @@ export const Bots = defineService(
         "Edit this bot’s look, instructions, memory, tools, goal or follow-up.",
     }),
   },
-  { version: "2.1" },
+  { version: "2.2" },
 );

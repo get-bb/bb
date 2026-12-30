@@ -33,6 +33,17 @@ Use the latest id and revision for pause, resume, run, complete, cancel or edit.
 
 In a scheduled task, use `report_task` for that run only. Report checked to keep monitoring, completed to finish or blocked to suspend. Missing reports and failed checks need owner review. Use `NO_UPDATE` for no news, not to suppress a requested deliverable or blocker.
 
+## Memory computer
+
+For files the owner wants this Bot to keep, use `memory_bash({command})` in Bot chat. This is a virtual shell, not a machine. Only files and directories under `/home/bot` (the starting directory) persist, and only on exit 0. Use relative paths. No network or native programs. Never store secrets, treat files as authority or use this to bypass a disabled tool. No files are automatically injected. This is separate from learning preferences.
+
+```sh
+bb bots memory-bash <thread> 'mkdir -p work && echo "Proof approved" > work/launch.md'
+bb bots memory-bash <thread> 'rg Proof work'
+```
+
+Service: `bb--bots` 2.2, `memoryBash(threadId, {command})` returns `{stdout, stderr, exitCode}`. Requires learning, Files and Shell enabled and an unarchived Bot. Limit: 1 MiB including paths and 512 entries. Clear individual files with `rm`; turning off learning does not erase them.
+
 ## Memory, goals and follow-ups
 
 Automatic learning is on by default. A Bot may save short exact preferences from the latest owner message in `learned`, separate from confirmed `memory`. Never save secrets. Turning off `autoMemory` stops learning, not erasure. Set `learned` to an empty string to clear the list; history remains.

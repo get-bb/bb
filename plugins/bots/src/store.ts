@@ -31,6 +31,9 @@ CREATE INDEX bots_due ON bots(due) WHERE due IS NOT NULL;
    CREATE INDEX bot_tasks_thread ON bot_tasks(thread,owner);
    CREATE INDEX bot_tasks_due ON bot_tasks(due) WHERE due IS NOT NULL;
    CREATE UNIQUE INDEX bot_tasks_running ON bot_tasks(thread) WHERE running=1;`,
+  `CREATE TABLE bot_memory_home(
+    thread TEXT PRIMARY KEY, owner TEXT NOT NULL, image TEXT NOT NULL
+  );`,
 ];
 const row = z.object({ owner: z.string(), settings: z.string() });
 const occurrence = z.object({

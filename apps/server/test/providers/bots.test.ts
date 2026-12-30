@@ -238,6 +238,88 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
   }
 }, 60000);
 
+it("uses a Bot memory home without a machine and checks live access for every entry point", async () => {
+  let harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  let stop = await listen(harness);
+  try {
+    setSeam({ echo: { tokensPerSecond: 5000 } });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
+    await waitForStatus(harness, id, "idle", 10000);
+    const call = (member: string, input: object) =>
+      api<{ result: unknown }>(harness, "POST", "/plugins/services/call", {
+        service: "bb--bots",
+        member,
+        id,
+        input,
+      });
+    const read = () => call("memoryBash", { command: "cat work/brief.md" });
+    await send(
+      harness,
+      id,
+      invoke("memory_bash", {
+        command: "mkdir work && echo launch > work/brief.md && pwd",
+      }),
+    );
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(lastAnswer(harness, id)).toContain("/home/bot");
+    await stop();
+    await harness.shutdown();
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: harness.config.dataDir, db: harness.db },
+    });
+    stop = await listen(harness);
+    await harness.pluginService.reload();
+    await waitFor(
+      "Bots to restart with the harness",
+      () =>
+        harness.pluginService
+          .list()
+          .some((p) => p.id === "bb--bots" && p.status === "running"),
+      15000,
+    );
+    expect((await read()).result).toMatchObject({
+      stdout: "launch\n",
+      exitCode: 0,
+    });
+    expect(
+      await api(harness, "POST", "/plugins/bb--bots/cli", {
+        argv: ["memory-bash", id, "rg launch work"],
+      }),
+    ).toMatchObject({
+      exitCode: 0,
+      stderr: "",
+      stdout: expect.stringContaining("brief.md"),
+    });
+    await call("update", { capabilities: { filesystem: false } });
+    await expect(read()).rejects.toThrow();
+    await call("update", { capabilities: { filesystem: true, shell: false } });
+    await send(
+      harness,
+      id,
+      invoke("memory_bash", { command: "rm work/brief.md" }),
+    );
+    await waitForStatus(harness, id, "idle", 12000);
+    expect(lastAnswer(harness, id)).toContain("Memory computer requires");
+    await call("update", { capabilities: { shell: true }, autoMemory: false });
+    await expect(read()).rejects.toThrow();
+    await call("update", { autoMemory: true });
+    expect((await read()).result).toMatchObject({ stdout: "launch\n" });
+    await api(harness, "POST", "/threads/" + id + "/archive-all");
+    await expect(read()).rejects.toThrow();
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 45000);
+
 it("inherits harness permissions and live tool mode, respects opt-outs and host ceilings and receives child reports", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
