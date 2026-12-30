@@ -208,6 +208,7 @@ export const runtimeSchema = z.union([
 ]);
 
 export interface AgentProgram {
+  fixtures?: Record<string, unknown>;
   code: string;
   store: Record<string, unknown>;
   signal: AbortSignal;
@@ -218,6 +219,7 @@ export interface AgentProgramResult {
 }
 
 export interface AgentProfile {
+  programPluginTools?: boolean;
   programTools?: readonly string[];
   delivery?: { mode: "final"; progress?: boolean; quietResponse?: string };
   runtime?: z.input<typeof runtimeSchema>;

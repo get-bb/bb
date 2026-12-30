@@ -41,11 +41,12 @@ async function setup() {
     code: string,
     store: Record<string, unknown> = {},
     names = ["wait"],
+    fixtures?: Record<string, unknown>,
   ) =>
     executeProgram({
       server,
       threadId,
-      program: { code, signal: abort.signal, store },
+      program: { code, signal: abort.signal, store, fixtures },
       signal: new AbortController().signal,
       workers,
       names,
@@ -90,4 +91,13 @@ it("aborts a nested call and discards partial state", async () => {
   await vi.waitFor(() => expect(check).toHaveBeenCalled());
   abort.abort();
   await rejected;
+});
+
+it("fixture runs never fall through to a real call, even for missing fixtures", async () => {
+  const { run, check } = await setup();
+  const code = "return await tools.wait({seconds:30})";
+  expect((await run(code, {}, ["wait"], { wait: "mock" })).value).toBe("mock");
+  expect(check).toHaveBeenCalledTimes(1);
+  await expect(run(code, {}, ["wait"], {})).rejects.toThrow("Missing fixture");
+  expect(check).toHaveBeenCalledTimes(1);
 });

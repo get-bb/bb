@@ -15,6 +15,7 @@ import {
   SCRIPT_MEMORY_BYTES,
   type ScriptWorkers,
 } from "./code-mode.js";
+import { isPluginToolExtension } from "./plugin-tools.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
 
 export const programPrefix = "bb-program:";
@@ -96,6 +97,7 @@ export async function executeProgram(args: {
   signal: AbortSignal;
   workers?: ScriptWorkers;
   names: readonly string[];
+  pluginTools?: boolean;
   check(): Promise<void>;
   forget(id: ConversationId, parent: string): void;
 }): Promise<AgentProgramResult> {
@@ -114,6 +116,16 @@ export async function executeProgram(args: {
   const harness = await server.current();
   const agent = await conversation.agent(PI_CONTEXT);
   const names = new Set(args.names);
+  if (args.pluginTools) {
+    for (const ext of agent.extensions) {
+      if (isPluginToolExtension(ext.name))
+        for (const tool of ext.tools ?? []) names.add(tool.name);
+    }
+  }
+  const fixtures =
+    program.fixtures === undefined
+      ? undefined
+      : toolArgs.parse(program.fixtures);
   const tools = agent.callable.filter(
     (t) =>
       names.has(t.name) && t.name !== "codemode" && !t.name.startsWith("pi."),
@@ -122,6 +134,11 @@ export async function executeProgram(args: {
   let calls = 0;
   const call = async (name: string, input: unknown, abort: AbortSignal) => {
     if (++calls > 100) throw new Error("Program tool call limit exceeded.");
+    if (fixtures !== undefined) {
+      if (!Object.hasOwn(fixtures, name))
+        throw new Error("Missing fixture for " + name);
+      return fixtures[name];
+    }
     const parent = programPrefix + crypto.randomUUID();
     await args.check();
     abort.throwIfAborted();
