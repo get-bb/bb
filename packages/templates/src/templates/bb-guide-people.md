@@ -89,8 +89,15 @@ A place is `--thread <id>`, `--project <id>`, or the whole bb when you give neit
 - `bb people questions [--mine]` lists what agents wait for: questions and approvals, and
   whose message each one is about.
 - `bb people here` shows who has bb open now. `bb people log` shows who gave whom access.
-- `bb people say <text> --thread <id>` writes to the people in a thread. It starts no agent.
-  The agent reads it with the next message that is for it. Only people can write these.
+- `bb people say <text> --thread <id>` posts in the thread’s Chat tab.
+  Read the latest messages with `bb plugin call bb--share room --id <id>`.
+  Only people with access can read the chat. Editors and Admins can post.
+  Messages and images never go to the agent. To send images, use
+  `bb plugin call bb--share sendMessage --input-file message.json` with
+  `{"threadId":"thr_123","text":"","images":[{"name":"chart.png","content":"<base64>"}]}`.
+  Use raw base64, not a data URL. The same input works with the SDK's
+  `plugins.callService`. Use `bb plugin call bb--share image --input '{"threadId":"thr_123","id":1}'`
+  to read an image by its ID in the room response.
 - `bb people shared` lists the machines and plugins, and whether others can use them.
 - `bb people share-machine <host-id> [on|off] [--limit <mode>]` lets others start threads on
   a machine. The limit (accept-edits, auto, full or none) is the most that agents may do there

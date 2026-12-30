@@ -6,7 +6,6 @@ import type {
   PermissionMode,
   PluginAudience,
 } from "@bb/domain";
-import { PEOPLE_NOTE_OPERATION } from "@bb/domain";
 import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { DbConnection, DbQueryConnection } from "../connection.js";
 import { createAccessInviteId, createUserId } from "../ids.js";
@@ -30,7 +29,6 @@ import {
   hasOtherPeople,
   type AccessTarget,
 } from "./access-roles.js";
-import { setMemberThreadState } from "./member-state.js";
 import { listEnvironmentsLinkedToThread } from "./thread-environment-links.js";
 import { getOwnerUserId } from "./users.js";
 
@@ -524,47 +522,6 @@ export function countThreadsAt(
   );
 }
 
-export interface PeopleNoteRow {
-  senderUserId: string;
-  text: string;
-}
-
-/** What people wrote to each other since the last message to the agent. */
-export function listNotesForAgent(
-  db: DbQueryConnection,
-  threadId: string,
-): PeopleNoteRow[] {
-  const last = db
-    .select({ sequence: events.sequence })
-    .from(events)
-    .where(
-      and(
-        eq(events.threadId, threadId),
-        eq(events.type, "client/turn/requested"),
-        sql`json_extract(${events.data}, '$.initiator') = 'user'`,
-      ),
-    )
-    .orderBy(desc(events.sequence))
-    .limit(1)
-    .get();
-  return db
-    .select({
-      senderUserId: sql<string>`json_extract(${events.data}, '$.metadata.senderUserId')`,
-      text: sql<string>`json_extract(${events.data}, '$.message')`,
-    })
-    .from(events)
-    .where(
-      and(
-        eq(events.threadId, threadId),
-        eq(events.type, "system/operation"),
-        gt(events.sequence, last?.sequence ?? -1),
-        sql`json_extract(${events.data}, '$.operation') = ${PEOPLE_NOTE_OPERATION}`,
-      ),
-    )
-    .orderBy(events.sequence)
-    .all();
-}
-
 export interface OpenQuestionRow {
   id: string;
   threadId: string;
@@ -607,21 +564,6 @@ export function listOpenQuestions(db: DbQueryConnection): OpenQuestionRow[] {
     .all();
 }
 
-/** Makes a thread unread for everyone but the person who wrote in it. */
-export function markWrittenBy(
-  db: DbQueryConnection,
-  args: { threadId: string; userId: string },
-): void {
-  const now = Date.now();
-  const isOwner = args.userId === getOwnerUserId(db);
-  db.update(threads)
-    .set({ latestAttentionAt: now, ...(isOwner ? { lastReadAt: now } : {}) })
-    .where(eq(threads.id, args.threadId))
-    .run();
-  if (!isOwner)
-    setMemberThreadState(db, { ...args, set: { lastReadAt: now } });
-}
-
 /** Whether the key of a machine could be used by someone else's agent. */
 export function isMachineOfOthers(
   db: DbQueryConnection,
@@ -657,20 +599,5 @@ export function hasOtherAuthor(
       )
       .limit(1)
       .get() !== undefined
-  );
-}
-
-export function listNames(
-  db: DbQueryConnection,
-  userIds: readonly string[],
-): ReadonlyMap<string, string> {
-  if (userIds.length === 0) return new Map();
-  return new Map(
-    db
-      .select({ id: users.id, name: users.displayName })
-      .from(users)
-      .where(inArray(users.id, [...userIds]))
-      .all()
-      .map(({ id, name }) => [id, name]),
   );
 }
