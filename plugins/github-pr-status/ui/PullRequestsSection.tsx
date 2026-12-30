@@ -1,10 +1,10 @@
+import { Shell } from "@get-bb/plugin";
 import {
   InfoList,
   InfoSection,
   ThreadContextCardRow,
   type ThreadContextCardProps,
   type ThreadInfoProps,
-  useSettings,
 } from "@get-bb/plugin/ui";
 import { useMemo } from "react";
 import { SHOW_PULL_REQUEST_SETTING } from "../contract";
@@ -60,7 +60,8 @@ export function PullRequestsContextCardSection({
   threadId,
   environment,
 }: ThreadContextCardProps) {
-  const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
+  const enabled =
+    Shell.useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   const lines = usePullRequestLines(
     useThreadPullRequests({ threadId, environment }, { enabled }),
   );

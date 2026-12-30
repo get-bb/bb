@@ -6,11 +6,8 @@ import {
   System,
   ThreadsView,
 } from "@get-bb/plugin";
-import { definePlugin } from "@get-bb/plugin/app";
-import {
-  THREAD_ACTION_GROUPS as GROUPS,
-  useExperiment,
-} from "@get-bb/plugin/ui";
+import { useObserve, useService, definePlugin } from "@get-bb/plugin/app";
+import { THREAD_ACTION_GROUPS as GROUPS } from "@get-bb/plugin/ui";
 import { Sharing } from "@get-bb/plugin/bb-only";
 import { useEffect } from "react";
 import { Share } from "./contract";
@@ -30,7 +27,8 @@ let sharingIsOn = false;
 let several = false;
 
 function ShareOverlay() {
-  const on = useExperiment("sharing");
+  const on =
+    useObserve(useService(System).observe()).data?.experiments.sharing === true;
   const others = useMe()?.several === true;
   useEffect(() => {
     sharingIsOn = on;

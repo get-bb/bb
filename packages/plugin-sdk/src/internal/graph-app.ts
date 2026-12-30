@@ -12,6 +12,7 @@ import type {
   AppOutletEntries,
   CollectingAppSlots,
 } from "./app-slots.js";
+import { coreParts } from "./core-parts.js";
 import { plainData } from "./plain-data.js";
 import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
@@ -168,6 +169,31 @@ function remoteOf(
   };
 }
 
+/** A component or a hook of one of bb's own services. */
+export function corePart(
+  service: GraphService,
+  name: string,
+  fake?: object,
+): unknown {
+  const parts: object = coreParts;
+  const from = [fake, Reflect.get(parts, service.id) as unknown].find(
+    (part): part is object =>
+      part instanceof Object && Object.hasOwn(part, name),
+  );
+  return from && Reflect.get(from, name);
+}
+export function runPart(
+  service: GraphService,
+  name: string,
+  value: unknown,
+  args: readonly unknown[],
+): unknown {
+  if (!value) throw new Error(`"${service.id}.${name}" is not available`);
+  return service.members[name]!.kind === "component"
+    ? createElement(value as ComponentType, args[0] as object)
+    : (value as (...args: readonly unknown[]) => unknown)(...args);
+}
+
 export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   const { pluginId, client, transport } = env;
   const { signal } = transport;
@@ -235,7 +261,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
     if (key && !product)
       throw new Error(`"${service.id}" is not available in this app`);
     if (!product) {
-      if (!Object.keys(slots).length)
+      if (!Object.keys(slots).length && !Object.hasOwn(coreParts, service.id))
         throw new Error(`"${service.id}" has nothing for an app entry`);
       return Object.freeze(slots);
     }
@@ -591,18 +617,18 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
         : `"${service.id}" is not available here. Add it to this app entry's inject.`,
     );
   }
+  function partOf(service: GraphService, name: string): unknown {
+    if (service.core) return corePart(service, name, env.faked?.(service.id));
+    const model = client
+      .service<object>({ key: localKey(service) })
+      .getSnapshot();
+    return model && Reflect.get(model, name);
+  }
   return {
     ...clients,
     usePart(service: GraphService, name: string, args: readonly unknown[]) {
       requireClient(service);
-      const model = client
-        .service<object>({ key: localKey(service) })
-        .getSnapshot();
-      const value: unknown = model && Reflect.get(model, name);
-      if (!value) throw new Error(`"${service.id}.${name}" is not available`);
-      return service.members[name]!.kind === "component"
-        ? createElement(value as ComponentType, args[0] as object)
-        : (value as (...args: readonly unknown[]) => unknown)(...args);
+      return runPart(service, name, partOf(service, name), args);
     },
     Outlet,
     useSlotEntries: (service: GraphService, slot: string) =>

@@ -2,15 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import {
   resolveThreadStatus,
   ThreadStatusGlyph,
-  useAppPanel,
-  useCommandShortcut,
-  usePanelTabs,
-  useSidebarThreads,
-  useThreadActions,
   ThreadTitle,
   type SidebarThread,
 } from "@get-bb/plugin/ui";
 import {
+  ThreadsView,
+  Workspace,
+  Shell,
   Environments,
   Files,
   Navigate,
@@ -75,7 +73,7 @@ function CloseTab({
   nextThreadId: string | null;
 }) {
   const navigate = useService(Navigate);
-  const actions = useThreadActions(thread, {
+  const actions = ThreadsView.useActions(thread, {
     keys: [ARCHIVE_ACTION_KEY],
   });
   const archive = actions.find((entry) => entry.key === ARCHIVE_ACTION_KEY);
@@ -253,9 +251,9 @@ export function WorkspaceTabs({ threadId, environment }: WorkspaceTabsProps) {
   const service = useService(Threads);
   const navigate = useService(Navigate);
   const openNewChat = useOpenNewChat();
-  const panel = useAppPanel();
-  const panelTabs = usePanelTabs();
-  const { threads } = useSidebarThreads();
+  const panel = Workspace.usePanel();
+  const panelTabs = Workspace.usePanelTabs();
+  const { threads } = ThreadsView.useSidebar();
   const environmentId = environment?.id ?? null;
   const chats = useMemo(
     () => workspaceChats(threads, environmentId, threadId),
@@ -268,7 +266,7 @@ export function WorkspaceTabs({ threadId, environment }: WorkspaceTabsProps) {
     environmentId === null ? undefined : changes.get(environmentId);
   const diffTabKey = findDiffTabKey(panelTabs.tabs);
   const [running, setRunning] = useState(false);
-  const runShortcut = useCommandShortcut("run");
+  const runShortcut = Shell.useShortcut("run");
 
   if (environmentId === null || chats.length === 0) return null;
 

@@ -1,5 +1,16 @@
 // bb's own components and view hooks, so a plugin looks like the rest of the app.
-export { useActiveComposer, useComposer, useComposers } from "./composer.js";
+export {
+  useActiveComposer,
+  useBbContext,
+  useCanOpenFileExternally,
+  useComposer,
+  useComposerContributions,
+  useComposers,
+  useEnvironment,
+  useFixedTabTarget,
+  useSidebarThreads,
+  useThreadStorageFiles,
+} from "@get-bb/plugin-sdk/internal/core-parts";
 export {
   Diff,
   FileLink,
@@ -8,13 +19,6 @@ export {
   ThreadActionsContextMenu,
   ThreadChat,
   ThreadRowMetadata,
-  useBbContext,
-  useCanOpenFileExternally,
-  useComposerContributions,
-  useEnvironment,
-  useFixedTabTarget,
-  useSidebarThreads,
-  useThreadStorageFiles,
 } from "./ui-parts.js";
 export {
   experimental_BranchPicker as BranchPicker,

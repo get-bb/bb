@@ -9,8 +9,8 @@ import {
   sidebarSortDirectionAtom,
 } from "../preferences/atoms.js";
 import { usePreferencesReady } from "../preferences/PreferencesSync.js";
+import { ThreadsView } from "@get-bb/plugin";
 import {
-  useSidebarThreads,
   type SidebarProject as PluginSidebarProject,
   type SidebarSection,
   type SidebarThread as PluginSidebarThread,
@@ -235,7 +235,7 @@ function usePaginatesActiveThreads(): boolean {
 export function useSidebarData() {
   const preferencesReady = usePreferencesReady();
   const paginateActive = usePaginatesActiveThreads();
-  const state = useSidebarThreads({
+  const state = ThreadsView.useSidebar({
     enabled: preferencesReady,
     paginateActive,
   });
@@ -251,7 +251,7 @@ export function useSidebarArchivedThreads(): SidebarThreadsState {
   const open = useAtomValue(sidebarShowArchivedAtom);
   const preferencesReady = usePreferencesReady();
   const paginateActive = usePaginatesActiveThreads();
-  return useSidebarThreads({
+  return ThreadsView.useSidebar({
     lifecycles: ARCHIVED_LIFECYCLE,
     enabled: open && preferencesReady,
     paginateActive,

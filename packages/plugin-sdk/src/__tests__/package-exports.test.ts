@@ -40,6 +40,7 @@ describe("packed plugin SDK exports", () => {
       "./internal/plain-names",
       "./internal/composer-handle",
       "./internal/text",
+      "./internal/core-parts",
       "./internal/composer-view",
       "./internal/thread-status",
       "./internal/mcp-elicitation",

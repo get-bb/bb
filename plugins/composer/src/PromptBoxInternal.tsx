@@ -1,13 +1,10 @@
+import { ComposerView, Composer } from "@get-bb/plugin";
 import {
   ComposerRoot,
   FailedVoiceRecordings,
   Icon as SdkIcon,
   matchesShortcutKey,
   ShortcutHint as AppCommandShortcutHint,
-  useComposerCommandSearch,
-  useComposerContributions,
-  useComposerMentionSearch,
-  useComposerRenderer,
   readPromptMentionClipboard,
   VoiceInputButton,
   VoiceRecordingBar,
@@ -18,7 +15,6 @@ import {
   type ComposerInput,
   type DroppedThreadMention,
   type ComposerPromptAction as PromptBoxAction,
-  useComposer,
   type ComposerAttachment,
   type ComposerDraft,
   type ComposerDraftSnapshot,
@@ -1030,10 +1026,10 @@ export function PromptBoxInternal({
 }: ComposerInput) {
   const compactWhen = compact?.when ?? null;
   const compactPlaceholder = compact?.placeholder;
-  const renderer = useComposerRenderer();
+  const renderer = ComposerView.useBox();
   const rendererRef = useRef(renderer);
   rendererRef.current = renderer;
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const composerDraft = composer.draft;
   const value = composerDraft.text;
   const mentionRanges = composerDraft.mentions;
@@ -1169,8 +1165,8 @@ export function PromptBoxInternal({
   const [composerMenu, setComposerMenuState] =
     useState<ComposerMenuState>(null);
   const composerMenuRef = useRef<ComposerMenuState>(null);
-  const mentionSearch = useComposerMentionSearch();
-  const commandSearch = useComposerCommandSearch();
+  const mentionSearch = ComposerView.useMentionSearch();
+  const commandSearch = ComposerView.useCommandSearch();
   const searchRef = useRef({
     mention: mentionSearch.search,
     command: commandSearch.search,
@@ -2388,7 +2384,7 @@ export function PromptBoxInternal({
     showTypeaheadMenu && mentionMenuPlacement === "top",
   );
 
-  const contributions = useComposerContributions();
+  const contributions = ComposerView.useContributions();
   const popups = contributions.popups;
   const popupContribution =
     composerMenu?.kind === "plugin"

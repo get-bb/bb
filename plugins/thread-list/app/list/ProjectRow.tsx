@@ -45,9 +45,9 @@ import { toast } from "sonner";
 import {
   ThreadStatusGlyph,
   useArchiveEnvironmentThreads,
-  useEnvironmentProviders,
 } from "@get-bb/plugin/ui";
 import {
+  Workspace,
   Composer,
   Environments,
   Projects,
@@ -754,7 +754,7 @@ function EnvironmentThreadGroupHeader({
   const [isActionsOpen, setIsActionsOpen] = useState(false);
   const selectionStore = useThreadSelectionStore();
   const isSelected = useAreThreadsSelected(selectionThreadIds);
-  const environmentProviders = useEnvironmentProviders();
+  const environmentProviders = Workspace.useEnvironmentProviders();
   const providerLookup = findEnvironmentDisplayProvider(
     environmentProviders.status === "ready"
       ? environmentProviders.providers

@@ -55,7 +55,10 @@ import {
   useSidebarNavigationCustomize,
 } from "./SidebarNavigationHost";
 import type { ResolvedSidebarNavigation } from "./sidebarNavigationProvider";
-import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
+import {
+  PluginSlotMount,
+  resetAllCrashedPluginSlotsForTest,
+} from "@/components/plugin/PluginSlotMount";
 import { SidebarUpdatesBadge } from "./SidebarUpdatesBadge";
 import { NavRailSettingsButton } from "./NavRailSettingsButton";
 import { SidebarVisibilityCustomize } from "./SidebarVisibilityControls";
@@ -174,7 +177,11 @@ const AUTOMATIONS_PLUGIN_PANEL_PATH = "automations";
 function RailNewThreadButton() {
   const Header = bundledNavigationSlot("rail").headerComponent;
   if (Header === undefined) throw new Error("Expected the Rail header");
-  return <Header width={200} controlSize={28} isCompactViewport={false} />;
+  return (
+    <PluginSlotMount pluginId="navigation" slotKind="header" slotId="rail">
+      <Header width={200} controlSize={28} isCompactViewport={false} />
+    </PluginSlotMount>
+  );
 }
 
 function RailHarness({

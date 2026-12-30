@@ -1,8 +1,8 @@
 import { VideoThumbnail } from "@/components/ui/video-thumbnail";
 import { useEffect, useState, type ReactElement } from "react";
+import { ComposerView } from "@get-bb/plugin";
 import {
   ImageLightbox,
-  useComposerRenderer,
   type ComposerPendingUpload as PendingAttachmentUpload,
   type ComposerRendererApi,
   type ComposerAttachment,
@@ -79,7 +79,7 @@ function ImageUploadPreview({ file }: { file: File }) {
 }
 
 function FileAttachmentName({ name, path }: { name: string; path: string }) {
-  const resolveMentionLink = useComposerRenderer().input.resolveMentionLink;
+  const resolveMentionLink = ComposerView.useBox().input.resolveMentionLink;
   const open = resolveMentionLink({ kind: "attachment", path, label: name });
   if (!open) {
     return <span className="truncate">{name}</span>;
@@ -143,7 +143,7 @@ export function AttachmentPreview({
   onExpandedImagePathChange,
   onRemoveAttachment,
 }: AttachmentPreviewProps) {
-  const renderer = useComposerRenderer();
+  const renderer = ComposerView.useBox();
   const imageAttachments = attachments.filter(
     (attachment) =>
       isImageAttachment(attachment) || isVideoAttachment(attachment),

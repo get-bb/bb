@@ -1,14 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
 import {
   NewThreadComposer,
-  useSidebarThreads,
-  useActiveComposer,
   ThreadTitle,
   type NewThreadRequest,
   type NavPanelProps,
   type SidebarThread,
 } from "@get-bb/plugin/ui";
-import { Navigate, Threads } from "@get-bb/plugin";
+import { Composer, ThreadsView, Navigate, Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import { useLastActiveThreads } from "../sidebar/prefs.js";
@@ -38,7 +36,7 @@ function TranscriptChip({
 }
 
 function TranscriptChips({ chats }: { chats: readonly SidebarThread[] }) {
-  const composer = useActiveComposer();
+  const composer = Composer.useActive();
   const addTranscript = (chat: SidebarThread) => {
     if (composer === null) return;
     composer.insert([
@@ -68,7 +66,7 @@ export function NewChatPage({ subPath }: NavPanelProps) {
   const service = useService(Threads);
   const navigate = useService(Navigate);
   const lastActive = useLastActiveThreads();
-  const { threads, projects } = useSidebarThreads();
+  const { threads, projects } = ThreadsView.useSidebar();
   const [focusRequest, setFocusRequest] = useState(1);
   const defaultEnvironment = useMemo(
     () =>

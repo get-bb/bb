@@ -1,8 +1,7 @@
 import { useMemo } from "react";
+import { Workspace, ThreadsView } from "@get-bb/plugin";
 import {
   resolveThreadStatus,
-  useSidebarSplitLayout,
-  useSidebarThreadRowStatuses,
   type SidebarSplitPane,
   type SidebarThreadRowStatus,
   type ThreadStatus,
@@ -28,7 +27,7 @@ export function useThreadGroupSplitIndicator(
   threads: readonly ThreadSplitIndicatorTarget[],
   enabled: boolean,
 ): ThreadGroupSplitIndicator {
-  const layout = useSidebarSplitLayout();
+  const layout = Workspace.useSplitLayout();
   return useMemo<ThreadGroupSplitIndicator>(() => {
     if (!enabled || threads.length === 0 || layout === null) {
       return NO_INDICATOR;
@@ -49,7 +48,7 @@ export function useThreadGroupSplitIndicator(
 export function usePluginThreadRowStatusForThreads(
   threads: readonly { id: string }[],
 ): SidebarThreadRowStatus | null {
-  const statuses = useSidebarThreadRowStatuses();
+  const statuses = ThreadsView.useRowStatuses();
   return useMemo(() => {
     for (const thread of threads) {
       const status = statuses.get(thread.id);

@@ -8,6 +8,7 @@ import type {
   ChangeEvents,
   DecisionEvents,
 } from "@get-bb/plugin-sdk/internal/graph-types";
+import type { CoreParts } from "@get-bb/plugin-sdk/internal/core-parts";
 import {
   type AppView,
   type Local,
@@ -17,6 +18,7 @@ import {
   type Runtime,
   type Service,
 } from "./contract.js";
+import { createPart } from "./runtime.js";
 
 export type { Person, Place } from "@get-bb/plugin-sdk/internal/graph-types";
 
@@ -34,6 +36,14 @@ export type Locals<Api extends object> = {
   readonly [K in keyof Api]: Local<Api[K]>;
 };
 
+/** The components and hooks of one of bb's own services. */
+export type PartsOf<Id extends keyof CoreParts> = CoreParts[Id];
+export type PartNames<Id extends keyof CoreParts> = {
+  readonly [K in keyof CoreParts[Id]]: K extends `use${string}`
+    ? "reactHook"
+    : "component";
+};
+
 type Declared = Service & { readonly extra?: Members };
 type Kinds<M extends Members> = { readonly [K in keyof M]: M[K]["kind"] };
 /**
@@ -43,15 +53,21 @@ type Kinds<M extends Members> = { readonly [K in keyof M]: M[K]["kind"] };
 export function core<S extends Declared>(
   id: S["id"],
   members: Kinds<NonNullable<S["extra"]>>,
+  parts?: S["id"] extends keyof CoreParts ? PartNames<S["id"]> : never,
 ): S {
-  return declare(id, members, "server") as S;
+  return declare(id, { ...members, ...parts }, "server") as S;
 }
 export function declare(
   id: string,
   members: Readonly<Record<string, string>>,
   on: Runtime,
 ): Service {
-  return Object.freeze({
+  const service: Service = Object.freeze({
+    ...Object.fromEntries(
+      Object.keys(members)
+        .filter((name) => /^(component|reactHook)$/.test(members[name]!))
+        .map((name) => [name, createPart(() => service, name)]),
+    ),
     id,
     on,
     core: true,
@@ -64,6 +80,7 @@ export function declare(
       ),
     ),
   }) as unknown as Service;
+  return service;
 }
 
 type Listener<T> = (payload: T) => void | Promise<void>;
@@ -201,7 +218,23 @@ export const Workspace: CoreService<
   Graph.Workspace,
   {},
   Graph.WorkspaceInApp
-> = core("workspace", {});
+> &
+  PartsOf<"workspace"> = core(
+  "workspace",
+  {},
+  {
+    usePanel: "reactHook",
+    usePanelTabs: "reactHook",
+    useTabTarget: "reactHook",
+    useTabVisible: "reactHook",
+    usePlace: "reactHook",
+    useSplitLayout: "reactHook",
+    useBranches: "reactHook",
+    useCheckout: "reactHook",
+    useEnvironment: "reactHook",
+    useEnvironmentProviders: "reactHook",
+  },
+);
 
 export const Files: CoreService<"files", Graph.Files, {}, Graph.FilesInApp> =
   core("files", {});

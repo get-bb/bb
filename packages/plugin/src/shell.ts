@@ -1,6 +1,6 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
 import type { Local, NativeSlot, Service } from "./contract.js";
-import { declare } from "./core.js";
+import { declare, type PartNames, type PartsOf } from "./core.js";
 
 type Entry<K extends keyof Core.SlotRegistrations> = NativeSlot<
   (entry: Core.SlotRegistrations[K]) => void
@@ -55,9 +55,18 @@ export const Shell = declare(
     providerIcon: "slot",
     environmentProviderInputs: "slot",
     machineProviderInputs: "slot",
+    ...({
+      useNavigation: "reactHook",
+      useNavigationSplit: "reactHook",
+      useShortcut: "reactHook",
+      useConnection: "reactHook",
+      useServers: "reactHook",
+      useSettings: "reactHook",
+      usePluginId: "reactHook",
+    } satisfies PartNames<"shell">),
   },
   "app",
-) as unknown as Service<"shell", ShellMembers, "app">;
+) as unknown as Service<"shell", ShellMembers, "app"> & PartsOf<"shell">;
 
 type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
 type ThreadsViewMembers = Calls<Core.ThreadRequests> & {
@@ -101,9 +110,27 @@ export const ThreadsView = declare(
     railOutline: "slot",
     timelineRenderer: "slot",
     list: "slot",
+    ...({
+      useSidebar: "reactHook",
+      useOutline: "reactHook",
+      useStorageFiles: "reactHook",
+      useExtensionState: "reactHook",
+      useActions: "reactHook",
+      useActionList: "reactHook",
+      useRowStatus: "reactHook",
+      useRowStatuses: "reactHook",
+      useDraft: "reactHook",
+      useDraftIds: "reactHook",
+      useShortcut: "reactHook",
+      useSplitDrag: "reactHook",
+      useTitleText: "reactHook",
+      useViewport: "reactHook",
+      useQuestionForm: "reactHook",
+    } satisfies PartNames<"threads/view">),
   },
   "app",
-) as unknown as Service<"threads/view", ThreadsViewMembers, "app">;
+) as unknown as Service<"threads/view", ThreadsViewMembers, "app"> &
+  PartsOf<"threads/view">;
 
 type ComposerMembers = Calls<Core.Composer> & {
   readonly customization: Entry<"@bb/composerCustomization">;
@@ -114,13 +141,46 @@ type ComposerMembers = Calls<Core.Composer> & {
 /** The message box: open it, write in it and add to it. */
 export const Composer = declare(
   "composer",
-  { customization: "slot", command: "slot", renderer: "slot" },
+  {
+    customization: "slot",
+    command: "slot",
+    renderer: "slot",
+    ...({
+      useCurrent: "reactHook",
+      useActive: "reactHook",
+      useAll: "reactHook",
+    } satisfies PartNames<"composer">),
+  },
   "app",
-) as unknown as Service<"composer", ComposerMembers, "app">;
+) as unknown as Service<"composer", ComposerMembers, "app"> &
+  PartsOf<"composer">;
+
+/** What a plugin needs to draw a composer of its own, for `composer.renderer`. */
+export const ComposerView = declare(
+  "composer/view",
+  {
+    useBox: "reactHook",
+    useContributions: "reactHook",
+    useMentionSearch: "reactHook",
+    useCommandSearch: "reactHook",
+  } satisfies PartNames<"composer/view">,
+  "app",
+) as unknown as Service<"composer/view", {}, "app"> & PartsOf<"composer/view">;
 
 /** Move around the app. */
-export const Navigate = declare("navigate", {}, "app") as unknown as Service<
+export const Navigate = declare(
   "navigate",
-  Calls<Core.Navigation>,
-  "app"
->;
+  { useCanOpenFile: "reactHook" } satisfies PartNames<"navigate">,
+  "app",
+) as unknown as Service<"navigate", Calls<Core.Navigation>, "app"> &
+  PartsOf<"navigate">;
+
+/** bb's look: what a plugin draws with to fit in. */
+export const Ui = declare(
+  "ui",
+  {
+    useProviderLabel: "reactHook",
+    useCodeTheme: "reactHook",
+  } satisfies PartNames<"ui">,
+  "app",
+) as unknown as Service<"ui", {}, "app"> & PartsOf<"ui">;

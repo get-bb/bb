@@ -1,8 +1,6 @@
 import { useState } from "react";
-import {
-  Icon as RegisteredIcon,
-  type useThreadActions,
-} from "@get-bb/plugin/ui";
+import { ThreadsView } from "@get-bb/plugin";
+import { Icon as RegisteredIcon } from "@get-bb/plugin/ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +19,9 @@ import {
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { cn } from "@/lib/utils";
 
-export type ThreadActionEntry = ReturnType<typeof useThreadActions>[number];
+export type ThreadActionEntry = ReturnType<
+  typeof ThreadsView.useActions
+>[number];
 
 function ThreadQuickActionButton({
   entry,

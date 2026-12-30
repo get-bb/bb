@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Shell } from "@get-bb/plugin";
 import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
-import { UrlLink, useRealtimeConnectionState } from "@get-bb/plugin/ui";
+import { UrlLink } from "@get-bb/plugin/ui";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -180,7 +180,7 @@ function StatusDot({ tone }: { tone: Tone }) {
 
 function useTailscaleStatus() {
   const service = useService(TailscaleService);
-  const connectionState = useRealtimeConnectionState();
+  const connectionState = Shell.useConnection();
   const [status, setStatus] = useState<TailscaleStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const latest = useRef(0);

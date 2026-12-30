@@ -1,4 +1,4 @@
-import { useRealtimeConnectionState } from "@get-bb/plugin/ui";
+import { Shell } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Sharing } from "@get-bb/plugin/bb-only";
 import { useEffect } from "react";
@@ -26,7 +26,7 @@ function Title({ place }: { place: Place }) {
 
 export function ShareDialog() {
   const place = useShareDialog();
-  const state = useRealtimeConnectionState();
+  const state = Shell.useConnection();
   useEffect(() => {
     if (state === "connected") refreshLive();
   }, [state]);

@@ -1,5 +1,4 @@
-import { useSettings } from "@get-bb/plugin/ui";
-import { Environments, type Live } from "@get-bb/plugin";
+import { Shell, Environments, type Live } from "@get-bb/plugin";
 import {
   useObserve,
   useObserveKeys,
@@ -53,11 +52,11 @@ export function useGitOtherRepoChanges(environmentIds: readonly string[]) {
 }
 
 export function useShowGitChanges(): boolean {
-  return useSettings().values?.[GIT_SHOW_CHANGES_SETTING] === true;
+  return Shell.useSettings().values?.[GIT_SHOW_CHANGES_SETTING] === true;
 }
 
 export function useShowCommitButton(): boolean {
-  return useSettings().values?.[GIT_SHOW_COMMIT_BUTTON_SETTING] === true;
+  return Shell.useSettings().values?.[GIT_SHOW_COMMIT_BUTTON_SETTING] === true;
 }
 
 export interface GitEnvironmentDetails {

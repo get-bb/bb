@@ -1,4 +1,7 @@
 import {
+  Workspace,
+  Ui,
+  Shell,
   Composer,
   Environments,
   Hosts,
@@ -52,6 +55,9 @@ function ThreadListReveal() {
 
 export default definePlugin({
   inject: [
+    Workspace,
+    Ui,
+    Shell,
     Composer,
     Environments,
     Hosts,

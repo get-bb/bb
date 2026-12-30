@@ -1,7 +1,7 @@
 import { useMemo } from "react";
+import { Workspace } from "@get-bb/plugin";
 import {
   ThreadContextCardRow,
-  useAppPanel,
   type ThreadContextCardProps,
 } from "@get-bb/plugin/ui";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
@@ -37,7 +37,7 @@ function ChangesRow({
   title: string;
   onOpen?: () => void;
 }) {
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   return (
     <ThreadContextCardRow
       icon="FileDiff"

@@ -14,6 +14,7 @@ import {
   state,
   Threads,
 } from "@get-bb/plugin";
+import * as Bb from "@get-bb/plugin";
 import * as App from "@get-bb/plugin/app";
 import * as Host from "@get-bb/plugin/host";
 import * as Server from "@get-bb/plugin/server";
@@ -133,8 +134,10 @@ const NotesParts = defineService(
   { on: "app" },
 );
 export const Borrowed = () => {
+  const line: number | undefined =
+    Bb.Workspace.useTabTarget(NotesTab)?.target.line;
   const text: string | null = NotesParts.useNote("n1");
-  return <NotesParts.Chip noteId={text ?? "n2"} />;
+  return <NotesParts.Chip noteId={text ?? "n" + line} />;
 };
 export const parts = App.definePlugin({
   provides: [NotesParts],

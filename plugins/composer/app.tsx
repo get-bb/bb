@@ -1,16 +1,19 @@
-import { Composer as ComposerService } from "@get-bb/plugin";
+import {
+  ThreadsView,
+  ComposerView,
+  Composer as ComposerService,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { useComposerRenderer } from "@get-bb/plugin/ui";
 import { PromptBoxInternal } from "./src/PromptBoxInternal";
 import "./src/composer.css";
 
 function Composer() {
-  const { input } = useComposerRenderer();
+  const { input } = ComposerView.useBox();
   return <PromptBoxInternal {...input} />;
 }
 
 export default definePlugin({
-  inject: [ComposerService],
+  inject: [ComposerView, ThreadsView, ComposerService],
   apply(ctx) {
     ctx.composer.renderer.add({
       id: "composer",

@@ -2,7 +2,6 @@ import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import {
   hasServers,
-  useServers,
   type Server,
   type SidebarFooterDisclosureProps,
 } from "@get-bb/plugin/ui";
@@ -31,7 +30,7 @@ function focusOnMount(row: HTMLButtonElement | null): void {
 }
 
 function ServerSwitcher({ dismiss }: SidebarFooterDisclosureProps) {
-  const choices = useServers();
+  const choices = Shell.useServers();
   if (choices === null) return null;
   const focusedServer =
     choices.servers.find((server) => server.active) ?? choices.servers[0];

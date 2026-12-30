@@ -7,11 +7,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { makeActionContext } from "@get-bb/plugin/testing";
-import {
-  useAppPanel,
-  type ThreadAction,
-  type ThreadActionTarget,
-} from "@get-bb/plugin/ui";
+import { Workspace } from "@get-bb/plugin";
+import { type ThreadAction, type ThreadActionTarget } from "@get-bb/plugin/ui";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
@@ -95,7 +92,7 @@ function Probe({
     threadIds: threads.map((thread) => thread.id),
     threads,
   });
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   useLayoutEffect(() => {
     onItem((thread) =>
       commitThreadAction.item({

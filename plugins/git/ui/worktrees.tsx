@@ -5,12 +5,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  useAppPanel,
-  useEnvironment,
-  type Environment,
-} from "@get-bb/plugin/ui";
-import { Hosts, Threads, type Snapshot } from "@get-bb/plugin";
+import { type Environment } from "@get-bb/plugin/ui";
+import { Workspace, Hosts, Threads, type Snapshot } from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
@@ -164,7 +160,7 @@ function CollectWorktrees({
   loading,
 }: CollectProps) {
   const id = ids[index] ?? "";
-  const state = useEnvironment(id);
+  const state = Workspace.useEnvironment(id);
   const read = useMemo(() => toWorktree(id, state), [id, state]);
   const otherRepos =
     useGitOtherRepoChanges(
@@ -315,7 +311,7 @@ export function resolveShownWorktree(
 export function useOpenWorktreeDiff(
   threadId: string,
 ): (environmentId: string) => void {
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   return useCallback(
     (environmentId) => {
       pickWorktree(threadId, environmentId);

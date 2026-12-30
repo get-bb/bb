@@ -4,17 +4,17 @@ import {
   ThreadActionsContextMenu,
   ThreadStatusGlyph,
   useArchiveEnvironmentThreads,
-  usePluginId,
-  useSidebarThreads,
   ThreadTitle,
-  useBbContext,
-  useSidebarThreadDraftIds,
-  useSidebarThreadRowStatuses,
   type SidebarProject,
   type SidebarThread,
   type ThreadListProps,
 } from "@get-bb/plugin/ui";
-import { Composer } from "@get-bb/plugin";
+import {
+  ThreadsView,
+  Workspace as BbWorkspace,
+  Shell,
+  Composer,
+} from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
@@ -147,8 +147,8 @@ function WorkspaceGlyph({
   workspace: Workspace;
   pullRequest: WorkspacePullRequest | undefined;
 }) {
-  const draftIds = useSidebarThreadDraftIds();
-  const rowStatuses = useSidebarThreadRowStatuses();
+  const draftIds = ThreadsView.useDraftIds();
+  const rowStatuses = ThreadsView.useRowStatuses();
   const status = useMemo(() => {
     const others = workspace.threads.filter(
       (thread) => thread.id !== workspace.primary.id,
@@ -412,14 +412,14 @@ export function WorkspaceSidebar({
   activeProjectId,
   onNavigate,
 }: ThreadListProps) {
-  const state = useSidebarThreads();
+  const state = ThreadsView.useSidebar();
   const model = useMemo(
     () => buildWorkspaceSidebarModel(state.threads, state.projects),
     [state.threads, state.projects],
   );
   const newChatEnvironmentId = openNewChatEnvironmentId(
-    useBbContext().pluginPanel,
-    usePluginId(),
+    BbWorkspace.usePlace().pluginPanel,
+    Shell.usePluginId(),
   );
   const activeWorkspaceKey =
     activeThreadId === null && newChatEnvironmentId !== null

@@ -21,10 +21,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import {
-  Icon as RegisteredIcon,
-  useThreadActionRegistrations,
-} from "@get-bb/plugin/ui";
+import { ThreadsView } from "@get-bb/plugin";
+import { Icon as RegisteredIcon } from "@get-bb/plugin/ui";
 import { THREAD_ROW_ACTION_LIMIT } from "../../shared/preferences.js";
 import { arrayMove } from "../model/array-move.js";
 import { threadRowActionsAtom } from "../preferences/atoms.js";
@@ -90,7 +88,7 @@ export function ThreadRowActionsEditor({
   onDone: (restoreFocus: boolean) => void;
 }) {
   const [enabled, setEnabled] = useAtom(threadRowActionsAtom);
-  const registrations = useThreadActionRegistrations();
+  const registrations = ThreadsView.useActionList();
   const slots = getRowActionSlots(enabled);
   const groupRef = useRef<HTMLDivElement>(null);
   const focusSlot = useRef<number | null>(null);
@@ -233,7 +231,7 @@ function RowActionSlotPicker({
 }: {
   index: number;
   value: RowActionSlot;
-  registrations: ReturnType<typeof useThreadActionRegistrations>;
+  registrations: ReturnType<typeof ThreadsView.useActionList>;
   reorderDisabled: boolean;
   onChange: (value: RowActionSlot) => boolean;
 }) {

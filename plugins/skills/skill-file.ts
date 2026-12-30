@@ -1,9 +1,6 @@
 import { Hosts, Navigate, System } from "@get-bb/plugin";
 import { useObserve, useService } from "@get-bb/plugin/app";
-import {
-  useCanOpenFileExternally,
-  type LiveFileTarget,
-} from "@get-bb/plugin/ui";
+import { type LiveFileTarget } from "@get-bb/plugin/ui";
 import type { SkillFile } from "./contract";
 
 export function useSkillFile(path: string): SkillFile {
@@ -17,7 +14,7 @@ export function useSkillFile(path: string): SkillFile {
     : persistent?.find((host) => host.status === "connected");
   const hostId = config.data && host?.status === "connected" ? host.id : null;
   const target: LiveFileTarget = { kind: "host", hostId: hostId ?? "", path };
-  const canOpen = useCanOpenFileExternally(target);
+  const canOpen = Navigate.useCanOpenFile(target);
   return {
     hostId,
     canOpen: hostId !== null && canOpen,

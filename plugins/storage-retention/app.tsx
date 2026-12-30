@@ -19,7 +19,6 @@ import {
 import {
   Icon as PluginIcon,
   copyToClipboard,
-  useRealtimeConnectionState,
   type NavPanelProps,
 } from "@get-bb/plugin/ui";
 import { DatabaseRestoreIcon } from "./icons/database-restore.js";
@@ -494,7 +493,7 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
     }, 200);
     return () => clearTimeout(timer);
   }, [retention, coldStorageChanges]);
-  const connection = useRealtimeConnectionState();
+  const connection = Shell.useConnection();
   const previousConnection = useRef(connection);
   useEffect(() => {
     const previous = previousConnection.current;

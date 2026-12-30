@@ -6,11 +6,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { ThreadsView } from "@get-bb/plugin";
 import {
   PluginIcon,
   PromptMentionIcon,
   ThreadTitleText as ThreadTitle,
-  useThreadTitleDisplayText,
   type ComposerCommandSuggestion,
   type ComposerCommandSuggestionGroup,
   type ComposerCommandTrigger,
@@ -253,7 +253,7 @@ function ThreadSuggestionRow({
   item: ThreadMentionSuggestion;
 }) {
   const threadTitle = item.title || "Untitled thread";
-  const displayTitle = useThreadTitleDisplayText(threadTitle);
+  const displayTitle = ThreadsView.useTitleText(threadTitle);
   return (
     <SuggestionRow
       {...rowProps}

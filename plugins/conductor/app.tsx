@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import {
+  Workspace,
   Composer,
   Environments,
   Files,
@@ -12,7 +13,6 @@ import {
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import {
-  useSidebarThreads,
   type PageTitle,
   type ThreadHeaderRowProps,
   type NavPanelProps,
@@ -73,7 +73,7 @@ function ConductorNewChatPage(props: NavPanelProps) {
 
 function NewChatHeaderTitle({ subPath }: NavPanelProps) {
   const environmentId = environmentIdFromSubPath(subPath);
-  const { threads, projects } = useSidebarThreads();
+  const { threads, projects } = ThreadsView.useSidebar();
   const workspace =
     environmentId === null
       ? null
@@ -90,7 +90,7 @@ function NewChatHeaderTitle({ subPath }: NavPanelProps) {
 
 function useNewChatPageTitle({ subPath }: NavPanelProps): PageTitle | null {
   const environmentId = environmentIdFromSubPath(subPath);
-  const { threads, projects } = useSidebarThreads();
+  const { threads, projects } = ThreadsView.useSidebar();
   const workspace =
     environmentId === null
       ? null
@@ -110,6 +110,7 @@ function reportFailure(action: string, error: unknown): void {
 
 export default definePlugin({
   inject: [
+    Workspace,
     Composer,
     Environments,
     Files,

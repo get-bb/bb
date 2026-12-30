@@ -51,7 +51,7 @@ export async function registerComposerPlugin(): Promise<void> {
 export async function composerPluginModule<Module>(
   relativePath: string,
 ): Promise<Module> {
-  installPluginRuntime();
+  await registerComposerPlugin();
   return (await import(
     /* @vite-ignore */ resolve(
       __dirname,
