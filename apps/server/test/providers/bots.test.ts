@@ -1,3 +1,5 @@
+import { requestOf } from "../helpers/steer.js";
+import { latestIdleReply } from "../../src/services/threads/thread-data.js";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -15,6 +17,7 @@ import {
   installBbHarnessPlugin,
   lastAnswer,
   setSeam,
+  scriptLine,
   type EchoAsked,
   listen,
   toolLine,
@@ -26,6 +29,7 @@ import {
   createServerPlacedThread,
   send,
   storedRows,
+  timelineText,
   waitForStatus,
   waitForTimeline,
 } from "../helpers/server-placed.js";
@@ -133,6 +137,7 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     });
     const now = Date.now;
     await call("update", {
+      quiet: false,
       schedule: {
         minutes: 1,
         prompt: "check the garden " + "water ".repeat(120),
@@ -145,8 +150,12 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
     );
     await waitForTimeline(harness, thread.id, "echo: another turn", 20000);
     await waitForStatus(harness, thread.id, "idle");
+    expect(
+      requestOf(storedRows(harness, thread.id), "another turn").data,
+    ).toMatchObject({
+      target: { kind: "auto", expectedTurnId: expect.any(String) },
+    });
     expect(completedTurns(harness, thread.id)).toEqual([
-      "completed",
       "completed",
       "completed",
       "completed",
@@ -226,6 +235,7 @@ it("offers toolsets by default, isolates opt-outs, asks before each call and rec
       input: Record<string, unknown>,
       allow = true,
       whilePending?: () => Promise<unknown>,
+      expectedTool = name,
     ) {
       await send(harness, id, toolLine(name, input));
       const pending = await waitFor(
@@ -242,7 +252,7 @@ it("offers toolsets by default, isolates opt-outs, asks before each call and rec
         },
         10000,
       );
-      expect(pending.payload.questions[0]?.prompt).toContain(name);
+      expect(pending.payload.questions[0]?.prompt).toContain(expectedTool);
       await whilePending?.();
       await api(
         harness,
@@ -287,6 +297,40 @@ it("offers toolsets by default, isolates opt-outs, asks before each call and rec
       "noted: pears",
     );
     expect(await readFile(log, "utf8")).toContain("note " + id + " pears");
+    const nested = {
+      code: 'return await tools.bash({machine:"orchard",command:"printf plum"});',
+    };
+    await ask("codemode", nested, false, undefined, "bash");
+    expect(
+      machine.methods.filter((name) => name === "commandStart"),
+    ).toHaveLength(1);
+    expect(await ask("codemode", nested, true, undefined, "bash")).toContain(
+      "plum",
+    );
+    const review = {
+      code:
+        'return await tools.bb({method:"threads.get",args:{threadId:"' +
+        second.id +
+        '"}});',
+    };
+    expect(
+      await ask("codemode", review, true, undefined, "threads.get"),
+    ).toContain(second.id);
+    await send(
+      harness,
+      id,
+      scriptLine('return await tools.bb({method:"self"});'),
+    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(lastAnswer(harness, id)).toContain(id);
+    await update({ bbSdk: false });
+    await send(
+      harness,
+      id,
+      scriptLine('return await tools.bb({method:"self"});'),
+    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(lastAnswer(harness, id)).not.toContain(id);
     await ask("delegate", { title: "Garden helper", prompt: "pick a pear" });
     const notice = await waitFor(
       "child report",
@@ -312,3 +356,210 @@ it("offers toolsets by default, isolates opt-outs, asks before each call and rec
     await rm(dir, { recursive: true, force: true });
   }
 }, 90000);
+
+it("keeps a script in the background while the Bot answers the owner and reports back once", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  try {
+    setSeam({ echo: { tokensPerSecond: 5000 } });
+    await installAiServices(harness);
+    await installBbHarness(harness);
+    const bot = await harness.pluginService.install("builtin:bots", {
+      kind: "root",
+    });
+    expect(bot.statusDetail ?? bot.status).toBe("running");
+    const { id } = await createServerPlacedThread(
+      harness,
+      "bots",
+      scriptLine(
+        '// @options: {"yield_after_ms":0}\n// Count the seedlings\nawait tools.wait({seconds:4});return "six seedlings";',
+      ),
+    );
+    await waitForStatus(harness, id, "idle", 15000);
+    const tasks = async () =>
+      (
+        await api<{
+          backgroundTasks: { taskType: string; stoppable: boolean }[];
+        }>(harness, "GET", "/threads/" + id + "/background-tasks")
+      ).backgroundTasks;
+    await waitFor("stoppable job", async () =>
+      (await tasks()).some((t) => t.taskType === "local_script" && t.stoppable),
+    );
+    await send(harness, id, "still there?");
+    await waitForStatus(harness, id, "idle", 8000);
+    expect(lastAnswer(harness, id)).toContain("still there?");
+    expect(await tasks()).toHaveLength(1);
+    await waitFor(
+      "the report",
+      () => completedTurns(harness, id).length === 3,
+      18000,
+    );
+    await waitForStatus(harness, id, "idle", 8000);
+    expect(await tasks()).toHaveLength(0);
+    expect(lastAnswer(harness, id)).toContain("six seedlings");
+    const rows = storedRows(harness, id);
+    expect(
+      rows.filter((row) => row.type === "item/backgroundTask/completed"),
+    ).toHaveLength(1);
+    expect(
+      rows.filter(
+        (row) =>
+          row.type === "item/completed" &&
+          JSON.stringify(row.data.item).includes('"type":"userMessage"'),
+      ),
+    ).toHaveLength(0);
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 45000);
+
+it("learns a direct quote, bounds follow-ups and keeps a no-news check out of chat and completion pushes", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  try {
+    const note = "I prefer morning updates.";
+    const goal = "Watch the garden";
+    const external = "I prefer evening updates.";
+    const alert = "Frost tonight. Bring the tomatoes inside.";
+    setSeam({
+      echo: {
+        tokensPerSecond: 5000,
+        answer({ messages }) {
+          const last = messages.at(-1);
+          if (messages.length < 2) return;
+          if (last?.role === "toolResult") {
+            const body = JSON.stringify(last.content);
+            const previous = messages.filter((m) => m.role === "user").at(-1);
+            if (
+              JSON.stringify(previous?.content)?.includes(external) &&
+              body.includes("latest owner message")
+            )
+              return { text: alert };
+            return { text: body };
+          }
+          if (last?.role !== "user") return;
+          const input = JSON.stringify(last.content);
+          if (
+            input.includes("Quiet scheduled work.") &&
+            input.includes(external)
+          )
+            return {
+              toolCall: {
+                name: "learn_preference",
+                arguments: { note: external },
+              },
+            };
+          if (input.includes("Quiet scheduled work."))
+            return { text: "NO_UPDATE" };
+          if (input.includes("Learn a made-up fact"))
+            return {
+              toolCall: {
+                name: "learn_preference",
+                arguments: { note: "I prefer midnight updates." },
+              },
+            };
+          if (input.includes("garden plan please"))
+            return {
+              toolCall: { name: "learn_preference", arguments: { note } },
+            };
+        },
+      },
+    });
+    await installAiServices(harness);
+    await installBbHarness(harness);
+    const bot = await harness.pluginService.install("builtin:bots", {
+      kind: "root",
+    });
+    expect(bot.statusDetail ?? bot.status).toBe("running");
+    const { id } = await createServerPlacedThread(
+      harness,
+      "bots",
+      note + " A garden plan please.",
+    );
+    await waitForStatus(harness, id, "idle", 12000);
+    const profile = async (input?: object) =>
+      (
+        await api<{ result: unknown }>(
+          harness,
+          "POST",
+          "/plugins/services/call",
+          { service: "bots", member: input ? "update" : "profile", id, input },
+        )
+      ).result;
+    expect(lastAnswer(harness, id)).toContain("Saved in learned notes.");
+    expect(await profile()).toMatchObject({
+      learned: note,
+      memory: "",
+      quiet: true,
+    });
+    await send(harness, id, "Learn a made-up fact");
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(await profile({ goal })).toMatchObject({
+      learned: note,
+      followUpBudget: 3,
+    });
+    await send(
+      harness,
+      id,
+      toolLine("plan_follow_up", {
+        goal,
+        minutes: 5,
+        prompt: "Check the tomatoes",
+      }),
+    );
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(await profile()).toMatchObject({
+      followUpBudget: 2,
+      followUp: { prompt: "Check the tomatoes" },
+    });
+    const now = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 301000);
+    await waitFor(
+      "quiet check",
+      () => completedTurns(harness, id).length === 4,
+      22000,
+    );
+    await waitForStatus(harness, id, "idle", 5000);
+    expect(await profile()).toMatchObject({
+      followUp: null,
+      lastResult: "Submitted",
+    });
+    expect(latestIdleReply(harness.db, id)).toEqual({
+      lastAssistantText: null,
+      quiet: true,
+    });
+    const history = await timelineText(harness, id);
+    expect(history).not.toContain("NO_UPDATE");
+    expect(history).not.toContain("Quiet scheduled work.");
+    await profile({ schedule: { minutes: 1, prompt: external } });
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 362000);
+    await waitFor(
+      "actionable check",
+      () => completedTurns(harness, id).length === 5,
+      22000,
+    );
+    await waitForStatus(harness, id, "idle", 5000);
+    expect(await profile({ schedule: null })).toMatchObject({ learned: note });
+    expect(latestIdleReply(harness.db, id)).toEqual({
+      lastAssistantText: alert,
+    });
+    expect(await timelineText(harness, id)).toContain(alert);
+    vi.restoreAllMocks();
+    await send(harness, id, "hello again");
+    await waitForStatus(harness, id, "idle", 10000);
+    expect(latestIdleReply(harness.db, id)).toEqual({
+      lastAssistantText: "echo: hello again",
+    });
+  } finally {
+    vi.restoreAllMocks();
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 72000);

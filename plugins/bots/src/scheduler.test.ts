@@ -49,10 +49,10 @@ function setup() {
     sweep({
       ctx: {
         people: { actAs },
-        threads: { send },
         log: { warn },
         signal: plugin.signal,
       },
+      dispatch: send,
       store,
       target,
       provided: { refresh },
@@ -75,7 +75,7 @@ function setup() {
   };
 }
 
-test("owner-scoped, visible same-thread check-in is claimed before send, including a queue race", async () => {
+test("owner-scoped same-thread check-in is claimed before send, including a queue race", async () => {
   const h = setup();
   h.add("bot");
   const observations: boolean[] = [];
@@ -92,7 +92,6 @@ test("owner-scoped, visible same-thread check-in is claimed before send, includi
   expect(h.send).toHaveBeenCalledWith(
     "bot",
     "Scheduled check-in · 1970-01-01T00:01:00.000Z\nNews please",
-    { mode: "queue-if-active" },
   );
   expect(h.read("bot").lastResult).toBe("Queued");
   expect(h.refresh).toHaveBeenCalledWith("profile", "bot");
@@ -233,4 +232,87 @@ test("archive or deletion during delivery wins over a late send result", async (
   expect(h.read("archived")).toMatchObject({ paused: true, nextAt: null });
   expect(h.store.looks("alice")).not.toHaveProperty("deleted");
   expect(h.refresh).not.toHaveBeenCalled();
+});
+
+const goal = "Keep an eye on the weather";
+const followUp = { at: 300000, prompt: "Check for frost" };
+
+test("a busy thread defers a one-off; it is consumed before dispatch and never replayed", async () => {
+  const h = setup();
+  h.store.update("bot", "alice", { goal }, 0);
+  h.store.planFollowUp("bot", "alice", followUp, 0);
+  h.bot.status = "active";
+  await h.check(300000);
+  expect(h.send).not.toHaveBeenCalled();
+  h.bot.status = "idle";
+  h.send.mockImplementationOnce(async () => {
+    if (h.read("bot").followUp) throw new Error("not claimed");
+    return { delivery: "queued" };
+  });
+  await Promise.all([h.check(330000), h.check(330000)]);
+  await h.check(999999);
+  expect(h.send).toHaveBeenCalledExactlyOnceWith(
+    "bot",
+    "Scheduled follow-up · 1970-01-01T00:05:00.000Z\nCheck for frost",
+  );
+  expect(h.read("bot")).toMatchObject({
+    goal,
+    followUp: null,
+    followUpBudget: 2,
+    lastResult: "Queued",
+  });
+});
+
+test("coalesces two overdue prompts in one turn and keeps the recurring cadence", async () => {
+  const h = setup();
+  h.store.update("bot", "alice", { goal, followUp, schedule }, 0);
+  await h.check(310000);
+  expect(h.send).toHaveBeenCalledExactlyOnceWith(
+    "bot",
+    "Scheduled check-in · 1970-01-01T00:01:00.000Z\nNews please\n\nScheduled follow-up · 1970-01-01T00:05:00.000Z\nCheck for frost",
+  );
+  expect(h.read("bot")).toMatchObject({ nextAt: 360000, followUp: null });
+  await h.check(360000);
+  expect(h.send).toHaveBeenLastCalledWith(
+    "bot",
+    "Scheduled check-in · 1970-01-01T00:06:00.000Z\nNews please",
+  );
+});
+
+test("archive pauses both timers and a past follow-up only runs after explicit resume", async () => {
+  const h = setup();
+  h.store.update("bot", "alice", { goal, followUp, schedule }, 0);
+  h.bot.archivedAt = 1;
+  await h.check(300000);
+  h.bot.archivedAt = null;
+  await h.check(400000);
+  expect(h.send).not.toHaveBeenCalled();
+  expect(h.read("bot")).toMatchObject({ paused: true, followUp, nextAt: null });
+  expect(() =>
+    h.store.planFollowUp("bot", "alice", { ...followUp, at: 900000 }, 400000),
+  ).toThrow("paused");
+  h.store.update("bot", "alice", { paused: false }, 400000);
+  h.send.mockRejectedValueOnce(new Error("unknown"));
+  await h.check(400000);
+  expect(h.read("bot")).toMatchObject({
+    paused: true,
+    followUp: null,
+    nextAt: null,
+  });
+  h.store.update("bot", "alice", { paused: false }, 450000);
+  await h.check(450000);
+  expect(h.send).toHaveBeenCalledTimes(1);
+  expect(h.read("bot").nextAt).toBe(510000);
+});
+
+test("clearing a goal during lookup wins over dispatch", async () => {
+  const h = setup();
+  h.store.update("bot", "alice", { goal, followUp }, 0);
+  h.target.mockImplementationOnce(async () => {
+    h.store.update("bot", "alice", { goal: "" });
+    return { ownerId: "alice", thread: h.bot };
+  });
+  await h.check(300000);
+  expect(h.send).not.toHaveBeenCalled();
+  expect(h.store.due(500000)).toEqual([]);
 });

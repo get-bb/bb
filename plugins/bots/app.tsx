@@ -6,6 +6,8 @@ import {
   Bots,
   defaultCapabilities,
   generatedLook,
+  followUpLimit,
+  learnedLimit,
   type BotCapabilities,
   type Changes,
   type Profile,
@@ -32,6 +34,11 @@ const tools: {
   detail: string;
 }[] = [
   { key: "webSearch", name: "Web search", detail: "Search the public web." },
+  {
+    key: "bbSdk",
+    name: "bb SDK",
+    detail: "Read projects, threads, their output and background tasks.",
+  },
   {
     key: "machines",
     name: "Machines",
@@ -68,6 +75,13 @@ const tools: {
   },
 ];
 
+function localTime(at: number) {
+  const date = new Date(at);
+  return new Date(at - date.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+}
+
 export function Preferences({
   value,
   onSave,
@@ -80,6 +94,12 @@ export function Preferences({
   const id = useId();
   const [access, setAccess] = useState(value.capabilities);
   const [enabled, setEnabled] = useState(!!value.schedule);
+  const [learned, setLearned] = useState(value.learned);
+  const [goal, setGoal] = useState(value.goal);
+  const [plan, setPlan] = useState<boolean>();
+  const goalChanged = goal.trim() !== value.goal;
+  const planned = !!goal.trim() && (plan ?? (!goalChanged && !!value.followUp));
+  const originalTime = value.followUp ? localTime(value.followUp.at) : "";
   return (
     <form
       className="bots-fields"
@@ -88,9 +108,28 @@ export function Preferences({
         const form = new FormData(event.currentTarget);
         const text = (name: string) => String(form.get(name) ?? "").trim();
         const changes: Changes = {};
-        if (text("persona") !== value.persona)
-          changes.persona = text("persona");
-        if (text("memory") !== value.memory) changes.memory = text("memory");
+        for (const key of ["persona", "memory"] as const) {
+          if (text(key) !== value[key].trim()) changes[key] = text(key);
+        }
+        for (const key of ["autoMemory", "quiet"] as const) {
+          if (form.has(key) !== value[key]) changes[key] = form.has(key);
+        }
+        if (learned !== value.learned) changes.learned = learned.trim();
+        if (goalChanged) changes.goal = goal.trim();
+        if (planned) {
+          const when = text("followUpTime");
+          const prompt = text("followUpPrompt");
+          const at =
+            value.followUp && when === originalTime
+              ? value.followUp.at
+              : new Date(when).getTime();
+          if (
+            goalChanged ||
+            at !== value.followUp?.at ||
+            prompt !== value.followUp.prompt
+          )
+            changes.followUp = { at, prompt };
+        } else if (value.followUp) changes.followUp = null;
         for (const { key } of tools) {
           const checked = access[key];
           if (checked !== value.capabilities[key]) {
@@ -103,7 +142,6 @@ export function Preferences({
           : null;
         if (JSON.stringify(schedule) !== JSON.stringify(value.schedule)) {
           changes.schedule = schedule;
-          changes.paused = false;
         }
         void onSave(changes);
       }}
@@ -126,6 +164,128 @@ export function Preferences({
           placeholder="Notes to remember across turns"
         />
       </label>
+      <label>
+        <input
+          name="autoMemory"
+          type="checkbox"
+          defaultChecked={value.autoMemory}
+        />{" "}
+        Learn from conversations
+      </label>
+      <p>
+        Save short quotes from your messages as preferences without asking. You
+        can edit or clear them below.
+      </p>
+      <label>
+        Learned notes
+        <textarea
+          name="learned"
+          maxLength={learnedLimit}
+          value={learned}
+          onChange={(e) => setLearned(e.target.value)}
+          placeholder="Notes the bot saves automatically"
+        />
+      </label>
+      {learned && (
+        <button type="button" onClick={() => setLearned("")}>
+          Clear learned notes
+        </button>
+      )}
+      <fieldset className="bots-timing">
+        <legend>Scheduled work</legend>
+        <p>
+          Each check uses your model account.{" "}
+          {value.paused && "Paused until you resume."}
+        </p>
+        <label>
+          Ongoing goal
+          <textarea
+            name="goal"
+            value={goal}
+            onChange={(e) => setGoal(e.target.value)}
+            maxLength={2000}
+            placeholder="Watch for frost until harvest"
+          />
+        </label>
+        <p>
+          A goal lets the bot plan up to {followUpLimit} follow-ups, one at a
+          time. Changing or clearing the goal cancels its pending follow-up.
+        </p>
+        {goal.trim() && (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={planned}
+                onChange={(e) => setPlan(e.target.checked)}
+              />{" "}
+              One-time follow-up
+            </label>
+            {planned && (
+              <>
+                <label>
+                  Follow up at (local time)
+                  <input
+                    type="datetime-local"
+                    name="followUpTime"
+                    required
+                    defaultValue={originalTime}
+                  />
+                </label>
+                <p>Choose a time 5 minutes to 30 days from now.</p>
+                <label>
+                  Follow-up prompt
+                  <textarea
+                    name="followUpPrompt"
+                    maxLength={2000}
+                    required
+                    defaultValue={value.followUp?.prompt}
+                  />
+                </label>
+              </>
+            )}
+          </>
+        )}
+        <label>
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />{" "}
+          Recurring check-in
+        </label>
+        {enabled && (
+          <>
+            <label>
+              Every (minutes)
+              <input
+                name="minutes"
+                type="number"
+                required
+                min={1}
+                max={525600}
+                defaultValue={value.schedule?.minutes ?? 60}
+              />
+            </label>
+            <label>
+              What to check
+              <textarea
+                name="prompt"
+                required
+                maxLength={2000}
+                defaultValue={value.schedule?.prompt}
+                placeholder="Check for new releases…"
+              />
+            </label>
+            <p>Changing the check starts a new interval.</p>
+          </>
+        )}
+        <label>
+          <input name="quiet" type="checkbox" defaultChecked={value.quiet} />{" "}
+          Quiet check-ins
+        </label>
+        <p>Turn off to see every scheduled check-in and follow-up.</p>
+      </fieldset>
       <fieldset className="bots-tools">
         <legend>Tool access</legend>
         {tools.some(({ key }) => !value.capabilities[key]) && (
@@ -138,8 +298,8 @@ export function Preferences({
           </button>
         )}
         <p>
-          Except for web search, you must approve each use, even during
-          scheduled check-ins.
+          You must approve each use except web search and bb SDK help or self,
+          even during scheduled work.
         </p>
         {tools.map(({ key, name, detail }) => (
           <label key={key}>
@@ -160,43 +320,6 @@ export function Preferences({
           </label>
         ))}
       </fieldset>
-      <label>
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-        />{" "}
-        Recurring check-in
-      </label>
-      {enabled && (
-        <>
-          <label>
-            Every (minutes)
-            <input
-              name="minutes"
-              type="number"
-              required
-              min={1}
-              max={525600}
-              defaultValue={value.schedule?.minutes ?? 60}
-            />
-          </label>
-          <label>
-            What to check
-            <textarea
-              name="prompt"
-              required
-              maxLength={2000}
-              defaultValue={value.schedule?.prompt}
-              placeholder="Check for new releases…"
-            />
-          </label>
-          <p>
-            Changing the check starts a new interval. Each check posts here and
-            uses your model account.
-          </p>
-        </>
-      )}
       <div>
         <button type="button" onClick={onCancel}>
           Cancel
@@ -204,6 +327,79 @@ export function Preferences({
         <button type="submit">Save</button>
       </div>
     </form>
+  );
+}
+
+export function ScheduledWork({
+  value,
+  onSave,
+}: {
+  value: Profile;
+  onSave: (changes: Changes) => Promise<void>;
+}) {
+  return (
+    <>
+      {value.goal && (
+        <p>
+          <strong>Ongoing goal</strong>
+          <br />
+          {value.goal}
+          <br />
+          <small>Automatic follow-ups left: {value.followUpBudget}</small>
+        </p>
+      )}
+      {value.goal && !value.followUp && <p>No follow-up planned</p>}
+      {value.followUp && (
+        <>
+          <p>
+            <strong>
+              Follow-up · {new Date(value.followUp.at).toLocaleString()}
+            </strong>
+            <br />
+            {value.followUp.prompt}
+          </p>
+          <button onClick={() => void onSave({ followUp: null })}>
+            Cancel follow-up
+          </button>
+        </>
+      )}
+      {value.schedule && (
+        <p>
+          <strong>Every {value.schedule.minutes} min</strong>
+          <br />
+          {value.schedule.prompt}
+          {value.nextAt !== null && (
+            <>
+              <br />
+              Next · {new Date(value.nextAt).toLocaleString()}
+            </>
+          )}
+        </p>
+      )}
+      {value.lastAt !== null && (
+        <p>
+          {value.lastResult} · {new Date(value.lastAt).toLocaleString()}
+        </p>
+      )}
+      {value.goal || value.schedule || value.paused ? (
+        <>
+          <p>
+            {value.paused
+              ? value.followUp
+                ? "Paused · overdue follow-ups run on resume"
+                : "Paused"
+              : value.quiet
+                ? "Quiet check-ins"
+                : "All check-ins visible"}
+          </p>
+          <button onClick={() => void onSave({ paused: !value.paused })}>
+            {value.paused ? "Resume" : "Pause"} scheduled work
+          </button>{" "}
+        </>
+      ) : (
+        <p>No scheduled check-ins</p>
+      )}
+    </>
   );
 }
 
@@ -262,6 +458,16 @@ function ProfileSection({
                   {value.memory}
                 </p>
               )}
+              {value.learned ? (
+                <details className="bots-learned">
+                  <summary>
+                    Learned notes{!value.autoMemory && " · learning off"}
+                  </summary>
+                  <p>{value.learned}</p>
+                </details>
+              ) : (
+                !value.autoMemory && <p>Automatic learning off</p>
+              )}
               <p>
                 <strong>Tool access</strong>
                 <br />
@@ -272,32 +478,7 @@ function ProfileSection({
                       .map(({ name }) => name)
                       .join(", ") || "None"}
               </p>
-              {value.schedule ? (
-                <>
-                  <p>
-                    <strong>
-                      {value.paused ? "Paused · " : ""}Every{" "}
-                      {value.schedule.minutes} min
-                    </strong>
-                    <br />
-                    {value.schedule.prompt}
-                  </p>
-                  {value.nextAt && (
-                    <p>Next · {new Date(value.nextAt).toLocaleString()}</p>
-                  )}
-                  {value.lastAt && (
-                    <p>
-                      {value.lastResult} ·{" "}
-                      {new Date(value.lastAt).toLocaleString()}
-                    </p>
-                  )}
-                  <button onClick={() => void save({ paused: !value.paused })}>
-                    {value.paused ? "Resume" : "Pause"} check-ins
-                  </button>{" "}
-                </>
-              ) : (
-                <p>No scheduled check-ins</p>
-              )}
+              <ScheduledWork value={value} onSave={save} />
               <button onClick={() => setEditing(value)}>Edit bot</button>
             </>
           )
@@ -362,6 +543,7 @@ export default definePlugin({
     ctx.shell.providerIcon.add({
       providerId: "bots",
       providerKind: "agent",
+      activity: "compact",
       icon: ({ threadId, className }) => (
         <span className={className}>
           {threadId ? <Portrait threadId={threadId} /> : <Glyph />}

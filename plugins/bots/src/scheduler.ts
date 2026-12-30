@@ -4,15 +4,12 @@ type Dependencies = {
   ctx: {
     signal: AbortSignal;
     people: { actAs(owner: string, run: () => Promise<void>): Promise<void> };
-    threads: {
-      send(
-        thread: string,
-        prompt: string,
-        options: { mode: "queue-if-active" },
-      ): Promise<{ delivery: "sent" | "queued" }>;
-    };
     log: { warn(message: string): void };
   };
+  dispatch(
+    threadId: string,
+    message: string,
+  ): Promise<{ delivery: "sent" | "queued" }>;
   store: ReturnType<typeof createStore>;
   target(thread: string): Promise<{
     ownerId: string;
@@ -29,6 +26,7 @@ type Dependencies = {
 
 export async function sweep({
   ctx,
+  dispatch,
   store,
   target,
   provided,
@@ -58,18 +56,22 @@ export async function sweep({
           if (bot.status !== "idle" || bot.queuedMessageCount > 0) return;
 
           const started = now();
-          const prompt = store.claim(thread, owner, due, started);
-          if (!prompt) return;
+          const tasks = store.claim(thread, owner, due, started);
+          if (!tasks) return;
           let result;
           try {
-            const message =
-              "Scheduled check-in · " +
-              new Date(due).toISOString() +
-              "\n" +
-              prompt;
-            result = await ctx.threads.send(thread, message, {
-              mode: "queue-if-active",
-            });
+            const message = tasks
+              .map(
+                ({ kind, at, prompt }) =>
+                  "Scheduled " +
+                  kind +
+                  " · " +
+                  new Date(at).toISOString() +
+                  "\n" +
+                  prompt,
+              )
+              .join("\n\n");
+            result = await dispatch(thread, message);
           } catch {
             if (stopped()) return;
             changed = store.unconfirmed(thread, owner, started);

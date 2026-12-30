@@ -26,6 +26,15 @@ export const schedule = z
     prompt: z.string().trim().min(1).max(2000),
   })
   .strict();
+export const followUp = z.strictObject({
+  at: z.number().int().positive().max(8640000000000000),
+  prompt: schedule.shape.prompt,
+});
+export type FollowUp = z.infer<typeof followUp>;
+export const goal = z.string().trim().max(2000);
+export const followUpLimit = 3;
+export const learnedLimit = 8000;
+export const learning = z.string().trim().min(1).max(1000);
 const capabilities = z.strictObject({
   webSearch: z.boolean(),
   machines: z.boolean(),
@@ -34,6 +43,7 @@ const capabilities = z.strictObject({
   skills: z.boolean(),
   browser: z.boolean(),
   pluginTools: z.boolean(),
+  bbSdk: z.boolean(),
   subagents: z.boolean(),
 });
 export type BotCapabilities = z.infer<typeof capabilities>;
@@ -45,10 +55,19 @@ export const defaultCapabilities: BotCapabilities = {
   skills: true,
   browser: true,
   pluginTools: true,
+  bbSdk: true,
   subagents: true,
+};
+const additions = {
+  autoMemory: z.boolean(),
+  learned: z.string().max(learnedLimit),
+  goal,
+  followUp: followUp.nullable(),
+  quiet: z.boolean(),
 };
 const configuration = z
   .object({
+    ...additions,
     look: appearance,
     persona: z.string().max(2000),
     memory: z.string().max(8000),
@@ -61,16 +80,23 @@ export const patch = configuration
   .partial();
 export type Changes = z.infer<typeof patch>;
 export const profile = configuration.extend({
-  capabilities: capabilities.default(defaultCapabilities),
+  capabilities: capabilities
+    .extend({ bbSdk: z.boolean().default(true) })
+    .default(defaultCapabilities),
+  autoMemory: additions.autoMemory.default(true),
+  learned: additions.learned.default(""),
+  goal: additions.goal.default(""),
+  followUp: additions.followUp.default(null),
+  quiet: additions.quiet.default(true),
+  followUpBudget: z.number().int().min(0).max(followUpLimit).default(0),
   nextAt: z.number().nullable(),
   lastAt: z.number().nullable(),
   lastResult: z.string(),
 });
 export type Profile = z.infer<typeof profile>;
 export function initial(key: string): Profile {
-  return {
+  return profile.parse({
     look: generatedLook(key),
-    capabilities: { ...defaultCapabilities },
     persona: "",
     memory: "",
     schedule: null,
@@ -78,7 +104,7 @@ export function initial(key: string): Profile {
     nextAt: null,
     lastAt: null,
     lastResult: "",
-  };
+  });
 }
 export const Bots = defineService(
   "bots",
@@ -97,8 +123,8 @@ export const Bots = defineService(
       input: patch,
       output: profile,
       description:
-        "Edit this bot’s look, instructions, notes, tools, or check-in.",
+        "Edit this bot’s look, instructions, memory, tools, goal or scheduling.",
     }),
   },
-  { version: "1.1" },
+  { version: "1.2" },
 );

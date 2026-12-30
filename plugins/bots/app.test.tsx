@@ -5,15 +5,21 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppearanceEditor } from "./src/appearance.js";
-import { Preferences } from "./app.js";
+import { Preferences, ScheduledWork } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
 
 afterEach(cleanup);
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
+const enabledTools = () =>
+  within(screen.getByRole("group", { name: "Tool access" })).getAllByRole(
+    "checkbox",
+    { checked: true },
+  );
 const moss: Look = [0, 0, 0, 2];
 
 it("previews a new character without mutating the saved look on cancel", () => {
@@ -69,16 +75,22 @@ it("saves only toggled tools so unrelated edits cannot restore revoked access", 
 
   const toggle = (name: string) =>
     fireEvent.click(screen.getByRole("checkbox", { name }));
-  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(8);
+  expect(enabledTools()).toHaveLength(9);
   expect(screen.getByText(/approve each use/)).toBeTruthy();
   toggle("Web search");
+  toggle("bb SDK");
   toggle("Files");
   toggle("Browser Automation");
   toggle("Subagents");
   toggle("Subagents");
   click("Save");
   expect(save).toHaveBeenCalledWith({
-    capabilities: { webSearch: false, filesystem: false, browser: false },
+    capabilities: {
+      bbSdk: false,
+      webSearch: false,
+      filesystem: false,
+      browser: false,
+    },
   });
 });
 
@@ -88,10 +100,10 @@ it("lets an existing bot enable all tools without saving until confirmed", () =>
   value.capabilities.shell = false;
   value.capabilities.machines = false;
   render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
-  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(6);
+  expect(enabledTools()).toHaveLength(7);
   click("Enable all");
   expect(save).not.toHaveBeenCalled();
-  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(8);
+  expect(enabledTools()).toHaveLength(9);
   click("Save");
   expect(save).toHaveBeenCalledWith({
     capabilities: { shell: true, machines: true },
@@ -108,4 +120,107 @@ it("omits tool access when only instructions change", () => {
   });
   click("Save");
   expect(save).toHaveBeenCalledWith({ persona: "Be brief" });
+});
+
+it("lets the owner edit, disable and clear automatic notes independently of memory", () => {
+  const save = vi.fn();
+  const value = { ...initial("bot"), memory: "tea", learned: "milk" };
+  render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
+  expect(screen.getByLabelText("Learn from conversations")).toHaveProperty(
+    "checked",
+    true,
+  );
+  fireEvent.change(screen.getByLabelText("Learned notes"), {
+    target: { value: "lemon" },
+  });
+  click("Save");
+  expect(save).toHaveBeenLastCalledWith({ learned: "lemon" });
+  fireEvent.click(screen.getByLabelText("Learn from conversations"));
+  click("Clear learned notes");
+  expect(save).toHaveBeenCalledTimes(1);
+  click("Save");
+  expect(save).toHaveBeenLastCalledWith({ autoMemory: false, learned: "" });
+  expect(screen.getByLabelText("Memory")).toHaveProperty("value", "tea");
+});
+
+it("creates a follow-up in local time and opts out of quiet delivery without touching the recurring check", () => {
+  const save = vi.fn();
+  const value = {
+    ...initial("bot"),
+    schedule: { minutes: 10, prompt: "News" },
+  };
+  render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
+  expect(screen.queryByLabelText("One-time follow-up")).toBeNull();
+  expect(screen.getByLabelText("Quiet check-ins")).toHaveProperty(
+    "checked",
+    true,
+  );
+  fireEvent.click(screen.getByLabelText("Quiet check-ins"));
+  fireEvent.change(screen.getByLabelText("Ongoing goal"), {
+    target: { value: " Watch for frost " },
+  });
+  fireEvent.click(screen.getByLabelText("One-time follow-up"));
+  fireEvent.change(screen.getByLabelText("Follow up at (local time)"), {
+    target: { value: "2027-01-02T09:30" },
+  });
+  fireEvent.change(screen.getByLabelText("Follow-up prompt"), {
+    target: { value: "Check forecast" },
+  });
+  click("Save");
+  expect(save).toHaveBeenCalledWith({
+    quiet: false,
+    goal: "Watch for frost",
+    followUp: {
+      at: new Date(2027, 0, 2, 9, 30).getTime(),
+      prompt: "Check forecast",
+    },
+  });
+});
+
+it("preserves precise times and pause state, edits the prompt and cancels a pending follow-up", () => {
+  const save = vi.fn();
+  const followUp = {
+    at: new Date(2027, 0, 2, 9, 30, 12, 123).getTime(),
+    prompt: "Check frost",
+  };
+  const value = { ...initial("bot"), paused: true, goal: "Garden", followUp };
+  render(<Preferences value={value} onSave={save} onCancel={vi.fn()} />);
+  click("Save");
+  expect(save).toHaveBeenLastCalledWith({});
+  fireEvent.change(screen.getByLabelText("Follow-up prompt"), {
+    target: { value: "Check rain" },
+  });
+  click("Save");
+  expect(save).toHaveBeenLastCalledWith({
+    followUp: { ...followUp, prompt: "Check rain" },
+  });
+  fireEvent.click(screen.getByLabelText("One-time follow-up"));
+  click("Save");
+  expect(save).toHaveBeenLastCalledWith({ followUp: null });
+  fireEvent.change(screen.getByLabelText("Ongoing goal"), {
+    target: { value: "" },
+  });
+  click("Save");
+  expect(save).toHaveBeenLastCalledWith({ goal: "", followUp: null });
+});
+
+it("shows pending work and can cancel only the follow-up or resume both timers", () => {
+  const save = vi.fn();
+  const value = {
+    ...initial("bot"),
+    goal: "Garden",
+    paused: true,
+    followUpBudget: 2,
+    followUp: { at: 300000, prompt: "Check frost" },
+    schedule: { minutes: 30, prompt: "Review news" },
+  };
+  render(<ScheduledWork value={value} onSave={save} />);
+  expect(screen.getByText(/Check frost/)).toBeTruthy();
+  expect(screen.getByText(/Review news/)).toBeTruthy();
+  expect(screen.getByText(/Automatic follow-ups left: 2/)).toBeTruthy();
+  expect(screen.getByText(/overdue follow-ups/)).toBeTruthy();
+  click("Cancel follow-up");
+  expect(save).toHaveBeenLastCalledWith({ followUp: null });
+  click("Resume scheduled work");
+  expect(save).toHaveBeenLastCalledWith({ paused: false });
 });
