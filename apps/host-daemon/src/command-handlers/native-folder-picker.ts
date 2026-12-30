@@ -4,6 +4,10 @@ import {
 } from "@bb/process-utils";
 import type { HostDaemonOnlineRpcResult } from "@bb/host-daemon-contract";
 import { ExpectedCommandDispatchError } from "../command-dispatch-support.js";
+import {
+  DarwinFolderPickerPathError,
+  normalizeDarwinFolderPickerPath,
+} from "./folder-picker-path.js";
 
 const execFileAsync = execHostFile;
 
@@ -37,6 +41,12 @@ export async function pickHostFolder(): Promise<
     );
   }
 
-  const selectedPath = stdout.trim();
-  return { path: selectedPath === "" ? null : selectedPath.replace(/\/$/, "") };
+  try {
+    return { path: normalizeDarwinFolderPickerPath(stdout) };
+  } catch (error) {
+    if (error instanceof DarwinFolderPickerPathError) {
+      throw new ExpectedCommandDispatchError(error.code, error.message);
+    }
+    throw error;
+  }
 }
