@@ -53,6 +53,10 @@ const api = {
     "@get-bb/plugin/server: threadDisplayTitle": "it is in @get-bb/plugin",
     "@get-bb/plugin/host: sliceUtf16Head": "it is in @get-bb/plugin",
     "@get-bb/plugin/host: sliceUtf16Tail": "it is in @get-bb/plugin",
+    "@get-bb/plugin/ui: ImportedMessageProps":
+      "agentPresentation.message receives AgentMessageProps for both roles",
+    "app.Shell.agentPresentation.add":
+      "message now receives Original and messageSeq instead of a separate importedContent renderer",
     "app.Shell.newThreadPanelAction": "shell.tab does the same",
     "app.ThreadsView": "threadsView.contextItem took the place of three slots",
     "app.ThreadsView.contextSegment": "threadsView.contextItem does the same",

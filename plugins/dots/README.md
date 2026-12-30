@@ -40,7 +40,6 @@ unmute and the red phone to hang up. Closing or reloading bb ends the call.
 
 When ChatGPT posts the call, the thread shows its outcome and duration
 (if available). The summary updates in the same bubble when it arrives.
-Existing links recheck older calls once, without reposting the messages.
 The underlying bb events still reflect what was available at import time.
 
 The browser exchanges audio directly with OpenAI over WebRTC. The plugin
@@ -92,9 +91,9 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   Other attachments are marked rather than downloaded.
   Activity reads up to 100 automation entries where permitted; it doesn't edit them.
 - ChatGPT-side owner messages appear as your own user bubbles. Reaction badges
-  show the two room participants' emoji on messages from either side. Existing
-  links load reactions once across history, then recheck the latest 20 messages
-  and newly imported pages. No messages are reposted during backfill.
+  show the two room participants' emoji on messages from either side. The first
+  import includes reactions and calls. Subsequent syncs check newly imported
+  pages and the latest 20 messages for changes.
 - While the thread is open, bb subscribes to ChatGPT messaging notifications
   for typing progress and refreshes. This announces foreground presence; bb
   does not mark messages read or send typing events. Only events matching

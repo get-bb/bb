@@ -2447,11 +2447,8 @@ function TimelineRowsList({
             }
             const frame =
               item.row.kind === "conversation" &&
-              (item.row.role === "assistant"
-                ? messagePresentation?.message
-                : messagePresentation?.importedContent &&
-                  item.row.initiator === "user" &&
-                  isProviderInputRow(item.row))
+              (item.row.role === "assistant" ||
+                (item.row.initiator === "user" && isProviderInputRow(item.row)))
                 ? messagePresentation
                 : undefined;
             return (

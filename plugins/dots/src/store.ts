@@ -3,23 +3,6 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { dot, id, reactions, callSummary, type CallSummary } from "../contract";
 import { DotsError, roomId, type Binding } from "./api";
-export const migrations = [
-  `
- CREATE TABLE rooms(thread TEXT PRIMARY KEY,owner TEXT NOT NULL,identity TEXT NOT NULL UNIQUE,data TEXT NOT NULL,cursor TEXT,syncing INTEGER NOT NULL DEFAULT 1);
- CREATE TABLE seen(thread TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(thread,message));
- CREATE TABLE sends(thread TEXT NOT NULL, request TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(thread,request));
- CREATE INDEX sends_token ON sends(thread,token);
-`,
-  `ALTER TABLE rooms ADD COLUMN reactions_loaded INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE seen ADD COLUMN seq INTEGER;
-ALTER TABLE seen ADD COLUMN emoji TEXT;
-CREATE INDEX seen_pending ON seen(thread) WHERE seq IS NULL;
-CREATE INDEX seen_reactions ON seen(thread) WHERE emoji IS NOT NULL;
-CREATE UNIQUE INDEX seen_seq ON seen(thread,seq);`,
-  `ALTER TABLE seen ADD COLUMN call_summary TEXT;
-CREATE INDEX seen_calls ON seen(thread) WHERE call_summary IS NOT NULL;
-UPDATE rooms SET reactions_loaded=0;`,
-];
 const binding = z.object({
   dot,
   room: roomId,
@@ -32,9 +15,26 @@ const row = z.object({
   data: z.string(),
   cursor: z.string().nullable(),
   syncing: z.number(),
-  reactions_loaded: z.number(),
 });
 export function store(db: Database.Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rooms(
+      thread TEXT PRIMARY KEY, owner TEXT NOT NULL, identity TEXT NOT NULL UNIQUE,
+      data TEXT NOT NULL, cursor TEXT, syncing INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS seen(
+      thread TEXT NOT NULL, message TEXT NOT NULL, seq INTEGER, emoji TEXT, call_summary TEXT,
+      PRIMARY KEY(thread,message)
+    );
+    CREATE TABLE IF NOT EXISTS sends(
+      thread TEXT NOT NULL, request TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(thread,request)
+    );
+    CREATE INDEX IF NOT EXISTS sends_token ON sends(thread,token);
+    CREATE INDEX IF NOT EXISTS seen_pending ON seen(thread) WHERE seq IS NULL;
+    CREATE INDEX IF NOT EXISTS seen_reactions ON seen(thread) WHERE emoji IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS seen_calls ON seen(thread) WHERE call_summary IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS seen_seq ON seen(thread,seq);
+  `);
   const hasMessage = db.prepare(
     "SELECT 1 FROM seen WHERE thread=? AND message=?",
   );
@@ -49,7 +49,6 @@ export function store(db: Database.Database) {
       binding: binding.parse(JSON.parse(parsed.data)),
       cursor: parsed.cursor,
       syncing: !!parsed.syncing,
-      loaded: !!parsed.reactions_loaded,
     };
   }
   return {
@@ -88,11 +87,6 @@ export function store(db: Database.Database) {
         throw new DotsError(
           "Already connected. Use the existing bb thread for this Dot.",
         );
-    },
-    loaded(thread: string) {
-      db.prepare("UPDATE rooms SET reactions_loaded=1 WHERE thread=?").run(
-        thread,
-      );
     },
     updateMetadata: db.transaction(
       (

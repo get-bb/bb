@@ -5,33 +5,15 @@ import type { PluginProviderIconSlot } from "@/lib/plugin-slots";
 import { InlineTimeContext } from "./MessageMetadata.js";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 
-type Frame = Omit<AgentMessageProps, "content" | "actions"> & {
+type Frame = Omit<AgentMessageProps, "content" | "actions" | "Original"> & {
   slot: PluginProviderIconSlot;
 };
-export const AgentMessageContext = createContext<
-  (Frame & { messageSeq: number }) | null
->(null);
-export function ImportedMessageContent({ children }: { children: ReactNode }) {
-  const frame = useContext(AgentMessageContext);
-  const Content = frame?.slot.importedContent;
-  if (!frame || !Content || frame.message.role !== "user") return children;
-  const { threadId, slot, messageSeq } = frame;
-  return (
-    <PluginSlotMount
-      pluginId={slot.pluginId}
-      slotKind="agentPresentation"
-      slotId={slot.providerId}
-      instanceId={threadId + ":import:" + messageSeq}
-      crashResetKey={String(slot.generation)}
-      crashFallback={children}
-    >
-      <Suspense fallback={children}>
-        <Content threadId={threadId} messageSeq={messageSeq}>
-          {children}
-        </Content>
-      </Suspense>
-    </PluginSlotMount>
-  );
+export const AgentMessageContext = createContext<Frame | null>(null);
+type NativeMessage = (body?: ReactNode) => ReactNode;
+const NativeContext = createContext<NativeMessage | null>(null);
+function Original({ children }: { children?: ReactNode }) {
+  const render = useContext(NativeContext);
+  return render?.(children) ?? null;
 }
 
 export function summary(
@@ -67,11 +49,24 @@ export function AgentMessageFrame({
   frame: Frame;
   content: ReactNode;
   actions: ReactNode;
-  children: ReactNode;
+  children: NativeMessage;
 }) {
   const Message = slot.message;
-  if (!Message) return children;
+  const native = children();
+  if (!Message) return native;
   const { message, threadId } = props;
+  const renderer = (
+    <Message
+      {...props}
+      Original={Original}
+      content={content}
+      actions={
+        <InlineTimeContext.Provider value={false}>
+          {actions}
+        </InlineTimeContext.Provider>
+      }
+    />
+  );
   return (
     <PluginSlotMount
       pluginId={slot.pluginId}
@@ -79,25 +74,12 @@ export function AgentMessageFrame({
       slotId={slot.providerId}
       instanceId={threadId + ":" + message.id}
       crashResetKey={String(slot.generation)}
-      crashFallback={children}
+      crashFallback={native}
     >
-      <Suspense fallback={children}>
-        <div
-          className="w-full min-w-0 text-sm leading-relaxed"
-          data-message-column="assistant"
-        >
-          <div className="group/message contents">
-            <Message
-              {...props}
-              content={content}
-              actions={
-                <InlineTimeContext.Provider value={false}>
-                  {actions}
-                </InlineTimeContext.Provider>
-              }
-            />
-          </div>
-        </div>
+      <Suspense fallback={native}>
+        <NativeContext.Provider value={children}>
+          {renderer}
+        </NativeContext.Provider>
       </Suspense>
     </PluginSlotMount>
   );

@@ -2,10 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import type {
-  AgentMessageProps,
-  ImportedMessageProps,
-} from "@get-bb/plugin/ui";
+import type { AgentMessageProps } from "@get-bb/plugin/ui";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ActiveThinking } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
@@ -133,7 +130,6 @@ it("keeps approvals, background controls, notices, failures and interruptions ou
 
 function transcript(
   message?: (props: AgentMessageProps) => React.ReactElement,
-  importedContent?: (props: ImportedMessageProps) => React.ReactElement,
 ) {
   setPluginSlotRegistrations(
     "owner",
@@ -145,7 +141,6 @@ function transcript(
           icon: () => null,
           activity: "compact",
           message,
-          importedContent,
         },
       ],
     }),
@@ -272,26 +267,40 @@ it("frames only the owner's replies across work and turns, preserving native pro
   expect(container.querySelectorAll("time")).toHaveLength(3);
 });
 
-it("keeps the native answer and actions if a provider frame fails", () => {
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    const view = transcript(() => {
-      throw new Error("Bad message frame");
-    });
-    const { container } = render(
-      view([conversationRow({ id: "fallback", text: "Still here", seq: 9 })]),
-    );
-    expect(screen.getByText("Still here")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Message actions" }),
-    ).toBeTruthy();
-    expect(container.querySelector("time")).toBeTruthy();
-  } finally {
-    warn.mockRestore();
-    error.mockRestore();
-  }
-});
+it.each(["assistant", "user"] as const)(
+  "keeps native %s messages and actions if a provider frame fails",
+  (role) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const view = transcript(() => {
+        throw new Error("Bad message frame");
+      });
+      const { container } = render(
+        view([
+          conversationRow({
+            threadId: tool.threadId,
+            id:
+              role === "user"
+                ? tool.threadId + ":provider-input:fallback"
+                : "fallback",
+            role,
+            text: "Still here",
+            seq: 9,
+          }),
+        ]),
+      );
+      expect(screen.getByText("Still here")).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Message actions" }),
+      ).toBeTruthy();
+      expect(container.querySelector("time")).toBeTruthy();
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  },
+);
 
 it("does not let an unrelated icon override change the thread's display", () => {
   const view = transcript();
@@ -473,9 +482,15 @@ it("keeps live background jobs visible without automatically opening script outp
 });
 
 it("only lets the owning provider present its own imported input inside the native user bubble", () => {
-  const view = transcript(undefined, ({ messageSeq }) => (
-    <b>Updated {messageSeq}</b>
-  ));
+  const view = transcript(({ message, messageSeq, Original }) =>
+    message.role === "user" && messageSeq !== 3 ? (
+      <Original>
+        <b>Updated {messageSeq}</b>
+      </Original>
+    ) : (
+      <Original />
+    ),
+  );
   const rows = [
     conversationRow({
       threadId: tool.threadId,
@@ -492,15 +507,34 @@ it("only lets the owning provider present its own imported input inside the nati
       initiator: "user",
       text: "Original",
     }),
+    conversationRow({
+      threadId: tool.threadId,
+      seq: 3,
+      id: tool.threadId + ":provider-input:keep",
+      role: "user",
+      initiator: "user",
+      text: "Unchanged",
+    }),
+    conversationRow({
+      threadId: tool.threadId,
+      seq: 4,
+      id: "reply",
+      role: "assistant",
+      text: "Answer",
+    }),
   ];
   const { rerender } = render(view(rows));
   expect(
     screen.getByText("Updated 2").closest("[data-message-column]"),
   ).toBeTruthy();
   expect(screen.getByText("Local")).toBeTruthy();
+  expect(screen.getByText("Unchanged")).toBeTruthy();
+  expect(screen.getByText("Answer")).toBeTruthy();
+  expect(document.querySelectorAll("[data-message-column]")).toHaveLength(4);
+  expect(screen.queryByText("Original")).toBeNull();
   expect(
     screen.getAllByRole("button", { name: "Message actions" }),
-  ).toHaveLength(2);
+  ).toHaveLength(4);
   rerender(view(rows, false, null, "other"));
   expect(screen.getByText("Original")).toBeTruthy();
   expect(screen.queryByText("Updated 2")).toBeNull();

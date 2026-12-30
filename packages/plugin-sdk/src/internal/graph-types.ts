@@ -22,12 +22,9 @@ export interface AgentMessageSummary {
   readonly role: "user" | "assistant";
   readonly createdAt: number;
 }
-export interface ImportedMessageProps {
-  readonly threadId: string;
-  readonly messageSeq: number;
-  readonly children: ReactNode;
-}
 export interface AgentMessageProps {
+  readonly messageSeq: number;
+  readonly Original: ComponentType<{ children?: ReactNode }>;
   readonly threadId: string;
   readonly message: AgentMessageSummary;
   readonly previousMessage: AgentMessageSummary | null;
