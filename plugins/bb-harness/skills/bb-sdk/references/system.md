@@ -478,6 +478,7 @@ Returns: `UiPreferenceResponse<Key>`
   compactExpiredCache?: boolean;
   connectWebSockets?: boolean;
   dots?: boolean;
+  grokBot?: boolean;
   inlineVisEmbedAssets?: boolean;
   performanceDiagnostics?: boolean;
   pluginUpdates?: boolean;
@@ -490,7 +491,7 @@ Returns: `UiPreferenceResponse<Key>`
 }
 ```
 
-Returns: `{ sharing: boolean; compactExpiredCache: boolean; serverMove: boolean; connectWebSockets: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; bots: boolean; dots: boolean; sidebarPaginat…`
+Returns: `{ sharing: boolean; compactExpiredCache: boolean; serverMove: boolean; connectWebSockets: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; bots: boolean; dots: boolean; grokBot: boole…`
 
 ## system.updateGeneralSettings
 

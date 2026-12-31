@@ -69,6 +69,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Connect your ChatGPT Dots in Settings → Plugins → Dots. Each Dot you add syncs its conversation into a personal thread. Turning this off stops sync and keeps existing threads.",
   },
+  grokBot: {
+    label: "Grok Bot",
+    description:
+      "Connect your Grok Bot account in Settings → Plugins → Grok Bot. Each bot you add syncs its conversation into a personal thread. Turning this off stops sync and keeps existing threads.",
+  },
   bots: {
     label: "Bots",
     description:

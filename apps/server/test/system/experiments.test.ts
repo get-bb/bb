@@ -124,6 +124,7 @@ describe("experiments settings", () => {
         sidebarPagination: true,
         bots: true,
         dots: true,
+        grokBot: true,
       });
 
       const optOuts = { sidebarPagination: false, bots: false, dots: false };

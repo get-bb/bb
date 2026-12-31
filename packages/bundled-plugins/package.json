@@ -68,6 +68,7 @@
     "bb-plugin-workflows": "workspace:*",
     "bb-plugin-bb--storage-retention": "workspace:*",
     "bb-plugin-bb--bots": "workspace:*",
-    "bb-plugin-bb--dots": "workspace:*"
+    "bb-plugin-bb--dots": "workspace:*",
+    "bb-plugin-bb--grok-bot": "workspace:*"
   }
 }
