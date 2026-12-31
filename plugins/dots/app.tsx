@@ -21,7 +21,7 @@ import {
 } from "@get-bb/plugin/ui";
 import { Dots } from "./contract";
 import { createPhone, Phone, Glyph } from "./src/phone";
-import { Avatar, Shimmer, OrbitMark } from "./src/character";
+import { Avatar, Shimmer, FallbackAvatar } from "./src/character";
 import { clearStills } from "./src/thumbnails";
 import { ChatMessage } from "./src/chat";
 import "./src/dots.css";
@@ -76,20 +76,15 @@ function Account() {
   const pending = status.data.waiting;
   return (
     <section className="dots-settings">
-      <div className="dots-line">
-        <span className="dots-large">
-          <OrbitMark />
-        </span>
-        <div>
-          <strong>
-            {connected ? "ChatGPT connected" : "Connect your ChatGPT Dots"}
-          </strong>
-          <p>
-            {connected
-              ? "Adding a Dot imports its history and keeps it in sync. If you share the thread, viewers see that conversation and editors can ask the Dot to use your connected tools."
-              : "Sign in separately for Dots. This uses Codex device sign-in, without accessing your bb Harness sign-in."}
-          </p>
-        </div>
+      <div>
+        <strong>
+          {connected ? "ChatGPT connected" : "Connect your ChatGPT Dots"}
+        </strong>
+        <p>
+          {connected
+            ? "Adding a Dot imports its history and keeps it in sync. If you share the thread, viewers see that conversation and editors can ask the Dot to use your connected tools."
+            : "Sign in separately for Dots. This uses Codex device sign-in, without accessing your bb Harness sign-in."}
+        </p>
       </div>
       {!connected && (
         <p>
@@ -239,7 +234,7 @@ function Face({ threadId, phone }: FaceProps) {
   return enabled ? (
     <LinkedFace threadId={threadId} phone={phone} />
   ) : (
-    <OrbitMark />
+    <FallbackAvatar />
   );
 }
 function LinkedFace({ threadId, phone }: FaceProps) {
@@ -648,7 +643,7 @@ export default definePlugin({
       timelineFooter: Indicator,
       icon: ({ className, threadId }) => (
         <span className={className}>
-          {threadId ? <Face threadId={threadId} /> : <OrbitMark />}
+          {threadId ? <Face threadId={threadId} /> : <FallbackAvatar />}
         </span>
       ),
       threadHeader: Header,
