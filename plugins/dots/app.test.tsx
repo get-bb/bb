@@ -16,9 +16,9 @@ import { completeFrame } from "./src/thumbnails";
 import { portraitSize } from "./src/orbit";
 import * as renderer from "./src/renderer";
 import { Avatar, Character } from "./src/character";
-import { Reactions, TypingBubble } from "./app";
+import { BbAccess, Reactions, TypingBubble } from "./app";
 import { createPhone, Phone } from "./src/phone";
-import type { VoiceRequest } from "./contract";
+import type { VoiceRequest, BbConnection } from "./contract";
 import type { SignalCall } from "./src/voice";
 import { ChatMessage, CallBubble } from "./src/chat";
 
@@ -534,4 +534,93 @@ it("delegates user messages to bb and changes only the body of the matching call
   expect(screen.getByText("Body 11")).toBeTruthy();
   expect(screen.queryByText("Body 12")).toBeNull();
   expect(screen.getAllByRole("button", { name: "Menu" })).toHaveLength(2);
+});
+
+it("opens approval on demand and never exposes the private link in Info", async () => {
+  const authorizationUrl = "https://getbb.app/oauth/authorize?state=private";
+  let connection: BbConnection = { status: "disconnected" };
+  const setupBb = vi.fn(() => {
+    connection = {
+      status: "pending",
+      step: "approve",
+      url: "https://example.getbb.app/mcp",
+    };
+    return { status: "authorize" as const, authorizationUrl };
+  });
+  const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
+  const services = [
+    fakeService(Dots, { bbConnection: () => connection, setupBb }),
+  ];
+  const options = { appContext: app, services, experiments: ["dots"] };
+  const slot = renderSlot(
+    { component: BbAccess },
+    { threadId: "dot" },
+    options,
+  );
+  const button = await screen.findByRole("button", { name: "Connect to bb" });
+  expect(slot.navigateCalls).toEqual([]);
+  fireEvent.click(button);
+  expect(await screen.findByText("Open approval page")).toBeTruthy();
+  expect(slot.navigateCalls).toEqual([
+    { method: "openUrl", url: authorizationUrl },
+  ]);
+  expect(document.body.innerHTML).not.toContain("state=private");
+  expect(screen.queryByText(/Copy URL/)).toBeNull();
+  fireEvent.click(screen.getByText("Open approval page"));
+  expect(slot.navigateCalls).toHaveLength(2);
+  connection = { status: "connected" };
+  fireEvent.click(screen.getByText("Check connection"));
+  await waitFor(() =>
+    expect(screen.queryByText("Open approval page")).toBeNull(),
+  );
+  expect(setupBb).toHaveBeenCalledOnce();
+});
+
+it("offers manual OAuth setup when registration is unavailable and hides access after authorization", async () => {
+  const url = "https://example.getbb.app/mcp";
+  let connection: BbConnection = { status: "disconnected" };
+  const setupBb = vi.fn(
+    () =>
+      (connection = {
+        status: "pending" as const,
+        step: "manual" as const,
+        url,
+      }),
+  );
+  const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
+  const services = [
+    fakeService(Dots, { bbConnection: () => connection, setupBb }),
+  ];
+  const options = { appContext: app, services, experiments: ["dots"] };
+  renderSlot({ component: BbAccess }, { threadId: "dot" }, options);
+  const button = await screen.findByRole("button", { name: "Connect to bb" });
+  expect(setupBb).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(await screen.findByText(url)).toBeTruthy();
+  const link = screen.getByRole("link", { name: /Copy URL & open ChatGPT/ });
+  expect(link.getAttribute("href")).toBe("https://chatgpt.com/plugins");
+  expect(link.getAttribute("rel")).toContain("noreferrer");
+  const writeText = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("denied"));
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  link.addEventListener("click", (event) => event.preventDefault());
+  expect(writeText).not.toHaveBeenCalled();
+  fireEvent.click(link);
+  expect(writeText).toHaveBeenCalledWith(url);
+  expect(await screen.findByText("Copied")).toBeTruthy();
+  fireEvent.click(link);
+  expect((await screen.findByRole("alert")).textContent).toContain("manually");
+  expect(screen.getByText(url)).toBeTruthy();
+  expect(screen.queryByText("Connect to bb")).toBeNull();
+  connection = { status: "connected" };
+  fireEvent.click(screen.getByText("Check connection"));
+  await waitFor(() => expect(screen.queryByText(url)).toBeNull());
+  expect(screen.queryByText("Connect to bb")).toBeNull();
+  expect(setupBb).toHaveBeenCalledOnce();
 });

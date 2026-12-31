@@ -4,7 +4,7 @@ An experimental, built-in TypeScript provider for talking to OpenAI Dots.
 Not an OpenAI product. No enrolled computer, Codex process, Rust, or bb Harness
 installation is required. Use an owner-only bb thread and a personal ChatGPT
 account with Dots. Workspace accounts aren't supported. This experiment
-uses undocumented ChatGPT messaging and voice endpoints. They can change
+uses undocumented ChatGPT messaging, voice and connector endpoints. They can change
 or stop working independently of bb. Access with Codex sign-in does not
 establish third-party support or permission from OpenAI.
 
@@ -27,6 +27,31 @@ establish third-party support or permission from OpenAI.
 
 Keep linked threads private: sharing makes already-stored history readable.
 The plugin checks for other readers before importing or forwarding messages.
+
+## Give a Dot access to bb
+
+In a private thread with your own active Dot, open **Info → bb access → Connect to bb**.
+Opening Info alone checks status. The button turns on bb connect and the inbound
+MCP server, waits for the tunnel and uses your Dots sign-in to register this
+bb as a custom ChatGPT plugin. It doesn't post a message or run your Dot.
+Sign in to your bb account first if the server isn't paired.
+
+Approve only on your bb account page. Approval gives ChatGPT full control
+of bb, including terminals on all its machines. If the browser blocked the
+page, use **Open approval page**. ChatGPT handles the OAuth callback. The
+private approval URL is not part of the connection status or conversation.
+
+The connector API is undocumented. If automatic setup is unavailable, use
+**Copy URL & open ChatGPT**. Check [Plugins](https://chatgpt.com/plugins)
+for an existing bb plugin with this address before adding one. If it's missing,
+choose **+ → Add custom MCP server**, name it **bb**, paste the URL and
+select OAuth. Don't paste credentials into the chat.
+
+The section disappears when Connect and MCP are online, this bb has an active
+ChatGPT grant and the current ChatGPT login has an active bb OAuth link with
+the bb tools. These are separate checks, not proof that a particular Dot used
+a tool. To revoke access, use `bb mcp clients` and `bb mcp revoke <grant-id>`.
+Disconnecting Dots doesn't revoke MCP access or turn off bb connect.
 
 ## Voice calls
 

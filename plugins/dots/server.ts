@@ -3,12 +3,17 @@ import {
   Http,
   Threads,
   Providers,
+  Plugins,
+  type Client,
   Background,
   Cli,
   Storage,
   type ServerBridgeTurnStartParams,
 } from "@get-bb/plugin";
 import { definePlugin, defineCli, cliCommand } from "@get-bb/plugin/server";
+import { Connect } from "@get-bb/plugins/connect";
+import { Mcp } from "@get-bb/plugins/mcp";
+import { createSetup } from "./src/setup";
 import { engineAsset, resources } from "./src/engine-assets";
 import { resourcePath } from "./src/orbit";
 import { requirePrivate } from "./src/privacy";
@@ -23,7 +28,8 @@ import { store } from "./src/store";
 
 export default definePlugin({
   experiment: "dots",
-  inject: [Http, People, Threads, Providers, Background, Cli, Storage],
+  inject: [Http, People, Threads, Providers, Background, Cli, Storage, Plugins],
+  optional: [Connect, Mcp],
   provides: [Dots],
   apply(ctx) {
     let catalog:
@@ -114,6 +120,37 @@ export default definePlugin({
         };
       });
     }
+    let remoteAccess: Client<typeof Connect> | undefined;
+    let mcp: Client<typeof Mcp> | undefined;
+    ctx.inject([Connect], (child) => {
+      remoteAccess = child.connect;
+      return () => {
+        remoteAccess = undefined;
+      };
+    });
+    ctx.inject([Mcp], (child) => {
+      mcp = child.bbMcp;
+      return () => {
+        mcp = undefined;
+      };
+    });
+    const setup = createSetup({
+      connect: () => remoteAccess,
+      mcp: () => mcp,
+      async enable(id) {
+        const { plugins } = await ctx.plugins.list();
+        const plugin = plugins.find((p) => p.id === id);
+        const name = id === "connect" ? "connect" : "mcp";
+        if (!plugin || plugin.source !== "builtin:" + name)
+          throw new DotsError("Check your installed bb plugins in Settings.");
+        if (!plugin.enabled)
+          await ctx.plugins.enable(id).catch(() => {
+            throw new DotsError(
+              "Could not start " + plugin.name + ". Check Settings → Plugins.",
+            );
+          });
+      },
+    });
     const calls = createCalls(linked, target, ctx.signal, (thread) =>
       runner?.wake(thread, true),
     );
@@ -127,6 +164,7 @@ export default definePlugin({
     ctx.effect(() => () => live.stop());
     const auth = createAuth(ctx.storage.directory(), () => {
       catalog = undefined;
+      setup.reset();
       void calls.end();
       live.stop();
       provided.refresh("status");
@@ -145,6 +183,7 @@ export default definePlugin({
     function refresh(thread: string) {
       provided.refresh("links");
       provided.refresh("profile", thread);
+      provided.refresh("bbConnection", thread);
       refreshMetadata(thread);
       provided.refresh("typing", thread);
       provided.refresh("recent", thread);
@@ -334,6 +373,38 @@ export default definePlugin({
         ? { b, session }
         : null;
     }
+    async function bbConnection(thread: string) {
+      const dot = await profile(thread);
+      if (!dot || dot.shared || dot.paused) return null;
+      const session = await auth.read();
+      return setup.status(client(session, ctx.signal).connector.linked);
+    }
+    async function setupBb(thread: string) {
+      try {
+        const link = await linked(thread);
+        if (!link || link.b.dot.shared)
+          throw new DotsError("Choose a personal Dot.");
+        const { b, session } = link;
+        const remote = client(session, ctx.signal);
+        async function verify() {
+          await remote.personal(b);
+          await remote.check(b);
+          await target(thread);
+          remote.active.throwIfAborted();
+        }
+        await remote.verify();
+        await verify();
+        const result = await setup.start(
+          remote.active,
+          remote.connector.linked,
+          (url) => remote.connector.start(url, verify),
+        );
+        provided.refresh("bbConnection", thread);
+        return result;
+      } catch (e) {
+        throw new Error(reason(e));
+      }
+    }
     async function indexMessages(thread: string) {
       const ids = rooms.unindexed(thread);
       if (!ids.length) return;
@@ -387,6 +458,12 @@ export default definePlugin({
     }
     const provided = ctx.provide(Dots, {
       typing,
+      bbConnection,
+      async setupBb(thread, call) {
+        if (call.thread || call.plugin !== "bb")
+          throw new Error("Set up bb from your Dot’s Info panel.");
+        return setupBb(thread);
+      },
       async voice(input, call) {
         if (call.thread || call.plugin !== "bb")
           throw new Error("Call a Dot from its thread.");
@@ -688,6 +765,43 @@ export default definePlugin({
               return {
                 exitCode: 0,
                 stdout: JSON.stringify(await add(positionals.dot)),
+              };
+            },
+          }),
+          "bb-connection": cliCommand({
+            summary: "Check ChatGPT’s access to this bb for a personal Dot",
+            positionals: [
+              {
+                name: "thread",
+                required: true,
+                description: "Linked bb thread",
+              },
+            ],
+            async run({ positionals }) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(await bbConnection(positionals.thread)),
+              };
+            },
+          }),
+          "setup-bb": cliCommand({
+            summary:
+              "Enable bb connect and MCP, then register bb directly in ChatGPT. Open the private approval URL yourself. Approval gives ChatGPT full control of bb and its machines.",
+            positionals: [
+              {
+                name: "thread",
+                required: true,
+                description: "Linked bb thread",
+              },
+            ],
+            async run({ positionals }, caller) {
+              if (caller.threadId)
+                throw new Error(
+                  "Use your own terminal or your Dot’s Info panel.",
+                );
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(await setupBb(positionals.thread)),
               };
             },
           }),

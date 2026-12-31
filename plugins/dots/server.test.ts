@@ -1,6 +1,12 @@
 import { requirePrivate } from "./src/privacy";
 import { afterEach, it, vi, expect } from "vitest";
-import { mkdtempSync, rmSync, readdirSync, statSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -8,7 +14,15 @@ import type {
   ServerBridgeHost,
   ServerBridgeTurnStartParams,
 } from "@get-bb/plugin";
-import { startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakeHost,
+  fakeService,
+  makeThreadResponse,
+  startPlugin,
+} from "@get-bb/plugin/testing";
+import { Threads } from "@get-bb/plugin";
+import { Mcp } from "@get-bb/plugins/mcp";
+import { Connect } from "@get-bb/plugins/connect";
 import { createCalls } from "./src/calls";
 import { audioSdp } from "./contract";
 import { client } from "./src/api";
@@ -85,6 +99,114 @@ it("does not provide a service with the experiment off", async () => {
     await bb.stop();
   }
 });
+it("accepts owner setup, rechecks room membership before registration and never messages the Dot", async () => {
+  const host = createFakeHost({ pluginId: "bb--dots", experiments: ["dots"] });
+  try {
+    writeFileSync(
+      join(host.storage.directory(), "dots-login.json"),
+      JSON.stringify({ ...credentials(), expires: Date.now() + 600000 }),
+    );
+    const rooms = store(host.storage.sqlite());
+    const id = "thr_leaf";
+    rooms.add(id, host.behavior.people.owner.id, binding, null);
+    rooms.advance(id, "latest");
+    let changed = false;
+    let switchOnGrantCheck = true;
+    const posted: string[] = [];
+    const { send } = fixture((path, body) => {
+      if (path === "wham/accounts/check") return { accounts: [personal] };
+      if (path === "tbo/leaf") return profile;
+      if (path.endsWith("/" + room))
+        return changed ? { ...membership, members: [] } : membership;
+      if (path === "ps/plugins/list?scope=USER&limit=200")
+        return { plugins: [], pagination: {} };
+      if (path === "aip/connectors/mcp/oauth_config")
+        return {
+          oauth_config: {
+            type: "OAUTH",
+            authorization_url: "https://getbb.app/oauth/authorize",
+            token_url: "https://getbb.app/oauth/token",
+            authorization_server_base: "https://getbb.app",
+            resource: url + "/mcp",
+            pkce_required: true,
+            pkce_methods: ["S256"],
+            client_id_metadata_document_supported: true,
+            scopes_supported: ["bb"],
+            default_scopes: ["bb"],
+          },
+        };
+      if (path === "aip/connectors/mcp") {
+        posted.push(body.mcp_url);
+        return { connector: { id: "bb" } };
+      }
+      if (path === "aip/connectors/links/oauth")
+        return new Response(null, { status: 403 });
+      if (path.endsWith("/messages") && body) {
+        posted.push(body.content.text);
+        return { ...msg("ack", "me"), request_id: body.request_id };
+      }
+      throw Error(path);
+    });
+    vi.stubGlobal("fetch", send);
+    const url = "https://test.getbb.app";
+    const started = await startPlugin(plugin, {
+      host,
+      services: [
+        fakeService(Threads, {
+          get: async () => makeThreadResponse({ id, providerId: "bb--dots" }),
+        }),
+        fakeService(Connect, {
+          status: () => ({
+            state: "connected",
+            url,
+            paired: true,
+            enabled: true,
+            handle: "test",
+            dashboardUrl: url,
+            lastError: null,
+            nextRetryAt: null,
+            since: 1,
+            remoteClients: 0,
+            lastRemoteActivityAt: null,
+            shares: [],
+          }),
+        }),
+        fakeService(Mcp, {
+          connection: () => {
+            changed = switchOnGrantCheck;
+            return { authorized: false, remoteUrl: url + "/mcp" };
+          },
+        }),
+      ],
+    });
+    try {
+      await expect(started.service(Dots, "other").setupBb(id)).rejects.toThrow(
+        /Info panel/,
+      );
+      expect(send).not.toHaveBeenCalled();
+      const dots = started.service(Dots, "bb");
+      await expect(dots.setupBb(id)).rejects.toThrow(/membership/);
+      expect(posted).toEqual([]);
+      changed = false;
+      switchOnGrantCheck = false;
+      expect(await dots.setupBb(id)).toEqual({
+        status: "pending",
+        url: url + "/mcp",
+        step: "review",
+      });
+      expect(posted).toEqual([url + "/mcp"]);
+      expect(
+        send.mock.calls.some(([u]) => String(u).endsWith("/messages")),
+      ).toBe(false);
+    } finally {
+      await started.stop();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    await host.dispose();
+  }
+});
+
 it("accepts tilde-separated Dot IDs through discovery, selection and room verification", async () => {
   const id = "dot-123~member-456";
   const { api } = fixture((path) => {
@@ -314,8 +436,7 @@ it.each([room, room.replaceAll("-", "")])(
     db.close();
   },
 );
-it("keeps sign-in server-side, serializes refresh and invalidates active clients on disconnect", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "dots-auth-"));
+function credentials() {
   const access =
     "header." +
     Buffer.from(
@@ -327,13 +448,18 @@ it("keeps sign-in server-side, serializes refresh and invalidates active clients
       }),
     ).toString("base64url") +
     ".mock";
-  const saved = {
+  return {
     type: "oauth" as const,
     access,
     refresh: "mock",
     expires: 0,
     accountId: "ac",
   };
+}
+
+it("keeps sign-in server-side, serializes refresh and invalidates active clients on disconnect", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dots-auth-"));
+  const saved = credentials();
   const refresh = vi.fn(async () => ({
     ...saved,
     expires: Date.now() + 600000,

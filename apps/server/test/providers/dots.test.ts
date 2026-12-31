@@ -341,6 +341,21 @@ it("links a Dot only through the experiment and syncs both sides without sending
       ["assistant", "whileAway"],
     ]);
     expect(posts).toEqual(["fromBB"]);
+    await harness.pluginService.install("builtin:connect", { kind: "root" });
+    await harness.pluginService.setEnabled("connect", false);
+    expect(await call("bbConnection", threadId)).toEqual({
+      status: "disconnected",
+    });
+    expect(
+      harness.pluginService.list().find((p) => p.id === "connect")?.enabled,
+    ).toBe(false);
+    await expect(call("setupBb", threadId)).rejects.toThrow(
+      /Sign in to your bb account/,
+    );
+    expect(
+      harness.pluginService.list().find((p) => p.id === "connect")?.enabled,
+    ).toBe(true);
+    expect(posts).toEqual(["fromBB"]);
   } finally {
     vi.restoreAllMocks();
     await stop();
