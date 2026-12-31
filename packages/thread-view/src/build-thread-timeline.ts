@@ -1350,6 +1350,31 @@ function buildTimelineRows(
   ]);
 }
 
+export function updateTimelineTail(
+  snapshot: readonly TimelineRow[],
+  removed: readonly TimelineRow[],
+  added: readonly TimelineRow[],
+): TimelineRow[] | null {
+  const end = snapshot.length - removed.length;
+  for (const [index, row] of removed.entries()) {
+    if (row.kind === "system" || snapshot[end + index] !== row) return null;
+  }
+
+  const last = snapshot[end - 1];
+  let sequence = last?.sourceSeqStart ?? Number.NEGATIVE_INFINITY;
+  if (last && isErrorSystemRow(last)) {
+    sequence = Math.max(sequence, last.sourceSeqEnd + 1);
+  }
+  for (const row of added) {
+    if (row.sourceSeqStart <= sequence) return null;
+    sequence = row.sourceSeqStart;
+  }
+
+  const rows = snapshot.slice(0, end);
+  appendRows(rows, added);
+  return rows;
+}
+
 export function orderTimelineRows(planned: TimelineRow[]): TimelineRow[] {
   const rows: TimelineRow[] = [];
   appendRows(

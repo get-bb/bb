@@ -40,6 +40,7 @@ export interface ProjectedMessage {
 }
 
 export interface ProjectedMessageChanges {
+  steersChanged: boolean;
   added: readonly ProjectedMessage[];
   removed: readonly ProjectedMessage[];
 }
@@ -197,11 +198,12 @@ export class TimelineProjectorMessages {
 
   setThreadStatus(
     threadStatus: BuildEventProjectionMessagesOptions["threadStatus"],
-  ): void {
-    if (threadStatus === this.options.threadStatus) return;
+  ): boolean {
+    if (threadStatus === this.options.threadStatus) return false;
     this.options = { ...this.options, threadStatus };
     this.steerMessages = null;
     this.touchUnsettled();
+    return true;
   }
 
   isDelegatedTurn(turnId: string): boolean {
@@ -253,7 +255,7 @@ export class TimelineProjectorMessages {
       for (const each of source.shown) added.push(each);
     }
     this.dirty.clear();
-    return { added, removed };
+    return { added, removed, steersChanged: this.steerMessages === null };
   }
 
   private foldEvent(entry: ThreadEventWithMeta): void {
