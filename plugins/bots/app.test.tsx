@@ -11,7 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TaskLine } from "./src/activity.js";
 import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
-import { ChatMessage, TypingBubble } from "./src/chat.js";
+import { ChatMessage, Thinking } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
 import { Preferences } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
@@ -48,7 +48,7 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
 });
 
 it("waits for task state and stays silent during scheduled wakes", () => {
-  const { rerender } = render(<TypingBubble tasks={undefined} />);
+  const { rerender } = render(<Thinking tasks={undefined} portrait="face" />);
   expect(screen.queryByRole("status")).toBeNull();
   const task = {
     id: "scheduled",
@@ -59,29 +59,32 @@ it("waits for task state and stays silent during scheduled wakes", () => {
     nextAt: 1000,
     history: [],
   };
-  rerender(<TypingBubble tasks={[{ ...task, run: { startedAt: 1000 } }]} />);
+  rerender(
+    <Thinking
+      tasks={[{ ...task, run: { startedAt: 1000 } }]}
+      portrait="face"
+    />,
+  );
   expect(screen.queryByRole("status")).toBeNull();
-  rerender(<TypingBubble tasks={[{ ...task, run: null }]} />);
-  expect(
-    screen.getByRole("status", { name: "Waiting for a Bot reply" }),
-  ).toBeTruthy();
+  rerender(<Thinking tasks={[{ ...task, run: null }]} portrait="face" />);
+  expect(screen.getByRole("status").textContent).toBe("faceThinking");
 });
 
-it("uses the native layout and actions for imported user messages", () => {
+it("shows your message in its own bubble with its actions", () => {
   render(
     <ChatMessage
       messageSeq={2}
-      Original={() => <button>Native user message</button>}
+      Original={() => null}
       message={{ id: "mine", createdAt: 1, role: "user" }}
       threadId="demo"
       previousMessage={null}
       nextMessage={null}
-      content="Reply bubble"
-      actions={<button>Reply menu</button>}
+      content="My message"
+      actions={<button>Menu</button>}
     />,
   );
-  expect(screen.getByRole("button").textContent).toBe("Native user message");
-  expect(screen.queryByText("Reply bubble")).toBeNull();
+  expect(screen.getByText("My message").hasAttribute("data-mine")).toBe(true);
+  expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
 });
 
 it("keeps actions beside each reply and adds space only at the end of a run", () => {
@@ -115,6 +118,7 @@ it("keeps actions beside each reply and adds space only at the end of a run", ()
   expect(continues()).toBe(false);
   rerender(message(start, start + 1800000));
   expect(continues()).toBe(false);
+  expect(bubble.parentElement?.hasAttribute("data-follows")).toBe(false);
   const midnight = new Date(2026, 6, 2, 0, 0).getTime();
   rerender(message(midnight - 500, midnight));
   expect(continues()).toBe(false);

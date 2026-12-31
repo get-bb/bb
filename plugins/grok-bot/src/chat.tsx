@@ -230,28 +230,42 @@ function together(
 }
 
 export function ChatMessage({
-  Original,
   threadId,
   messageSeq,
   message,
+  previousMessage,
   nextMessage,
   content,
   actions,
 }: AgentMessageProps) {
   const { data } = useObserve(useService(GrokBot).attachments(threadId));
   const media = data?.[messageSeq];
+  const [arriving] = useState(() => Date.now() - message.createdAt < 3000);
   if (message.role === "user")
-    return media ? (
-      <Original>
-        {media.caption}
-        <Extras threadId={threadId} media={media} />
-      </Original>
-    ) : (
-      <Original />
+    return (
+      <>
+        <div
+          className="grok-bot-bubble text-sm leading-relaxed text-foreground"
+          data-mine
+          data-arriving={arriving || undefined}
+        >
+          {media ? (
+            <>
+              {media.caption}
+              <Extras threadId={threadId} media={media} />
+            </>
+          ) : (
+            content
+          )}
+        </div>
+        <div className="grok-bot-chat-mine-actions">{actions}</div>
+      </>
     );
   return (
     <div
       className="grok-bot-chat"
+      data-arriving={arriving || undefined}
+      data-follows={together(message, previousMessage) || undefined}
       data-continues={together(message, nextMessage) || undefined}
     >
       <div className="grok-bot-bubble">

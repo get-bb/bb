@@ -400,7 +400,7 @@ export function Activity({
       <span>
         <Avatar bot={profile.data} mood="working" />
       </span>
-      <span className="grok-bot-shimmer">
+      <span className="grok-bot-shimmer text-sm">
         {data?.kind === "working" ? data.label : "Thinking"}
       </span>
     </div>

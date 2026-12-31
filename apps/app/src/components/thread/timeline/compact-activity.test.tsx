@@ -287,7 +287,7 @@ it("keeps a single disclosure open as thinking streams, tools run and the answer
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("frames only the owner's replies across work and turns, preserving native prompts and actions", () => {
+it("frames only the owner's conversation across work and turns, preserving content and actions", () => {
   const view = transcript(
     ({ message, previousMessage, nextMessage, content, actions }) => (
       <div
@@ -320,27 +320,25 @@ it("frames only the owner's replies across work and turns, preserving native pro
   });
   const rows = [prompt, tool, response, followUp];
   const { container, rerender } = render(view(rows));
-  expect(screen.queryByTestId("frame-user")).toBeNull();
-  const promptMarkup = () =>
-    screen.getByText("Hello").closest("[data-message-column]")?.outerHTML;
-  const framedPrompt = promptMarkup();
-  expect(framedPrompt).toBeTruthy();
+  const prompts = screen.getAllByTestId("frame-user");
+  expect(prompts.map((prompt) => prompt.textContent)).toEqual([
+    expect.stringContaining("Hello"),
+    expect.stringContaining("Thanks"),
+  ]);
+  expect(prompts[0]?.closest("[data-message-column]")).toBeTruthy();
   expect(screen.getByTestId("frame-assistant").dataset.after).toBe("follow-up");
   expect(screen.getByTestId("frame-assistant").dataset.before).toBe("question");
   expect(
     screen.getByTestId("frame-assistant").querySelector("strong")?.textContent,
   ).toBe("Ready");
-  expect(container.querySelectorAll("time")).toHaveLength(2);
-  expect(
-    screen.getByTestId("frame-assistant").querySelector("time"),
-  ).toBeNull();
+  expect(container.querySelectorAll("time")).toHaveLength(0);
   expect(screen.getByRole("button", { name: /Worked/ })).toBeTruthy();
   expect(
     screen.getAllByRole("button", { name: "Message actions" }),
   ).toHaveLength(3);
   rerender(view(rows, false, null, "unrelated"));
   expect(screen.queryByTestId("frame-assistant")).toBeNull();
-  expect(promptMarkup()).toBe(framedPrompt);
+  expect(screen.queryByTestId("frame-user")).toBeNull();
   expect(container.querySelectorAll("time")).toHaveLength(3);
 });
 
@@ -558,7 +556,7 @@ it("keeps live background jobs visible without automatically opening script outp
   expect(job?.textContent).not.toContain("Raw script output");
 });
 
-it("only lets the owning provider present its own imported input inside the native user bubble", () => {
+it("only lets the owning provider replace a user message inside the native bubble", () => {
   const view = transcript(({ message, messageSeq, Original }) =>
     message.role === "user" && messageSeq !== 3 ? (
       <Original>
@@ -604,7 +602,8 @@ it("only lets the owning provider present its own imported input inside the nati
   expect(
     screen.getByText("Updated 2").closest("[data-message-column]"),
   ).toBeTruthy();
-  expect(screen.getByText("Local")).toBeTruthy();
+  expect(screen.getByText("Updated 1")).toBeTruthy();
+  expect(screen.queryByText("Local")).toBeNull();
   expect(screen.getByText("Unchanged")).toBeTruthy();
   expect(screen.getByText("Answer")).toBeTruthy();
   expect(document.querySelectorAll("[data-message-column]")).toHaveLength(4);
@@ -613,6 +612,7 @@ it("only lets the owning provider present its own imported input inside the nati
     screen.getAllByRole("button", { name: "Message actions" }),
   ).toHaveLength(4);
   rerender(view(rows, false, null, "other"));
+  expect(screen.getByText("Local")).toBeTruthy();
   expect(screen.getByText("Original")).toBeTruthy();
   expect(screen.queryByText("Updated 2")).toBeNull();
 });
