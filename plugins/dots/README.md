@@ -97,9 +97,11 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
 - While the thread is open, bb subscribes to ChatGPT messaging notifications
   for typing progress and refreshes. This announces foreground presence; bb
   does not mark messages read or send typing events. Only events matching
-  watched rooms are used. Three bouncing dots in a reply bubble indicate a pending reply:
-  after a send, bb can show a waiting pulse for up to 90 seconds without
-  a heartbeat. ChatGPT typing signals replace it; replies and timeouts clear it.
+  watched rooms are used. A three-dot bubble replaces native working and tool
+  rows during delivery and while waiting for a reply. Failures and requests
+  for input remain visible. After a send, bb can show the bubble for up to
+  90 seconds without a heartbeat. ChatGPT typing signals take over from
+  there; replies and timeouts clear it.
 - No token streaming, attachment uploads, sending reactions, edits, threaded
   reply views, or guaranteed catch-up after remote deletions, a crash or API changes.
   Do not use bb's context reset to start a new ChatGPT conversation: the remote

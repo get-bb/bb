@@ -390,7 +390,8 @@ export function TypingBubble() {
     </div>
   );
 }
-function Waiting({ threadId }: { threadId: string }) {
+type FooterProps = { threadId: string; working: boolean };
+function Waiting({ threadId, working }: FooterProps) {
   const service = useService(Dots);
   const { data } = useObserve(service.typing(threadId));
   useEffect(() => {
@@ -413,12 +414,12 @@ function Waiting({ threadId }: { threadId: string }) {
       document.removeEventListener("visibilitychange", renew);
     };
   }, [service, threadId]);
-  return data ? <TypingBubble /> : null;
+  return working || data ? <TypingBubble /> : null;
 }
-function Indicator({ threadId }: { threadId: string }) {
+function Indicator({ threadId, working }: FooterProps) {
   return useEnabled() ? (
     <ActiveThread threadId={threadId}>
-      <Waiting threadId={threadId} />
+      <Waiting threadId={threadId} working={working} />
     </ActiveThread>
   ) : null;
 }
@@ -481,7 +482,7 @@ export default definePlugin({
     });
     ctx.shell.agentPresentation.add({
       providerId: "bb--dots",
-      activity: "compact",
+      activity: "hidden",
       message: ChatMessage,
       timelineFooter: Indicator,
       icon: ({ className, threadId }) => (

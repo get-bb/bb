@@ -11,7 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TaskLine } from "./src/activity.js";
 import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
-import { ChatMessage } from "./src/chat.js";
+import { ChatMessage, TypingBubble } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
 import { Preferences } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
@@ -38,12 +38,33 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
     "settings",
   ]);
   const [slot] = addedTo(app, Shell, "agentPresentation");
-  expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
+  expect(slot).toMatchObject({ providerId: "bb--bots", activity: "hidden" });
   expect(slot.message).toBe(ChatMessage);
+  expect(slot.timelineFooter).toEqual(expect.any(Function));
   renderSlot({ component: slot.threadHeader! }, { threadId: "saved" });
   expect(
     screen.queryByRole("button", { name: "Edit bot appearance" }),
   ).toBeNull();
+});
+
+it("waits for task state and stays silent during scheduled wakes", () => {
+  const { rerender } = render(<TypingBubble tasks={undefined} />);
+  expect(screen.queryByRole("status")).toBeNull();
+  const task = {
+    id: "scheduled",
+    revision: 1,
+    title: "Morning news",
+    description: "Check the news",
+    status: "active" as const,
+    nextAt: 1000,
+    history: [],
+  };
+  rerender(<TypingBubble tasks={[{ ...task, run: { startedAt: 1000 } }]} />);
+  expect(screen.queryByRole("status")).toBeNull();
+  rerender(<TypingBubble tasks={[{ ...task, run: null }]} />);
+  expect(
+    screen.getByRole("status", { name: "Waiting for a Bot reply" }),
+  ).toBeTruthy();
 });
 
 it("uses the native layout and actions for imported user messages", () => {
