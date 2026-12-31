@@ -217,8 +217,8 @@ export const Notes = defineService("notes", {
 
 Import its contract and inject it. Bundled plugins have theirs in `@get-bb/plugins`
 (`npm install @get-bb/plugins@next`): `/tasks`, `/git`, `/github-pr-status`,
-`/provider-retry`, `/provider-usage`, `/skills`, `/account` and `/account-pool`. bb
-checks the [version](#version-a-service) of the contract, so you declare no range.
+`/provider-retry`, `/provider-usage`, `/skills`, `/connect`, `/mcp`, `/account` and
+`/account-pool`. bb checks the [version](#version-a-service) of the contract, so you declare no range.
 
 ```ts
 import { definePlugin } from "@get-bb/plugin/server";

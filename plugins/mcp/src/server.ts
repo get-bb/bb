@@ -1,4 +1,4 @@
-import { Cli, Http, Server, type Client } from "@get-bb/plugin";
+import { Cli, Http, People, Server, type Client } from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,
@@ -6,7 +6,8 @@ import {
   definePlugin,
   type ServerContext,
 } from "@get-bb/plugin/server";
-import { Account, type AccountFetchInput } from "@get-bb/plugins/account";
+import { Account, type AccountFetchInput } from "bb-plugin-bb-account/contract";
+import { Mcp } from "./contract.js";
 import { z } from "zod";
 import { createCliRunner } from "./cli-runner.js";
 import { createCommandIndexLoader } from "./command-index.js";
@@ -37,9 +38,14 @@ const revokeBodySchema = z.object({ revoked: z.boolean() });
 
 type Grant = z.infer<typeof grantSchema>;
 
-const inject = [Cli, Http, Server] as const;
+const provides = [Mcp] as const;
+const inject = [Cli, Http, People, Server] as const;
 const optional = [Account] as const;
-type McpContext = ServerContext<typeof inject, readonly [], typeof optional>;
+type McpContext = ServerContext<
+  typeof inject,
+  typeof provides,
+  typeof optional
+>;
 
 function localMcpUrl(ctx: McpContext): string {
   return `${ctx.server.loopbackBaseUrl}/api/v1/plugins/${ctx.pluginId}/http${MCP_ROUTE_PATH}`;
@@ -60,7 +66,7 @@ function formatGrant(grant: Grant): string {
   return `${grant.id}  ${grant.clientName}  connected ${new Date(grant.createdAt).toISOString()}  ${lastUsed}`;
 }
 
-export default definePlugin({ inject, optional, apply });
+export default definePlugin({ inject, optional, provides, apply });
 
 function apply(ctx: McpContext): void {
   const runCli = createCliRunner({
@@ -122,6 +128,30 @@ function apply(ctx: McpContext): void {
     return schema.parse(result.body);
   }
 
+  function clients() {
+    return accountFetch(
+      { method: "GET", path: GRANTS_PATH, body: null },
+      grantsBodySchema,
+    );
+  }
+
+  ctx.provide(Mcp, {
+    async connection(clientId) {
+      await ctx.people.requireOwner();
+      const remoteUrl = await remoteMcpUrl();
+      if (!remoteUrl) return { remoteUrl, authorized: false };
+      const { grants } = await clients();
+      return {
+        remoteUrl,
+        authorized: grants.some(
+          (g) =>
+            g.clientId === clientId &&
+            g.scope.split(" ").includes(MCP_OAUTH_SCOPE),
+        ),
+      };
+    },
+  });
+
   ctx.cli.register(
     defineCli({
       name: "mcp",
@@ -165,10 +195,7 @@ function apply(ctx: McpContext): void {
           summary: "List the remote apps that can reach this bb over MCP",
           options: { json: JSON_OPTION },
           async run(input) {
-            const { grants } = await accountFetch(
-              { method: "GET", path: GRANTS_PATH, body: null },
-              grantsBodySchema,
-            );
+            const { grants } = await clients();
             return {
               exitCode: 0,
               stdout: input.options.json

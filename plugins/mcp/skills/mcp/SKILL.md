@@ -29,6 +29,10 @@ open terminals that run commands on every machine bb controls.
 - `bb mcp clients [--json]` lists the remote apps with access.
 - `bb mcp revoke <grant-id> [--json]` disconnects one, within about a minute.
 
+Plugins can use `Mcp.connection(clientId)` from `@get-bb/plugins/mcp` to
+check an OAuth client ID for the current server. It returns the remote
+URL and whether the client has a bb grant, not a token or proof of use.
+
 The bb account dashboard shows the same list under Connected apps.
 
 ## What the client can call

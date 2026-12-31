@@ -7,8 +7,9 @@ import {
   Account,
   type AccountFetchInput,
   type AccountFetchResult,
-} from "@get-bb/plugins/account";
+} from "bb-plugin-bb-account/contract";
 import { describe, expect, it } from "vitest";
+import { Mcp } from "./contract.js";
 import plugin from "./server.js";
 
 interface AccountBehaviour {
@@ -40,7 +41,7 @@ async function load(account: AccountBehaviour | null) {
             baseUrl: "https://getbb.app",
           },
         };
-  await startPlugin(plugin, {
+  const started = await startPlugin(plugin, {
     bb: host.bb,
     services: account
       ? [
@@ -55,7 +56,7 @@ async function load(account: AccountBehaviour | null) {
         ]
       : [],
   });
-  return { host, calls };
+  return { host, calls, service: started.service(Mcp) };
 }
 
 const SIGNED_OUT: AccountBehaviour = {
@@ -171,6 +172,41 @@ describe("bb mcp", () => {
         body: null,
       }),
     ]);
+  });
+
+  it("checks active grants by client ID and scope, not display name", async () => {
+    const remoteUrl = "https://sawyer.getbb.app/mcp";
+    const id = "https://chatgpt.com/oauth/client.json";
+    const grant = {
+      id: "one",
+      clientId: id,
+      clientName: "ChatGPT",
+      scope: "bb",
+      createdAt: 0,
+      lastUsedAt: null,
+    };
+    const grants = [
+      { ...grant, clientId: "https://other.example/app" },
+      { ...grant, scope: "not-bb" },
+    ];
+    const { service } = await load({
+      serverUrl: "https://sawyer.getbb.app",
+      fetch: () => ({ status: 200, body: { grants } }),
+    });
+    expect(await service.connection(id)).toEqual({
+      remoteUrl,
+      authorized: false,
+    });
+    grants.push(grant);
+    expect(await service.connection(id)).toEqual({
+      remoteUrl,
+      authorized: true,
+    });
+    grants.pop();
+    expect(await service.connection(id)).toEqual({
+      remoteUrl,
+      authorized: false,
+    });
   });
 
   it("revokes a grant and reports an unknown id as a failure", async () => {

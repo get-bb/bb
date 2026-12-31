@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugins",
-  "version": "1.0.0-rc.8",
+  "version": "1.0.0-rc.9",
   "description": "The services of bb's own plugins, for plugins that use or extend them",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
@@ -44,6 +44,16 @@
       "types": "./dist/skills.d.ts",
       "default": "./dist/skills.js"
     },
+    "./connect": {
+      "source": "./src/connect.ts",
+      "types": "./dist/connect.d.ts",
+      "default": "./dist/connect.js"
+    },
+    "./mcp": {
+      "source": "./src/mcp.ts",
+      "types": "./dist/mcp.d.ts",
+      "default": "./dist/mcp.js"
+    },
     "./account": {
       "source": "./src/account.ts",
       "types": "./dist/account.d.ts",
@@ -81,9 +91,11 @@
     "bb-plugin-account-pool": "workspace:*",
     "bb-plugin-bb--git": "workspace:*",
     "bb-plugin-bb--github-pr-status": "workspace:*",
+    "bb-plugin-bb--mcp": "workspace:*",
     "bb-plugin-bb--provider-usage": "workspace:*",
     "bb-plugin-bb--skills": "workspace:*",
     "bb-plugin-bb-account": "workspace:*",
+    "bb-plugin-connect": "workspace:*",
     "bb-plugin-provider-retry": "workspace:*",
     "bb-plugin-tasks": "workspace:*",
     "esbuild": "^0.28.2",
