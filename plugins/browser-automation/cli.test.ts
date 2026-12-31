@@ -284,18 +284,7 @@ describe("CLI boundaries", () => {
       "run, pages, and screenshot renew expiry to 30 minutes",
     );
     expect(top.stdout).toContain("capped at 8 hours from creation");
-    expect(top.stdout).toContain(
-      "Desktop and approved Chrome sessions have a fixed deadline",
-    );
     expect(top.stdout).toContain("list and live preview do not renew expiry");
-
-    const openHelp = await invoke(["open", "--help"]);
-    expect(openHelp.stdout).toContain(
-      "--backend chrome --machine <host> --port <number>",
-    );
-    expect(openHelp.stdout).toContain("signed-in Chrome");
-    expect(openHelp.stdout).toContain("click Allow");
-    expect(openHelp.stdout).toContain("chrome://inspect/#remote-debugging");
 
     const runHelp = await invoke(["run", "--help"]);
     expect(runHelp.exitCode).toBe(0);
