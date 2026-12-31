@@ -592,7 +592,7 @@ describe("NotificationHub", () => {
     hub.subscribe(socket, { kind: "system" });
     hub.subscribe(socket, { kind: "host-list" });
 
-    hub.stopClientChangeNotifications();
+    hub.beginShutdown();
     hub.notifySystem(["provider-registrations-changed"]);
     hub.notifyHost("host-1", ["provider-model-catalog-changed"]);
 
