@@ -508,6 +508,15 @@ export class ScrollPositionKeeper {
     };
   }
 
+  private recordInputScroll(scrollTop: number): void {
+    this.extendInput(SESSION_EXTENSION_MS);
+    if (this.touching || this.pointerDown) this.gestureScrolled = true;
+    this.ownScrollTop = scrollTop;
+    this.scrollMovedAt = window.performance.now();
+    this.userScrolled = true;
+    this.pendingRestore = null;
+  }
+
   handleScroll(): void {
     const scrollElement = this.options.getScrollElement();
     if (scrollElement === null) return;
@@ -531,12 +540,7 @@ export class ScrollPositionKeeper {
         return;
       }
     }
-    this.extendInput(SESSION_EXTENSION_MS);
-    if (this.touching || this.pointerDown) this.gestureScrolled = true;
-    this.ownScrollTop = scrollTop;
-    this.scrollMovedAt = window.performance.now();
-    this.userScrolled = true;
-    this.pendingRestore = null;
+    this.recordInputScroll(scrollTop);
     const movedDown = previous === null || scrollTop > previous;
     const position = this.position;
     if (position.kind === "anchor" && previous !== null) {
@@ -604,6 +608,7 @@ export class ScrollPositionKeeper {
     urgent = true,
   ): void {
     const scrollTop = scrollElement.scrollTop;
+    const atPreviousEnd = this.isAtEnd(scrollTop);
     const max = this.refreshExtent(scrollElement);
     const width = scrollElement.clientWidth;
     const widthChanged =
@@ -624,7 +629,17 @@ export class ScrollPositionKeeper {
       !this.isInputSession() &&
       this.followsUnexplainedScroll() &&
       !clampedToEnd;
-    if (navigated) {
+    const scrolledAwayFromEnd =
+      movement < 0 &&
+      this.position.kind === "bottom" &&
+      this.isInputSession() &&
+      !atPreviousEnd &&
+      !this.isAtEnd(scrollTop) &&
+      !clampedToEnd;
+    if (scrolledAwayFromEnd) {
+      this.recordInputScroll(scrollTop);
+      this.setPosition(this.capture(scrollElement) ?? FREE);
+    } else if (navigated) {
       this.userScrolled = true;
       this.pendingRestore = null;
       this.scrollMovedAt = window.performance.now();
