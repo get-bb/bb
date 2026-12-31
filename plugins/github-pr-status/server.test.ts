@@ -481,6 +481,184 @@ describe("GitHub PR Status server", () => {
     });
   });
 
+  describe("oversized turn history", () => {
+    const tooLarge = new HttpError({
+      status: 413,
+      code: "event_data_too_large",
+      message: "Event page too large",
+      body: null,
+    });
+    type Page = Parameters<BbPluginApi["sdk"]["threads"]["events"]["list"]>[0];
+    const thread = makeThreadResponse({ environmentId: "env-1" });
+
+    const MiB = 1024 * 1024;
+    const fiveMiB = "x".repeat(5 * MiB);
+
+    async function scanLongTurn(outputs: string[], ghSeq?: number) {
+      const { harness } = await setup({});
+      vi.useFakeTimers();
+      const rows = Array.from({ length: 1000 }, (_, index) => {
+        const seq = 1000 - index;
+        if (seq === 1)
+          return { seq, type: "client/turn/requested", data: {} } as const;
+        const item = {
+          type: "commandExecution",
+          command: seq === ghSeq ? "gh pr view" : "pwd",
+          aggregatedOutput: outputs[index] ?? "",
+        };
+        return {
+          seq,
+          type: seq === 2 ? "item/started" : "item/completed",
+          data: { item },
+        } as const;
+      });
+      const limits: number[] = [];
+      harness.sdk.stub(
+        "threads.events.list",
+        async ({ limit, beforeSeq, types, order }: Page) => {
+          expect(order).toBe("desc");
+          limits.push(Number(limit));
+          const page = rows
+            .filter(
+              (row) =>
+                row.seq < Number(beforeSeq ?? 1001) &&
+                types?.includes(row.type),
+            )
+            .slice(0, Number(limit));
+          const bytes = page.reduce(
+            (sum, row) => sum + (row.data.item?.aggregatedOutput.length ?? 0),
+            0,
+          );
+          if (bytes > 8 * MiB) throw tooLarge;
+          return page;
+        },
+      );
+      const { errors } = await harness.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: null,
+      });
+      expect(errors).toEqual([]);
+      await vi.advanceTimersByTimeAsync(250);
+      const checks = harness.experimental_hostRpcCalls.map(
+        (call) => call.method,
+      );
+      await harness.dispose();
+      return { limits, checks };
+    }
+
+    it("reads a normal 1000-event turn in ten full pages", async () => {
+      const { limits, checks } = await scanLongTurn([]);
+      expect(limits).toEqual(Array(10).fill(100));
+      expect(checks).toEqual([]);
+    });
+
+    it("returns to full pages after separating two 5 MiB completions", async () => {
+      const { limits, checks } = await scanLongTurn([fiveMiB, fiveMiB]);
+      expect(limits.length).toBeLessThanOrEqual(20);
+      expect(limits.slice(-10)).toEqual(Array(10).fill(100));
+      expect(checks).toEqual([]);
+    });
+
+    it("finds gh in an early completion after two large recent ones", async () => {
+      const { limits, checks } = await scanLongTurn([fiveMiB, fiveMiB], 3);
+      expect(limits.length).toBeLessThanOrEqual(20);
+      expect(checks).toEqual([VIEWS]);
+    });
+
+    it.each([
+      { command: "gh pr view", ghSeq: 1000 },
+      { command: "pwd", ghSeq: undefined },
+    ])(
+      "checks once when an unreadable completion hides $command despite a readable pwd start",
+      async ({ ghSeq }) => {
+        const { limits, checks } = await scanLongTurn(
+          ["x".repeat(9 * MiB)],
+          ghSeq,
+        );
+        expect(checks).toEqual([VIEWS]);
+        expect(limits.length).toBeLessThanOrEqual(7);
+      },
+    );
+
+    it("bounds retries across pages of individually readable large events", async () => {
+      const { limits, checks } = await scanLongTurn(Array(100).fill(fiveMiB));
+      expect(limits.length).toBeLessThanOrEqual(24);
+      expect(checks).toEqual([VIEWS]);
+    });
+
+    it.each(["gh pr view", "pwd"])(
+      "stops at the current turn on a readable retry: %s",
+      async (command) => {
+        const { harness } = await setup({});
+        vi.useFakeTimers();
+        harness.sdk.stub(
+          "threads.events.list",
+          async ({ types, limit }: Page) => {
+            if (Number(limit) > 3) throw tooLarge;
+            expect(types).toContain("client/turn/requested");
+            expect(types).toContain("item/completed");
+            const start = (seq: number, cmd: string) => ({
+              seq,
+              type: "item/started",
+              data: { item: { type: "toolCall", arguments: { cmd } } },
+            });
+            return [
+              start(4, command),
+              { seq: 3, type: "client/turn/requested", data: {} },
+              start(2, "gh pr list"),
+            ];
+          },
+        );
+        const { errors } = await harness.emitThreadEvent("thread.failed", {
+          thread,
+          error: "stopped",
+        });
+        expect(errors).toEqual([]);
+        await vi.runOnlyPendingTimersAsync();
+        expect(harness.experimental_hostRpcCalls).toHaveLength(
+          command === "pwd" ? 0 : 1,
+        );
+        await harness.dispose();
+      },
+    );
+
+    it("checks once when even a single event cannot be read", async () => {
+      const { harness } = await setup({});
+      harness.sdk.stub("threads.events.list", async () => {
+        throw tooLarge;
+      });
+      const { errors } = await harness.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: null,
+      });
+      expect(errors).toEqual([]);
+      await vi.waitFor(() =>
+        expect(harness.experimental_hostRpcCalls).toHaveLength(1),
+      );
+      await harness.dispose();
+    });
+
+    it.each([413, 500])("propagates an unrelated HTTP %i", async (status) => {
+      const { harness } = await setup({});
+      const failure = new HttpError({
+        status,
+        code: status === 413 ? "other" : "event_data_too_large",
+        message: "Unexpected failure",
+        body: null,
+      });
+      harness.sdk.stub("threads.events.list", async () => {
+        throw failure;
+      });
+      const { errors } = await harness.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: null,
+      });
+      expect(errors).toEqual([failure]);
+      expect(harness.sdk.callsTo("threads.events.list")).toHaveLength(1);
+      await harness.dispose();
+    });
+  });
+
   it("leaves unwatched environments alone after a turn that did not run gh", async () => {
     const fake = await setup({
       subscribe: () => () => {},
