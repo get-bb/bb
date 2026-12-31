@@ -12,7 +12,9 @@ function File({
   file: Attachments["files"][number];
 }) {
   const [failed, setFailed] = useState(false);
-  return file.preview && !failed ? (
+  if (failed)
+    return <span>Couldn’t load {file.name}. Open it in Grok Bot.</span>;
+  return file.preview ? (
     <a href={src} target="_blank" rel="noreferrer">
       <img
         loading="lazy"

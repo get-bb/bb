@@ -116,6 +116,12 @@ export function store(db: Database.Database) {
           "Already connected. Use the existing bb thread for this bot.",
         );
     },
+    describe(thread: string, b: Binding) {
+      db.prepare("UPDATE rooms SET data=? WHERE thread=?").run(
+        JSON.stringify(binding.parse(b)),
+        thread,
+      );
+    },
     seen: (thread: string, message: string) =>
       !!hasMessage.get(thread, message),
     sent: (thread: string, token: string) => !!hasToken.get(thread, token),

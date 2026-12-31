@@ -15,6 +15,19 @@ const count = int64.default(0);
 const words = z.string().default("");
 const flag = z.boolean().default(false);
 
+const colors: Record<string, string> = {
+  brown: "#a27952",
+  red: "#ff3e51",
+  orange: "#ff781c",
+  yellow: "#ffaf38",
+  lemon: "#ffd400",
+  green: "#00c972",
+  cyan: "#1cc3b0",
+  blue: "#2a92fe",
+  violet: "#a97efe",
+  magenta: "#ff5eb1",
+  gray: "#959595",
+};
 const agents = z.object({
   agents: z
     .array(
@@ -23,7 +36,7 @@ const agents = z.object({
         id: words,
         name: words,
         title: words,
-        subtitle: words,
+        description: words,
         avatarColor: words,
         kind: words,
         viewerSessionId: words,
@@ -119,8 +132,8 @@ export function client(
           bot: {
             id,
             name: a.name,
-            detail: a.title || a.subtitle || null,
-            color: /^#[0-9a-f]{6}$/i.test(a.avatarColor) ? a.avatarColor : null,
+            detail: (a.title || a.description).trim().slice(0, 300) || null,
+            color: colors[a.avatarColor] ?? null,
           },
         },
       ];
@@ -307,7 +320,10 @@ export function client(
         { ...own(b), paths: [path] },
       );
       const url = reads.find((r) => r.path === path)?.url;
-      if (!url) throw new GrokBotError("This file is no longer available.");
+      if (!url)
+        throw new GrokBotError(
+          "This file is only on the bot’s computer. Open it in Grok Bot.",
+        );
       return download(url, request, active);
     },
     async watch(

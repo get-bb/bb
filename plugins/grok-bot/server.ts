@@ -10,6 +10,7 @@ import {
 } from "@get-bb/plugin";
 import { cliCommand, defineCli, definePlugin } from "@get-bb/plugin/server";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   bootstrap,
   fileId,
@@ -117,11 +118,29 @@ export default definePlugin({
       });
       return client(session, AbortSignal.any([ctx.signal, signal]));
     }
+    async function readBots() {
+      const bots = await (await api(ctx.signal)).list();
+      const who = await ownerId();
+      const session = await auth.read();
+      for (const thread of rooms.threads()) {
+        const b = rooms.get(thread, who)?.binding;
+        const bot = b && bots.find((found) => found.id === b.bot.id);
+        if (!bot || !matches(b, session) || isDeepStrictEqual(bot, b.bot))
+          continue;
+        rooms.describe(thread, { ...b, bot });
+        provided.refresh("profile", thread);
+        const old = b.bot.name.slice(0, 120);
+        const title = bot.name.slice(0, 120);
+        if (title !== old && (await ctx.threads.get(thread)).title === old)
+          await ctx.threads.update(thread, { title });
+      }
+      return bots;
+    }
     async function list(): Promise<Bot[]> {
       await ctx.people.requireOwner();
       if (!auth.status().connected) return [];
       try {
-        return await (await api(ctx.signal)).list();
+        return await readBots();
       } catch (e) {
         throw new Error(reason(e));
       }
@@ -490,10 +509,15 @@ export default definePlugin({
       refresh(thread.id);
     });
     ctx.background.service("sync", async (run) => {
+      let nextProfiles = 0;
       while (!run.signal.aborted) {
         const current = runner;
         if (current && auth.status().connected) {
           live.tick();
+          if (rooms.threads().length && nextProfiles <= Date.now()) {
+            nextProfiles = Date.now() + 30 * 60_000;
+            void readBots().catch(() => {});
+          }
           const ids = rooms.threads().filter((t) => !paused.has(t));
           for (let i = 0; i < ids.length && !run.signal.aborted; i += 4)
             await Promise.all(ids.slice(i, i + 4).map((t) => current.poll(t)));

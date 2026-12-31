@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { getThread } from "@bb/db";
 import { expect, it, vi } from "vitest";
 import { pluginDirectory } from "../../src/services/plugins/plugin-directory.js";
 import { listConfiguredSystemProviderInfos } from "../../src/services/system/execution-options.js";
@@ -42,10 +43,17 @@ function backend() {
     row.body = { ...row.body, ...change };
     row.updatedSeq = ++clock;
   };
+  const bot = {
+    agentId: "leaf",
+    name: "Leaf",
+    viewerSessionId: "s1",
+    description: "Finds tables",
+    avatarColor: "magenta",
+  };
   const handlers: Record<string, (input: Record<string, never>) => object> = {
     ListGrokBotAgents: () => ({
       agents: [
-        { agentId: "leaf", name: "Leaf", viewerSessionId: "s1" },
+        bot,
         { agentId: "room", name: "Room", kind: "GROK_BOT_AGENT_KIND_ROOM" },
       ],
     }),
@@ -92,7 +100,7 @@ function backend() {
       ],
     }),
   };
-  return { rows, sent, state, user, reply, edit, add, handlers };
+  return { bot, rows, sent, state, user, reply, edit, add, handlers };
 }
 
 it("links a bot through the experiment and syncs both sides once", async () => {
@@ -174,7 +182,9 @@ it("links a bot through the experiment and syncs both sides once", async () => {
         (p) => p.id === pluginId,
       ),
     ).toBe(false);
-    expect(await call("list")).toMatchObject([{ id: "leaf", name: "Leaf" }]);
+    expect(await call("list")).toEqual([
+      { id: "leaf", name: "Leaf", detail: "Finds tables", color: "#ff5eb1" },
+    ]);
 
     const { threadId } = await call<{ threadId: string }>("add", "leaf");
     expect(await call("add", "leaf")).toEqual({ threadId });
@@ -253,6 +263,14 @@ it("links a bot through the experiment and syncs both sides once", async () => {
     await expect(
       call("choose", threadId, { messageId: "ask", selection: 1 }),
     ).rejects.toThrow();
+
+    Object.assign(remote.bot, { name: "Fern", avatarColor: "green" });
+    await call("list");
+    expect(await call("profile", threadId)).toMatchObject({
+      name: "Fern",
+      color: "#00c972",
+    });
+    expect(getThread(harness.db, threadId)?.title).toBe("Fern");
 
     remote.state.failNextSend = true;
     await send(harness, threadId, "uncertain");

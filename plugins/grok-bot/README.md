@@ -15,6 +15,9 @@ time. It doesn't need the desktop app, and never reads its files or sign-in.
 4. Archive the thread to pause sync, restore it to resume. Deleting it leaves
    the conversation in Grok Bot untouched.
 
+Add as many bots as you like. Each has its own thread, name and color, and they
+sync and reply independently.
+
 The `bb grok-bot` command does the same. See [the skill](skills/grok-bot/SKILL.md).
 
 ## How it works
@@ -30,7 +33,8 @@ The `bb grok-bot` command does the same. See [the skill](skills/grok-bot/SKILL.m
 - Purchases, bookings, approvals, forms and secret requests must be answered in
   Grok Bot. bb shows a note instead.
 - Files are fetched on demand, up to 20 MiB, for people who can see the thread.
-  Signed URLs and file paths stay on the server.
+  Signed URLs and file paths stay on the server. Some older files exist only on
+  the bot's computer, which bb can't reach. bb says to open those in Grok Bot.
 
 ## Limits and privacy
 
