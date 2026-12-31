@@ -4,6 +4,7 @@ import {
   cookieScope,
   type ImportedCookie,
 } from "./cookie-database.js";
+import { isMacPrivacyDenial } from "./sources.js";
 
 const APPLE_EPOCH_OFFSET_SECONDS = 978_307_200;
 const COOKIE_PAGE_HEADER_SIZE = 12;
@@ -102,22 +103,13 @@ export function parseBinaryCookies(buffer: Buffer): ImportedCookie[] {
   return cookies;
 }
 
-function isPermissionDenied(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "EPERM"
-  );
-}
-
 export async function safariAccessDenied(cookiePath: string): Promise<boolean> {
   try {
     const handle = await open(cookiePath, "r");
     await handle.close();
     return false;
   } catch (error) {
-    return isPermissionDenied(error);
+    return isMacPrivacyDenial(error);
   }
 }
 
@@ -129,7 +121,7 @@ export async function readSafariCookies(
     contents = await readFile(cookiePath);
   } catch (error) {
     throw new BrowserImportError(
-      isPermissionDenied(error) ? "needsFullDiskAccess" : "readFailed",
+      isMacPrivacyDenial(error) ? "needsFullDiskAccess" : "readFailed",
       `Could not read Safari cookies at ${cookiePath}`,
       { cause: error },
     );
