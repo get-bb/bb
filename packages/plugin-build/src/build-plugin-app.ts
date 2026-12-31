@@ -292,24 +292,42 @@ function appSourceWarnings(source: string): string[] {
   return [...warnings, ...retiredSdkMemberWarnings(source)];
 }
 
-async function appInputWarnings(
-  metafile: Metafile,
+function appInputPaths(metafile: Metafile, rootDir: string): string[] {
+  return Object.keys(metafile.inputs)
+    .filter(
+      (input) =>
+        !input.startsWith(`${SHIM_NAMESPACE}:`) &&
+        !input.startsWith(`${ZOD_LOCALE_STUB_NAMESPACE}:`) &&
+        !input.startsWith("(disabled):"),
+    )
+    .map((input) => resolve(rootDir, input));
+}
+
+export async function appInputWarnings(
+  paths: readonly string[],
   rootDir: string,
+  readSource = (path: string) => readFile(path, "utf8"),
 ): Promise<string[]> {
-  const warnings = await Promise.all(
-    Object.keys(metafile.inputs).map(async (input) => {
-      if (
-        !/\.[cm]?[jt]sx?$/u.test(input) ||
-        input.startsWith("(") ||
-        /^[\w-]{2,}:/u.test(input)
-      )
-        return [];
-      const path = resolve(rootDir, input);
-      if (path.includes(`${sep}node_modules${sep}`)) return [];
-      return appSourceWarnings(await readFile(path, "utf8"));
-    }),
+  const sources = paths.filter(
+    (path) =>
+      /\.[cm]?[jt]sx?$/u.test(path) &&
+      !path.includes(`${sep}node_modules${sep}`),
   );
-  return warnings.flat();
+  const warnings: string[] = [];
+  const batchSize = 16;
+  for (let i = 0; i < sources.length; i += batchSize) {
+    const batch = sources.slice(i, i + batchSize);
+    const results = await Promise.all(
+      batch.map(async (path) =>
+        appSourceWarnings(await readSource(path)).map(
+          (message) =>
+            `${relative(rootDir, path).split(sep).join("/")}: ${message}`,
+        ),
+      ),
+    );
+    warnings.push(...results.flat());
+  }
+  return warnings;
 }
 
 export function runtimeShimPlugin(
@@ -603,26 +621,6 @@ async function buildTailwindCss(
   );
 }
 
-async function bundledInputPaths(
-  metafile: Metafile,
-  absWorkingDir: string,
-): Promise<Set<string>> {
-  const paths = new Set<string>();
-  await Promise.all(
-    Object.keys(metafile.inputs).map(async (input) => {
-      if (
-        input.startsWith(`${SHIM_NAMESPACE}:`) ||
-        input.startsWith(`${ZOD_LOCALE_STUB_NAMESPACE}:`) ||
-        input.startsWith("(")
-      ) {
-        return;
-      }
-      paths.add(await realpath(resolve(absWorkingDir, input)));
-    }),
-  );
-  return paths;
-}
-
 function outputRuntimeSlots(inputs: Record<string, unknown>): string[] {
   const prefix = `${SHIM_NAMESPACE}:`;
   const slots: string[] = [];
@@ -874,9 +872,8 @@ export async function buildPluginApp(
           ? warning.text
           : `${warning.location.file}:${warning.location.line}: ${warning.text}`,
       );
-    migrationWarnings.push(
-      ...(await appInputWarnings(bundle.metafile, rootDir)),
-    );
+    const inputPaths = appInputPaths(bundle.metafile, rootDir);
+    migrationWarnings.push(...(await appInputWarnings(inputPaths, rootDir)));
     const builtJs = (
       await Promise.all(
         [PLUGIN_APP_ENTRY_FILE, ...graph.chunks].map((file) =>
@@ -906,7 +903,7 @@ export async function buildPluginApp(
     const authoredCss = authoredCssParts.join("\n");
     const bundledInputs: ReadonlySet<string> =
       dependencySources.length > 0
-        ? await bundledInputPaths(bundle.metafile, rootDir)
+        ? new Set(await Promise.all(inputPaths.map((path) => realpath(path))))
         : new Set();
     const tailwindCss = (
       await buildTailwindCss(

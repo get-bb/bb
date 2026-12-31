@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { build, context } from "esbuild";
 import {
+  appInputWarnings,
   buildPluginApp,
   hostProvidesPackageVersion,
   sharedUiRuntimeModuleFor,
@@ -436,6 +437,26 @@ describe("plugin app runtime shim", () => {
     expect(warnings[0]).toContain('data-bb-plugin="roots"');
   });
 
+  it("bounds concurrent source reads and keeps warnings in input order", async () => {
+    const paths = Array.from({ length: 40 }, (_, i) => `page${i}.ts`);
+    let active = 0;
+    let peak = 0;
+    const warnings = await appInputWarnings(paths, ".", async (path) => {
+      peak = Math.max(peak, ++active);
+      if (path === paths[0]) await Promise.resolve();
+      await Promise.resolve();
+      active--;
+      return path === paths[0]
+        ? "app.slots.threadPanelAction({})"
+        : "app.slots.experimental_threadHeaderAction({})";
+    });
+
+    expect(peak).toBeLessThanOrEqual(16);
+    expect(warnings).toHaveLength(paths.length);
+    expect(warnings[0]).toContain("threadPanelAction");
+    expect(warnings.at(-1)).toContain("experimental_threadHeaderAction");
+  });
+
   it("builds retired tab registrations alongside retired hooks and returns migration warnings", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bb-plugin-legacy-tabs-"));
     tempDirs.push(dir);
@@ -443,6 +464,7 @@ describe("plugin app runtime shim", () => {
       join(dir, "package.json"),
       JSON.stringify({
         name: "bb-plugin-legacy-tabs-fixture",
+        browser: { "./disabled.ts": false },
         version: "0.0.0",
         bb: {
           name: "Legacy tabs",
@@ -457,6 +479,15 @@ describe("plugin app runtime shim", () => {
       join(dir, "server.ts"),
       "export default function plugin() {}\n",
     );
+    await mkdir(join(dir, "(routes)"));
+    await writeFile(
+      join(dir, "(routes)", "page.ts"),
+      "export function register(app, component) { app.slots.threadPanelAction({ id: 'legacy', title: 'Legacy', component }); }",
+    );
+    await writeFile(
+      join(dir, "disabled.ts"),
+      "app.slots.threadPanelAction({});",
+    );
     const dep = join(dir, "node_modules", "legacy");
     await mkdir(dep, { recursive: true });
     await writeFile(
@@ -467,10 +498,12 @@ describe("plugin app runtime shim", () => {
       join(dir, "app.ts"),
       `import { definePluginApp, experimental_useSidebarThreadPullRequest } from "@get-bb/plugin-sdk/app";
       import "legacy";
+      import "./disabled.ts";
+      import { register } from "./(routes)/page";
       export const options = { invalidates: true };
       const component = () => experimental_useSidebarThreadPullRequest("thread").pullRequest;
       export default definePluginApp((app) => {
-        app.slots.threadPanelAction({ id: "legacy", title: "Legacy", component });
+        register(app, component);
         app.slots.experimental_threadHeaderAction({ id: "chip", title: "Chip", component });
         app.slots.navPanel({ id: "board", title: "Board", icon: "Info", path: "board", component, fixedTabs: [{ id: "fixed", title: "Fixed", icon: "Info", component }] });
       });`,
@@ -489,6 +522,9 @@ describe("plugin app runtime shim", () => {
       "experimental_threadHeaderAction",
     );
     expect(warnings).toHaveLength(4);
+    expect(warnings).toContainEqual(
+      expect.stringContaining("(routes)/page.ts: threadPanelAction is retired"),
+    );
     expect(warnings).toContainEqual(
       expect.stringMatching(
         /^app\.ts:1: experimental_useSidebarThreadPullRequest/u,
