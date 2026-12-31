@@ -78,35 +78,44 @@ it("groups contiguous activity per turn without swallowing messages or preloaded
   ]);
 });
 
-it("keeps approvals, background controls, notices, failures and interruptions out of disclosures", () => {
+it("keeps input requests, live controls and notices visible, but hides failed work in hidden mode", () => {
   const script = {
     itemId: "task",
     jobId: "j_42",
     status: "pending" as const,
     completedAt: null,
   };
+  const failures: TimelineRow[] = [
+    commandRow({ command: "run", approvalStatus: "denied" }),
+    commandRow({ command: "run", exitCode: 1 }),
+    { ...delegationRow(), backgroundScript: { ...script, status: "error" } },
+    delegationRow({ status: "error", childRows: [toolRow()] }),
+    toolRow({ status: "error" }),
+    toolRow({ status: "interrupted" }),
+  ];
   const controls: TimelineRow[] = [
     approvalRow({}),
     questionRow({}),
     toolRow({ approvalStatus: "waiting_for_approval" }),
-    commandRow({ command: "run", approvalStatus: "denied" }),
-    commandRow({ command: "run", exitCode: 1 }),
     backgroundScriptRow({
       stoppable: true,
       taskStatus: "running",
       status: "pending",
     }),
     { ...delegationRow(), backgroundScript: script },
-    { ...delegationRow(), backgroundScript: { ...script, status: "error" } },
-    toolRow({ status: "error" }),
     systemRow({ operationKind: "warning" }),
     systemRow({ operationKind: "thread-interrupted" }),
     systemRow({ systemKind: "error", status: "error" }),
   ];
-  for (const control of controls) {
-    const rows = group([tool, control, thought]).rows;
+  for (const row of [...controls, ...failures]) {
+    const rows = group([tool, row, thought]).rows;
     expect(rows).toHaveLength(3);
-    expect(rows[1]).toBe(control);
+    expect(rows[1]).toBe(row);
+  }
+  for (const failure of failures) {
+    expect(hiddenTimeline([tool, failure, reply]).rows).toEqual([reply]);
+  }
+  for (const control of controls) {
     const expected =
       control.kind === "work" && control.workKind === "delegation"
         ? { ...control, childRows: [] }
@@ -206,7 +215,16 @@ it("shows only the footer during hidden work and no trace after completion", () 
   expect(screen.getByText("Typing")).toBe(indicator);
   expect(container.textContent).not.toMatch(/Inspect|Working|Thinking/);
   expect(container.querySelector('[data-timeline-row-id="read"]')).toBeNull();
-  rerender(view([prompt, thought, tool, reply]));
+  const failed = toolRow({
+    id: "failed",
+    toolName: "codemode",
+    status: "error",
+    presentation: {
+      icon: { glyph: "Code" },
+      label: { pending: "Inspect jobs", completed: "Inspect jobs" },
+    },
+  });
+  rerender(view([prompt, thought, tool, failed, reply]));
   expect(screen.getByText("Please check")).toBeTruthy();
   expect(screen.getByText("Here is the answer.")).toBeTruthy();
   expect(container.textContent).not.toMatch(
