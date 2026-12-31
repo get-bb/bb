@@ -38,6 +38,22 @@ import {
   parseFirefoxProfiles,
 } from "../src/browser-import/sources.js";
 
+const privacy = vi.hoisted(() => ({ blockedRoot: "" }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...fs,
+    readdir: async (...args: Parameters<typeof fs.readdir>) => {
+      if (args[0] === privacy.blockedRoot)
+        throw Object.assign(new Error("Operation not permitted"), {
+          code: "EPERM",
+        });
+      return fs.readdir(...args);
+    },
+  };
+});
+
 const fixtureBrowserStorageNames = async () =>
   new Set(["unlisted", "direct", "broken", "lookalike"]);
 
@@ -375,6 +391,44 @@ describe("browser cookie readers", () => {
         { cookies: { set: vi.fn(), flushStore: vi.fn() } },
       ),
     ).toEqual({ ok: false, reason: "unknownSource" });
+  });
+
+  it("distinguishes a macOS-protected Chrome profile from a missing browser and rechecks access", async () => {
+    const root = join(
+      directory,
+      "Library",
+      "Application Support",
+      "Google",
+      "Chrome",
+    );
+    await mkdir(join(root, "Default"), { recursive: true });
+    createChromiumCookieDatabase(join(root, "Default", "Cookies"), 24, []);
+    const service = createBrowserImportService({
+      context: { platform: "darwin", home: directory },
+      listBrowserStorageNames: fixtureBrowserStorageNames,
+    });
+    privacy.blockedRoot = root;
+    try {
+      const sources = await service.listSources();
+      expect(sources.find((s) => s.id === "chrome")).toMatchObject({
+        unavailable: "needsFullDiskAccess",
+        profiles: [],
+      });
+      expect(sources.find((s) => s.id === "chromium")?.unavailable).toBe(
+        "notInstalled",
+      );
+      await expect(
+        service.importCookies(
+          { sourceId: "chrome", sourceProfileDirectory: "Default" },
+          { cookies: { set: vi.fn(), flushStore: vi.fn() } },
+        ),
+      ).resolves.toEqual({ ok: false, reason: "needsFullDiskAccess" });
+    } finally {
+      privacy.blockedRoot = "";
+    }
+    expect(
+      (await service.listSources()).find((s) => s.id === "chrome")?.profiles,
+    ).toMatchObject([{ directory: "Default", cookieCount: 0 }]);
   });
 
   it("keeps the known-browser fallback when application registration cannot be read", async () => {
