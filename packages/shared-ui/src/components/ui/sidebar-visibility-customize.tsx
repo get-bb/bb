@@ -26,6 +26,7 @@ export interface SidebarVisibilityItem {
   title: string;
   icon?: ReactNode;
   disabled?: boolean;
+  fixed?: boolean;
 }
 
 export interface SidebarActivationModifiers {
@@ -63,7 +64,10 @@ export function SidebarVisibilityCustomize({
   variant: "compact" | "card";
   visibleIds: readonly string[];
 }) {
-  const orderedIds = useMemo(() => items.map((item) => item.id), [items]);
+  const orderedIds = useMemo(
+    () => items.filter((item) => !item.fixed).map((item) => item.id),
+    [items],
+  );
   const visibleIdSet = useMemo(() => new Set(visibleIds), [visibleIds]);
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
@@ -98,7 +102,7 @@ export function SidebarVisibilityCustomize({
               key={item.id}
               item={item}
               checked={visibleIdSet.has(item.id)}
-              reorderDisabled={items.length < 2}
+              reorderDisabled={item.fixed || orderedIds.length < 2}
               onActivate={
                 onActivate
                   ? (event) => {
@@ -167,27 +171,36 @@ function SidebarCustomizeItem({
       data-sidebar-customize-item={item.id}
       data-plugin-nav-customize-item={isNavigation ? item.id : undefined}
     >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label={`Reorder ${item.title}`}
-        className={cn(
-          "relative z-10 flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-subtle-foreground/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing",
-          COARSE_POINTER_ROW_ACTION_SIZE_CLASS,
-          "hover:text-sidebar-foreground focus-visible:text-sidebar-foreground",
-        )}
-        onClick={(event) => event.stopPropagation()}
-        data-plugin-nav-customize-drag-handle={
-          isNavigation ? item.id : undefined
-        }
-      >
-        <Icon
-          name="DragDropVertical"
-          className={COARSE_POINTER_ICON_SIZE_CLASS}
+      {item.fixed ? (
+        <span
+          className={cn(
+            "size-6 shrink-0",
+            COARSE_POINTER_ROW_ACTION_SIZE_CLASS,
+          )}
         />
-      </button>
+      ) : (
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Reorder ${item.title}`}
+          className={cn(
+            "relative z-10 flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-subtle-foreground/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing",
+            COARSE_POINTER_ROW_ACTION_SIZE_CLASS,
+            "hover:text-sidebar-foreground focus-visible:text-sidebar-foreground",
+          )}
+          onClick={(event) => event.stopPropagation()}
+          data-plugin-nav-customize-drag-handle={
+            isNavigation ? item.id : undefined
+          }
+        >
+          <Icon
+            name="DragDropVertical"
+            className={COARSE_POINTER_ICON_SIZE_CLASS}
+          />
+        </button>
+      )}
       <button
         type="button"
         disabled={item.disabled}

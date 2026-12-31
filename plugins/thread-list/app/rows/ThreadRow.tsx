@@ -43,6 +43,7 @@ import { useThreadsHaveDraft } from "../list/sidebarDraftPresence.js";
 import { NO_HIDDEN_THREADS } from "../list/groupRollups.js";
 import { useSidebarProjectName } from "../model/use-sidebar-data.js";
 import {
+  sidebarShowArchivedAtom,
   sidebarShowProviderIconsAtom,
   sidebarShowRowMetadataAtom,
   threadRowActionsAtom,
@@ -375,6 +376,8 @@ function ThreadRowComponent({
     thread.id,
   );
   const showActive = isSelected || (isActive && !selectionHidesActive);
+  const inArchiveView = useAtomValue(sidebarShowArchivedAtom);
+  const showArchiveIcon = thread.archivedAt !== null && !inArchiveView;
   const labelTitle = thread.displayTitle;
   const crossProjectName = useSidebarProjectName(crossProjectId);
   const crossProjectLabel =
@@ -451,6 +454,7 @@ function ThreadRowComponent({
     rename.startEditingFromMenu();
   };
   const parentOptions = options.kind === "parent" ? options : null;
+  const stickyLevel = inArchiveView ? undefined : parentOptions?.stickyLevel;
   const isParentRow = parentOptions !== null;
   const isParentCollapsed = parentOptions?.isCollapsed ?? false;
   const childCount = parentOptions?.childCount ?? 0;
@@ -490,7 +494,7 @@ function ThreadRowComponent({
       "@container/thread-row",
     SIDEBAR_ROW_BASE_CLASS,
     LIST_HOVER_TRANSITION,
-    parentOptions?.stickyLevel === undefined && "relative",
+    stickyLevel === undefined && "relative",
     options.isCompact
       ? COARSE_POINTER_COMPACT_ROW_HEIGHT_CLASS
       : COARSE_POINTER_ROW_HEIGHT_CLASS,
@@ -561,7 +565,7 @@ function ThreadRowComponent({
 
   const rowContent = (
     <>
-      {parentOptions?.stickyLevel !== undefined && parentGuideLeft !== null ? (
+      {stickyLevel !== undefined && parentGuideLeft !== null ? (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-0.5 top-0 z-[1] w-px bg-border-hairline opacity-70"
@@ -643,7 +647,13 @@ function ThreadRowComponent({
                 "flex-1",
             )}
           >
-            {provider ? (
+            {showArchiveIcon ? (
+              <Icon
+                name="Archive"
+                aria-label="Archived"
+                className="mr-2 size-4 shrink-0 text-muted-foreground"
+              />
+            ) : provider ? (
               <ThreadRowProviderIcon
                 threadId={thread.id}
                 provider={provider}
@@ -659,6 +669,7 @@ function ThreadRowComponent({
               <span
                 className={cn(
                   "bb-thread-title",
+                  showArchiveIcon && "text-muted-foreground",
                   crossProjectLabel !== null && "min-w-0 truncate",
                 )}
                 title={labelTitle}
@@ -866,7 +877,7 @@ function ThreadRowComponent({
         ? handleRowClickCapture
         : undefined,
     onSplitDragPointerDown: isEditing ? undefined : onSplitDragPointerDown,
-    stickyLevel: parentOptions?.stickyLevel,
+    stickyLevel,
     style: rowStyle,
   });
 

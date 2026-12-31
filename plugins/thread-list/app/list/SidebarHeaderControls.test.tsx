@@ -16,6 +16,7 @@ import {
   renderSlot,
 } from "@get-bb/plugin/bb-only/testing/app";
 import {
+  sidebarThreadLifecyclesAtom,
   sidebarChronologicalSortAtom,
   sidebarOrganizationModeAtom,
   sidebarEnvironmentGroupingAtom,
@@ -43,6 +44,7 @@ function setup(
   compact = false,
 ) {
   const store = createStore();
+  store.set(sidebarThreadLifecyclesAtom, ["active"]);
   store.set(sidebarOrganizationModeAtom, organization);
   store.set(sidebarChronologicalSortAtom, "updated");
   store.set(sidebarSortDirectionAtom, "default");
@@ -252,25 +254,32 @@ describe("sidebar header controls", () => {
   });
 });
 
-it.each([
-  ["project", true],
-  ["chronological", false],
-  ["machine", false],
-] as const)(
-  "offers Filter only when it has something to filter (%s)",
-  async (organization, offered) => {
-    setup("Pinned", false, organization);
-    await openMenu();
-    expect(screen.queryByRole("menuitem", { name: "Filter" }) !== null).toBe(
-      offered,
-    );
-    if (!offered) return;
-    await openSubmenu("Filter");
-    expect(
-      await screen.findByRole("menuitemcheckbox", { name: "Empty projects" }),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("menuitemcheckbox", { name: "Archived" }),
-    ).toBeNull();
+it.each([false, true])(
+  "keeps at least one lifecycle selected in the filter (compact=%s)",
+  async (compact) => {
+    const { store } = setup("Pinned", false, "project", compact);
+    if (compact) {
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Pinned actions(?:;|$)/ }),
+      );
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Filter" }));
+    } else {
+      await openMenu();
+      await openSubmenu("Filter");
+    }
+    const active = await screen.findByRole("menuitemcheckbox", {
+      name: "Active",
+    });
+    fireEvent.click(active);
+    expect(store.get(sidebarThreadLifecyclesAtom)).toEqual(["active"]);
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Archived" }));
+    expect(store.get(sidebarThreadLifecyclesAtom)).toEqual([
+      "active",
+      "archived",
+    ]);
+    fireEvent.click(active);
+    expect(store.get(sidebarThreadLifecyclesAtom)).toEqual(["archived"]);
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Archived" }));
+    expect(store.get(sidebarThreadLifecyclesAtom)).toEqual(["archived"]);
   },
 );

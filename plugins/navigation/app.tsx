@@ -1,3 +1,5 @@
+import { NavigationHeader } from "./contract.js";
+import { showBack } from "./app/BackAction.js";
 import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { Rail, RailNewThreadButton } from "./app/Rail.js";
@@ -5,7 +7,9 @@ import { TopList } from "./app/TopList.js";
 
 export default definePlugin({
   inject: [Shell],
+  provides: [NavigationHeader],
   apply(ctx) {
+    ctx.provide(NavigationHeader, { showBack });
     ctx.shell.sidebarNavigation.add({
       id: "rail",
       title: "Rail",

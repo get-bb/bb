@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { showBack } from "./app/BackAction.js";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Badge, SidebarNavigationItem } from "@get-bb/plugin/ui";
 import type { ExperimentalSidebarNavigationProps } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 
-const app = await loadPluginApp(() => import("./app"));
+const app = await loadPluginApp(() => import("./app"), {
+  pluginId: "navigation",
+});
 const rail = app.experimentalSidebarNavigations.find(
   (registration) => registration.id === "rail",
 );
@@ -207,6 +216,32 @@ describe("Rail header", () => {
       { sidebarNavigation: { items, isShortcutModifierHeld } },
     );
   }
+
+  it("restores New thread after a secondary view releases the header", () => {
+    renderHeader([NEW_THREAD]);
+    const onBack = vi.fn();
+    const onVisibleChange = vi.fn();
+    let release: () => void = () => {};
+    act(() => {
+      release = showBack({
+        title: "Archived",
+        backLabel: "Back to threads",
+        onBack,
+        onVisibleChange,
+      });
+    });
+    try {
+      expect(screen.queryByRole("button", { name: /New thread/ })).toBeNull();
+      expect(screen.getByRole("heading", { name: "Archived" })).toBeDefined();
+      fireEvent.click(screen.getByRole("button", { name: "Back to threads" }));
+      expect(onBack).toHaveBeenCalledOnce();
+      expect(onVisibleChange).toHaveBeenLastCalledWith(true);
+    } finally {
+      act(() => release());
+    }
+    expect(onVisibleChange).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole("button", { name: /New thread/ })).toBeDefined();
+  });
 
   it("draws New thread even when it is hidden from the rail", () => {
     const view = renderHeader([{ ...NEW_THREAD, isVisible: false }, PLUGINS]);

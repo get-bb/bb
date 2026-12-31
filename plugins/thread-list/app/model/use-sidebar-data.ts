@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo } from "react";
 import { useAtomValue } from "jotai";
 import {
   sidebarShowArchivedAtom,
+  sidebarThreadLifecyclesAtom,
   sidebarOrganizationModeAtom,
   sidebarGroupThreadsByEnvironmentAtom,
   sidebarGroupByReadStatusAtom,
@@ -218,12 +219,14 @@ export function useSidebarProjectName(
 }
 
 function usePaginatesActiveThreads(): boolean {
+  const lifecycles = useAtomValue(sidebarThreadLifecyclesAtom);
   const mode = useAtomValue(sidebarOrganizationModeAtom);
   const groupEnvironments = useAtomValue(sidebarGroupThreadsByEnvironmentAtom);
   const groupUnread = useAtomValue(sidebarGroupByReadStatusAtom);
   const sort = useAtomValue(sidebarChronologicalSortAtom);
   const direction = useAtomValue(sidebarSortDirectionAtom);
   return (
+    !lifecycles.includes("archived") &&
     mode === "chronological" &&
     (sort === "updated" || sort === "none") &&
     direction !== "ascending" &&
@@ -233,14 +236,20 @@ function usePaginatesActiveThreads(): boolean {
 }
 
 export function useSidebarData() {
+  const lifecycles = useAtomValue(sidebarThreadLifecyclesAtom);
   const preferencesReady = usePreferencesReady();
   const paginateActive = usePaginatesActiveThreads();
   const state = ThreadsView.useSidebar({
+    lifecycles,
     enabled: preferencesReady,
     paginateActive,
   });
   return useMemo(
-    () => ({ ...getSidebarData(state), page: state.page }),
+    () => ({
+      ...getSidebarData(state),
+      archived: state.archived,
+      page: state.page,
+    }),
     [state],
   );
 }

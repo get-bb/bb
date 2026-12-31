@@ -1,3 +1,4 @@
+import { NavigationHeader } from "bb-plugin-navigation/contract";
 import {
   Workspace,
   Ui,
@@ -69,6 +70,7 @@ export default definePlugin({
     ThreadSections,
     ThreadsView,
   ],
+  optional: [NavigationHeader],
   apply(ctx) {
     ctx.threadsView.list.add({
       id: "thread-list",

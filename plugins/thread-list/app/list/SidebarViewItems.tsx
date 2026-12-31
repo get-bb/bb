@@ -15,6 +15,7 @@ import type { SidebarSectionId } from "../model/sidebar-section-id.js";
 import type { HeaderCreationActions } from "./SidebarHeaderControls.js";
 import { ThreadListVisibilityMenuItems } from "./ThreadListVisibility.js";
 import {
+  sidebarThreadLifecyclesAtom,
   sidebarOrganizationModeAtom,
   sidebarChronologicalSortAtom,
   sidebarSortDirectionAtom,
@@ -55,7 +56,6 @@ export function SidebarHeaderMenuContents({
   onPageChange: (page: SidebarViewPage | null) => void;
   children?: ReactNode;
 }) {
-  const organization = useAtomValue(sidebarOrganizationModeAtom);
   if (compact && page) {
     return (
       <>
@@ -87,11 +87,7 @@ export function SidebarHeaderMenuContents({
         [
           { page: "organize", label: "Organize", icon: "Layers" },
           { page: "sort", label: "Sort by", icon: "ArrowUpDown" },
-          ...(organization === "project"
-            ? ([
-                { page: "filter", label: "Filter", icon: "SlidersHorizontal" },
-              ] as const)
-            : []),
+          { page: "filter", label: "Filter", icon: "SlidersHorizontal" },
         ] as const
       ).map((item) =>
         compact ? (
@@ -140,6 +136,7 @@ export function SidebarHeaderMenuContents({
 }
 
 function SidebarViewItems({ page }: { page: SidebarViewPage }) {
+  const [lifecycles, setLifecycles] = useAtom(sidebarThreadLifecyclesAtom);
   const [organization, setOrganization] = useAtom(sidebarOrganizationModeAtom);
   const [sort, setSort] = useAtom(sidebarChronologicalSortAtom);
   const [savedDirection, setDirection] = useAtom(sidebarSortDirectionAtom);
@@ -161,19 +158,47 @@ function SidebarViewItems({ page }: { page: SidebarViewPage }) {
   if (page === "filter") {
     return (
       <DropdownMenuGroup aria-label="Filter">
-        <DropdownMenuItem
-          role="menuitemcheckbox"
-          aria-checked={showEmptyProjects}
-          onSelect={(event) => {
-            event.preventDefault();
-            setShowEmptyProjects(!showEmptyProjects);
-          }}
-        >
-          Empty projects
-          <span className="ml-auto inline-flex size-4 items-center justify-center">
-            {showEmptyProjects && <Icon name="Check" className="size-4" />}
-          </span>
-        </DropdownMenuItem>
+        {(["active", "archived"] as const).map((lifecycle) => {
+          const checked = lifecycles.includes(lifecycle);
+          const required = checked && lifecycles.length === 1;
+          return (
+            <DropdownMenuItem
+              key={lifecycle}
+              role="menuitemcheckbox"
+              aria-checked={checked}
+              title={required ? "Keep at least one filter selected" : undefined}
+              onSelect={(event) => {
+                event.preventDefault();
+                if (required) return;
+                setLifecycles(
+                  checked
+                    ? lifecycles.filter((value) => value !== lifecycle)
+                    : [...lifecycles, lifecycle],
+                );
+              }}
+            >
+              {lifecycle === "active" ? "Active" : "Archived"}
+              <span className="ml-auto inline-flex size-4 items-center justify-center">
+                {checked && <Icon name="Check" className="size-4" />}
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
+        {organization === "project" && (
+          <DropdownMenuItem
+            role="menuitemcheckbox"
+            aria-checked={showEmptyProjects}
+            onSelect={(event) => {
+              event.preventDefault();
+              setShowEmptyProjects(!showEmptyProjects);
+            }}
+          >
+            Empty projects
+            <span className="ml-auto inline-flex size-4 items-center justify-center">
+              {showEmptyProjects && <Icon name="Check" className="size-4" />}
+            </span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuGroup>
     );
   }

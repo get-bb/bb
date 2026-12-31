@@ -93,7 +93,7 @@ export function SidebarTopReserveRow({
         <SidebarHistoryNavigationControls
           onNavigate={closeOnMobile}
           className={cn(
-            "shrink-0",
+            "shrink-0 [[data-sidebar-body]:has([data-sidebar-back-header])_&]:hidden",
             usesDesktopChrome && MACOS_CHROME_CONTROL_NO_DRAG_CLASS,
           )}
         />

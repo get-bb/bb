@@ -136,6 +136,12 @@
       "connection": "method dd566f38af55"
     }
   },
+  "navigation/header": {
+    "version": "1.0",
+    "members": {
+      "showBack": "local 38576924f34f"
+    }
+  },
   "provider-retry": {
     "version": "1.1",
     "members": {

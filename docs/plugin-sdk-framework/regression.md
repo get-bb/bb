@@ -41,9 +41,10 @@ A plugin written with `@get-bb/plugin` runs through that package's own
   keyed read and parent-level edit, inherited results and exact refresh tags.
 - Thread List: rename the installation, migrate stored preferences, edit
   via the V1 client and CLI, reject a bad update and reset. Compare the
-  full snapshots, event origins and exact invalidations. `showArchived`
-  replaced `threadLifecycles` on purpose, so those two are left out of the
-  comparison; each version must still hide archived threads by default.
+  full snapshots, event origins and exact invalidations. The main list filter
+  (`threadLifecycles`) and separate archive view (`showArchived`) have not
+  always coexisted. Compare the remaining preferences and check that each
+  version hides archived threads by default.
 - Project checkout: refuse a busy branch switch, attach a shared checkout,
   deliver matching worker progress and ignore unrelated and late events.
 - Personal folder: create, refuse removal without a machine, then clean up.
