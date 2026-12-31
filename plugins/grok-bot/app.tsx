@@ -17,7 +17,8 @@ import {
   THREAD_INFO_SECTION_GROUPS,
   type MessageMetadataProps,
 } from "@get-bb/plugin/ui";
-import { GrokBot, type Bot } from "./contract";
+import { GrokBot } from "./contract";
+import { Avatar, LiveAvatar } from "./src/character";
 import { ChatMessage } from "./src/chat";
 import "./src/grok-bot.css";
 
@@ -26,17 +27,6 @@ const providerId = "bb--grok-bot";
 function useEnabled() {
   return (
     useObserve(useService(System).observe()).data?.experiments.grokBot === true
-  );
-}
-export function Avatar({ bot }: { bot?: Bot | null }) {
-  return (
-    <span
-      className="grok-bot-avatar"
-      style={bot?.color ? { background: bot.color } : undefined}
-      aria-hidden="true"
-    >
-      {bot ? [...bot.name.trim()][0]?.toUpperCase() : "G"}
-    </span>
   );
 }
 function Settings() {
@@ -229,17 +219,29 @@ export function Account() {
     </section>
   );
 }
-function LinkedFace({ threadId }: { threadId: string }) {
-  const { data } = useObserve(useService(GrokBot).profile(threadId));
+function LinkedFace({ threadId, live }: { threadId: string; live: boolean }) {
+  const service = useService(GrokBot);
+  const { data } = useObserve(service.profile(threadId));
+  const activity = useObserve(service.activity(threadId));
   return (
     <span className="grok-bot-face" title={data?.name ?? "Grok Bot"}>
-      <Avatar bot={data} />
+      {live && data ? (
+        <LiveAvatar bot={data} working={activity.data?.kind === "working"} />
+      ) : (
+        <Avatar bot={data} />
+      )}
     </span>
   );
 }
-function Face({ threadId }: { threadId?: string }) {
+function Face({
+  threadId,
+  live = false,
+}: {
+  threadId?: string;
+  live?: boolean;
+}) {
   return useEnabled() && threadId ? (
-    <LinkedFace threadId={threadId} />
+    <LinkedFace threadId={threadId} live={live} />
   ) : (
     <Avatar />
   );
@@ -381,7 +383,7 @@ export default definePlugin({
       ),
       threadHeader: ({ threadId }) => (
         <span className="grok-bot-header">
-          <Face threadId={threadId} />
+          <Face threadId={threadId} live />
         </span>
       ),
     });

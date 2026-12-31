@@ -35,7 +35,13 @@ it("reads frames split anywhere and stops at the end marker", async () => {
 });
 
 it("follows working and failed replies of linked bots only", async () => {
-  const bot = { id: "a", name: "A", detail: null, color: null };
+  const bot = {
+    id: "a",
+    name: "A",
+    detail: null,
+    shape: "blob" as const,
+    color: null,
+  };
   const binding = { bot, session: "", user: "u", team: null };
   let feed: ReadableStreamDefaultController<Uint8Array> | undefined;
   const watch = vi.fn(

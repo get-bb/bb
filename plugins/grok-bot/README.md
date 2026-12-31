@@ -36,6 +36,14 @@ The `bb grok-bot` command does the same. See [the skill](skills/grok-bot/SKILL.m
   Signed URLs and file paths stay on the server. Some older files exist only on
   the bot's computer, which bb can't reach. bb says to open those in Grok Bot.
 
+## Characters
+
+Each bot appears as its Grok Bot character, in its own shape and color. The one
+in the thread header blinks, moves more while the bot works, looks at your
+pointer and hops when clicked. It keeps still when the system asks for reduced
+motion. The drawings in `src/shapes.ts` are bb's own, made to
+resemble the app's. A bot with a custom picture shows its shape instead.
+
 ## Limits and privacy
 
 - The sign-in is kept in the plugin's server data directory, unencrypted (0600

@@ -12,6 +12,7 @@ import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
 import { Account, Activity } from "./app";
 import { GrokBot, type Link } from "./contract";
+import { LiveAvatar } from "./src/character";
 import { ChatMessage, Options } from "./src/chat";
 
 afterEach(cleanup);
@@ -24,7 +25,13 @@ async function mount(
   const options = { appContext: await load(), services };
   return renderSlot({ component }, {}, options);
 }
-const bot = { id: "leaf", name: "Leaf", detail: "Helper", color: null };
+const bot = {
+  id: "leaf",
+  name: "Leaf",
+  detail: "Helper",
+  shape: "blob" as const,
+  color: null,
+};
 
 it("registers its presentation, settings and info section", async () => {
   const app = await load();
@@ -135,4 +142,24 @@ it("sends one choice and explains a refusal", async () => {
   render(<Options picker={{ ...picker, open: false }} onPick={onPick} />);
   for (const button of screen.getAllByRole("button"))
     expect(button.hasAttribute("disabled")).toBe(true);
+});
+
+it("draws the bot, looks at the pointer and hops once per click", () => {
+  const pink = { ...bot, shape: "teardrop" as const, color: "#ff5eb1" };
+  const { container, rerender } = render(
+    <LiveAvatar bot={pink} working={false} />,
+  );
+  const button = screen.getByRole("button", { name: "Make Leaf hop" });
+  const drawing = container.querySelector("svg")!;
+  expect(drawing.dataset).toMatchObject({ shape: "teardrop", mood: "idle" });
+  expect(drawing.style.color).toBe("rgb(255, 94, 177)");
+  button.getBoundingClientRect = () => new DOMRect(0, 0, 40, 40);
+  fireEvent.pointerMove(button, { clientX: 40, clientY: 20 });
+  expect(button.style.getPropertyValue("--look-x")).toBe("15.0px");
+  fireEvent.pointerLeave(button);
+  expect(button.style.getPropertyValue("--look-x")).toBe("");
+  fireEvent.click(button);
+  expect(button.dataset.hopping).toBe("true");
+  rerender(<LiveAvatar bot={pink} working />);
+  expect(drawing.dataset.mood).toBe("working");
 });

@@ -2,10 +2,42 @@ import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 
 export const id = z.string().min(1).max(200);
+export const shape = z.enum([
+  "blob",
+  "pebble",
+  "bean",
+  "egg",
+  "squircle",
+  "tablet",
+  "capsule",
+  "cylinder",
+  "hex",
+  "gem",
+  "crystal",
+  "wedge",
+  "shield",
+  "dome",
+  "arch",
+  "cloud",
+  "teardrop",
+  "leaf",
+  "square",
+  "sparkle",
+  "clover",
+  "flower",
+  "heart",
+  "house",
+  "star",
+  "pumpkin",
+  "turkey",
+  "snowflake",
+]);
+export type Shape = z.infer<typeof shape>;
 export const bot = z.object({
   id,
   name: z.string(),
   detail: z.string().nullable(),
+  shape,
   color: z
     .string()
     .regex(/^#[0-9a-f]{6}$/i)

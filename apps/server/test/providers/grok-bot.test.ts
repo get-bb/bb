@@ -49,6 +49,7 @@ function backend() {
     viewerSessionId: "s1",
     description: "Finds tables",
     avatarColor: "magenta",
+    avatarShape: "leaf",
   };
   const handlers: Record<string, (input: Record<string, never>) => object> = {
     ListGrokBotAgents: () => ({
@@ -183,7 +184,13 @@ it("links a bot through the experiment and syncs both sides once", async () => {
       ),
     ).toBe(false);
     expect(await call("list")).toEqual([
-      { id: "leaf", name: "Leaf", detail: "Finds tables", color: "#ff5eb1" },
+      {
+        id: "leaf",
+        name: "Leaf",
+        detail: "Finds tables",
+        shape: "leaf",
+        color: "#ff5eb1",
+      },
     ]);
 
     const { threadId } = await call<{ threadId: string }>("add", "leaf");
@@ -264,10 +271,15 @@ it("links a bot through the experiment and syncs both sides once", async () => {
       call("choose", threadId, { messageId: "ask", selection: 1 }),
     ).rejects.toThrow();
 
-    Object.assign(remote.bot, { name: "Fern", avatarColor: "green" });
+    Object.assign(remote.bot, {
+      name: "Fern",
+      avatarColor: "green",
+      avatarShape: "new",
+    });
     await call("list");
     expect(await call("profile", threadId)).toMatchObject({
       name: "Fern",
+      shape: "blob",
       color: "#00c972",
     });
     expect(getThread(harness.db, threadId)?.title).toBe("Fern");

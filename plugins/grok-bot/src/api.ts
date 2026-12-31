@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Bot } from "../contract";
+import { shape, type Bot } from "../contract";
 import { origin, type Session } from "./auth";
 import { readEntry, type Message } from "./entries";
 import { GrokBotError } from "./errors";
@@ -38,6 +38,7 @@ const agents = z.object({
         title: words,
         description: words,
         avatarColor: words,
+        avatarShape: shape.catch("blob"),
         kind: words,
         viewerSessionId: words,
         hiddenFromSidebar: flag,
@@ -133,6 +134,7 @@ export function client(
             id,
             name: a.name,
             detail: (a.title || a.description).trim().slice(0, 300) || null,
+            shape: a.avatarShape,
             color: colors[a.avatarColor] ?? null,
           },
         },

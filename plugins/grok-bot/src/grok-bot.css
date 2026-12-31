@@ -254,17 +254,97 @@
   width: 36px;
   height: 36px;
 }
-.grok-bot-avatar {
-  display: grid;
-  place-items: center;
+.grok-bot-character {
+  display: block;
   width: 100%;
   height: 100%;
-  border-radius: 28%;
-  background: var(--foreground);
-  color: var(--background);
-  font-size: 0.75em;
-  font-weight: 600;
-  line-height: 1;
+  overflow: visible;
+  color: var(--foreground);
+}
+.grok-bot-body,
+.grok-bot-gaze,
+.grok-bot-eyes {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+.grok-bot-body {
+  transform: rotate(-18deg);
+}
+.grok-bot-gaze {
+  transform: translate(var(--look-x, 8px), var(--look-y, -7px));
+  transition: transform 180ms ease-out;
+}
+.grok-bot-live {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-mood="idle"] .grok-bot-eyes,
+  [data-mood="working"] .grok-bot-eyes {
+    animation: grok-bot-blink 5.2s infinite;
+  }
+  [data-mood="idle"] .grok-bot-body {
+    animation: grok-bot-idle 11s ease-in-out infinite;
+  }
+  [data-mood="working"] .grok-bot-body {
+    animation: grok-bot-work 1.5s ease-in-out infinite;
+  }
+  .grok-bot-live[data-hopping] .grok-bot-character {
+    animation: grok-bot-hop 520ms ease-out;
+  }
+}
+@keyframes grok-bot-blink {
+  0%,
+  91%,
+  97%,
+  100% {
+    transform: none;
+  }
+  94% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes grok-bot-idle {
+  0%,
+  38%,
+  92%,
+  100% {
+    transform: rotate(-18deg);
+  }
+  46%,
+  84% {
+    transform: rotate(9deg);
+  }
+}
+@keyframes grok-bot-work {
+  0%,
+  100% {
+    transform: translateY(3px) rotate(-18deg) scale(1.03, 0.97);
+  }
+  50% {
+    transform: translateY(-4px) rotate(12deg) scale(0.98, 1.02);
+  }
+}
+@keyframes grok-bot-hop {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateY(6%) scale(1.12, 0.86);
+  }
+  55% {
+    transform: translateY(-20%) scale(0.94, 1.08);
+  }
+  82% {
+    transform: translateY(2%) scale(1.06, 0.95);
+  }
 }
 .grok-bot-recent {
   max-height: 26rem;
