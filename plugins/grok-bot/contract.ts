@@ -113,6 +113,9 @@ const activity = z.discriminatedUnion("kind", [
 ]);
 export type Activity = z.infer<typeof activity>;
 
+const bbAccess = z.enum(["off", "waiting", "on"]);
+export type BbAccess = z.infer<typeof bbAccess>;
+
 export const GrokBot = defineService(
   "bb--grok-bot",
   {
@@ -121,6 +124,9 @@ export const GrokBot = defineService(
       output: z.object({ code: z.string(), url: z.url() }),
     }),
     disconnect: method({ output: z.boolean() }),
+    bbAccess: state({ output: bbAccess }),
+    setupBb: method({ output: z.object({ approvalUrl: z.url().nullable() }) }),
+    removeBb: method({ output: z.boolean() }),
     links: state({ output: z.record(z.string(), link) }),
     add: method({ id, output: z.object({ threadId: id }) }),
     list: state({ output: z.array(bot) }),

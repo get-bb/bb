@@ -10,7 +10,7 @@ import { Shell, ThreadsView } from "@get-bb/plugin";
 import { fakeService } from "@get-bb/plugin/testing";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
-import { Account, Activity } from "./app";
+import { Account, Activity, BbAccess } from "./app";
 import { GrokBot, type Link } from "./contract";
 import { LiveAvatar } from "./src/character";
 import { ChatMessage, Options } from "./src/chat";
@@ -52,6 +52,7 @@ it("shows the sign-in link and the code to compare", async () => {
     fakeService(GrokBot, {
       status: () => ({ connected: false, waiting, error: null }),
       links: () => ({}),
+      bbAccess: () => "off" as const,
       list: () => [],
       connect: async () => {
         waiting = true;
@@ -85,6 +86,7 @@ it("offers the action that fits each bot's sync state", async () => {
         status: () => ({ connected: true, waiting: false, error: null }),
         links: (): Record<string, Link> => (link ? { leaf: link } : {}),
         list: () => [bot],
+        bbAccess: () => "off" as const,
         add,
       }),
     ];
@@ -162,4 +164,30 @@ it("draws the bot, looks at the pointer and hops once per click", () => {
   expect(button.dataset.hopping).toBe("true");
   rerender(<LiveAvatar bot={pink} working />);
   expect(drawing.dataset.mood).toBe("working");
+});
+
+it("connects bb, opens the approval page and removes access", async () => {
+  const approvalUrl = "https://getbb.app/oauth/authorize?state=private";
+  const setupBb = vi.fn(async () => ({ approvalUrl }));
+  const removeBb = vi.fn(async () => true);
+  const show = (access: "off" | "waiting" | "on") =>
+    mount(BbAccess, [
+      fakeService(GrokBot, { bbAccess: () => access, setupBb, removeBb }),
+    ]);
+  const slot = await show("off");
+  expect(await screen.findByText(/every bot on your account/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Connect to bb" }));
+  await waitFor(() =>
+    expect(JSON.stringify(slot.inspection.navigateCalls)).toContain(
+      approvalUrl,
+    ),
+  );
+  cleanup();
+  await show("waiting");
+  await screen.findByRole("button", { name: "Open approval page" });
+  cleanup();
+  await show("on");
+  fireEvent.click(await screen.findByRole("button", { name: "Remove access" }));
+  await waitFor(() => expect(removeBb).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("button", { name: "Connect to bb" })).toBeNull();
 });

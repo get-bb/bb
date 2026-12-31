@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Navigate,
   Shell,
@@ -216,7 +216,104 @@ export function Account() {
       {(error || status.data.error) && (
         <p role="alert">{error || status.data.error}</p>
       )}
+      {connected && <BbAccess />}
     </section>
+  );
+}
+export function BbAccess() {
+  const service = useService(GrokBot);
+  const navigate = useService(Navigate);
+  const source = service.bbAccess();
+  const { data, status } = useObserve(source);
+  const { refresh, refreshing } = useRefresh(source);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const waiting = data === "waiting";
+  useEffect(() => {
+    if (!waiting) return;
+    const check = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(check, 10_000);
+    return () => {
+      window.removeEventListener("focus", check);
+      window.clearInterval(timer);
+    };
+  }, [waiting, refresh]);
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change bb access.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!data && status !== "error") return null;
+  return (
+    <div className="grok-bot-access">
+      <strong>
+        {data === "on" ? "Your bots can use bb" : "Let your bots use bb"}
+      </strong>
+      {status === "error" ? (
+        <p role="alert">Couldn’t check access to bb.</p>
+      ) : (
+        <p>
+          {waiting
+            ? "Finish approving on your bb account page. Every bot on your account can then run anything in bb without asking, including terminals on all your machines."
+            : data === "on"
+              ? "Every bot on your account can run anything here, including terminals on all your machines. bb was added as Always allow, so they don’t ask first. You can change that in Grok Bot."
+              : "Turns on bb connect and the MCP server, then adds bb to Grok Bot. This covers every bot on your account and gives full control of bb, including terminals on all your machines. bb is set to Always allow, so your bots won’t ask first. You can change that in Grok Bot."}
+        </p>
+      )}
+      <div className="grok-bot-buttons">
+        {status === "error" ? (
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void refresh()}
+          >
+            Retry
+          </button>
+        ) : (
+          data !== "on" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const { approvalUrl } = await service.setupBb();
+                  if (approvalUrl) navigate.openUrl(approvalUrl);
+                })
+              }
+            >
+              {busy
+                ? "Working…"
+                : waiting
+                  ? "Open approval page"
+                  : "Connect to bb"}
+            </button>
+          )
+        )}
+        {(waiting || data === "on") && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await service.removeBb();
+              })
+            }
+          >
+            Remove access
+          </button>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }
 function LinkedFace({ threadId, live }: { threadId: string; live: boolean }) {

@@ -20,6 +20,23 @@ sync and reply independently.
 
 The `bb grok-bot` command does the same. See [the skill](skills/grok-bot/SKILL.md).
 
+## Let bots use bb
+
+**Settings → Plugins → Grok Bot → Connect to bb** turns on bb connect and the
+MCP server, adds bb to your Grok Bot connectors and opens the approval page on
+your bb account. Sign in to your bb account first.
+
+- Approving gives Grok Bot full control of bb, including terminals on all its
+  machines. It covers every bot on the account: Grok Bot limits a connector to
+  one bot only for bots shared with a team.
+- When bb adds the connector, it sets its tools to **Always allow**, so bots use
+  bb without asking you each time. Bots read web pages and messages from other
+  people, which can try to trick them into running commands. To be asked first,
+  change the permissions of the bb connector in Grok Bot.
+- **Remove access** deletes the connector. Do this before you disconnect Grok
+  Bot, which doesn't remove it. `bb mcp clients` and `bb mcp revoke <grant-id>`
+  end the approval on bb's side. bb connect and the MCP server stay on.
+
 ## How it works
 
 - The bb server calls `aiserver.v1.GrokBotService` on `api2.cursor.sh` with

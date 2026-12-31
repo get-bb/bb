@@ -3,12 +3,16 @@ import {
   Cli,
   Http,
   People,
+  Plugins,
   Providers,
   Storage,
   Threads,
+  type Client,
   type ServerBridgeTurnStartParams,
 } from "@get-bb/plugin";
 import { cliCommand, defineCli, definePlugin } from "@get-bb/plugin/server";
+import { Connect } from "@get-bb/plugins/connect";
+import { Mcp } from "@get-bb/plugins/mcp";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -21,6 +25,7 @@ import {
 } from "./contract";
 import { client, type Binding } from "./src/api";
 import { createAuth, type Session } from "./src/auth";
+import { createBbAccess } from "./src/bb-access";
 import { createBridge, defaultModel } from "./src/bridge";
 import { GrokBotError, reason } from "./src/errors";
 import { createLive } from "./src/live";
@@ -30,7 +35,8 @@ const signIn = "Sign in under Settings → Plugins → Grok Bot.";
 
 export default definePlugin({
   experiment: "grokBot",
-  inject: [Http, People, Threads, Providers, Background, Cli, Storage],
+  inject: [Http, People, Threads, Providers, Background, Cli, Storage, Plugins],
+  optional: [Connect, Mcp],
   provides: [GrokBot],
   apply(ctx) {
     const rooms = store(ctx.storage.sqlite());
@@ -69,6 +75,58 @@ export default definePlugin({
         };
       });
     }
+    let connect: Client<typeof Connect> | undefined;
+    let mcp: Client<typeof Mcp> | undefined;
+    ctx.inject([Connect], (child) => {
+      connect = child.connect;
+      return () => {
+        connect = undefined;
+      };
+    });
+    ctx.inject([Mcp], (child) => {
+      mcp = child.bbMcp;
+      return () => {
+        mcp = undefined;
+      };
+    });
+    const bbAccess = createBbAccess({
+      connect: () => connect,
+      mcp: () => mcp,
+      async enable(id) {
+        const source = id === "connect" ? "builtin:connect" : "builtin:mcp";
+        const { plugins } = await ctx.plugins.list();
+        const plugin = plugins.find((p) => p.id === id && p.source === source);
+        if (!plugin)
+          throw new GrokBotError(
+            "Check your installed bb plugins in Settings.",
+          );
+        if (!plugin.enabled) await ctx.plugins.enable(id);
+      },
+    });
+    async function withBbAccess<T>(
+      run: (remote: Awaited<ReturnType<typeof api>>) => Promise<T>,
+    ) {
+      await ctx.people.requireOwner();
+      try {
+        return await run(await api(ctx.signal));
+      } catch (e) {
+        throw new Error(reason(e));
+      }
+    }
+    async function readBbAccess() {
+      await ctx.people.requireOwner();
+      return auth.status().connected ? withBbAccess(bbAccess.status) : "off";
+    }
+    async function setupBb() {
+      const approvalUrl = await withBbAccess(bbAccess.start);
+      provided.refresh("bbAccess");
+      return { approvalUrl };
+    }
+    async function removeBb() {
+      await withBbAccess(bbAccess.remove);
+      provided.refresh("bbAccess");
+      return true;
+    }
     const live = createLive({
       api: () => api(ctx.signal),
       targets: () => {
@@ -91,6 +149,7 @@ export default definePlugin({
     const auth = createAuth(ctx.storage.directory(), () => {
       live.stop();
       provided.refresh("status");
+      provided.refresh("bbAccess");
       provided.refresh("list");
       provided.refresh("links");
       for (const thread of rooms.threads()) {
@@ -346,6 +405,17 @@ export default definePlugin({
       links,
       list,
       recent,
+      bbAccess: readBbAccess,
+      setupBb: async (call) => {
+        if (call.plugin !== "bb")
+          throw new Error("Connect bb from Grok Bot settings.");
+        return setupBb();
+      },
+      removeBb: async (call) => {
+        if (call.plugin !== "bb")
+          throw new Error("Remove bb from Grok Bot settings.");
+        return removeBb();
+      },
       status: async () => {
         await ctx.people.requireOwner();
         return auth.status();
@@ -567,6 +637,26 @@ export default definePlugin({
             ],
             async run({ positionals }) {
               return output(await add(positionals.bot));
+            },
+          }),
+          "bb-access": cliCommand({
+            summary:
+              "Check whether your bots can use this bb: off, waiting, on",
+            async run() {
+              return output(await readBbAccess());
+            },
+          }),
+          "setup-bb": cliCommand({
+            summary:
+              "Enable bb connect and MCP, then add bb to Grok Bot for all your bots. Open the private approval URL yourself. Approval gives all your bots full control of bb and its machines without asking each time.",
+            async run() {
+              return output(await setupBb());
+            },
+          }),
+          "remove-bb": cliCommand({
+            summary: "Remove bb from Grok Bot so your bots can't use it",
+            async run() {
+              return output(await removeBb());
             },
           }),
           activity: cliCommand({
