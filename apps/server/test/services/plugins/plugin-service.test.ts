@@ -27,6 +27,8 @@ import { PLUGIN_SDK_VERSION, type SystemChangeKind } from "@bb/domain";
 import type { Logger } from "@bb/logger";
 import { pluginListResponseSchema } from "@bb/server-contract";
 import { createAiServices } from "../../../src/services/ai/ai-services.js";
+import * as bundles from "../../../src/services/plugins/app-bundle.js";
+import * as manifests from "../../../src/services/plugins/manifest.js";
 import {
   createPluginService,
   type PluginService,
@@ -167,6 +169,76 @@ describe("plugin service", () => {
       vi.restoreAllMocks();
     }
   });
+
+  it("reads each plugin identity once in startup order and refreshes it on reload", async () => {
+    const trace = join(workDir, "activations");
+    for (const id of ["second", "first"]) {
+      const root = await writePlugin(workDir, {
+        name: `bb-plugin-${id}`,
+        serverSource: `
+          import { appendFileSync } from "node:fs";
+          export default function plugin() {
+            appendFileSync(${JSON.stringify(trace)}, "${id}\\n");
+          }`,
+      });
+      await service.installPath(root);
+    }
+    await service.stop();
+    await writeFile(trace, "");
+    service = createTelemetryTrackedService([]);
+    const manifest = vi.spyOn(manifests, "readPluginManifest");
+    const branding = vi.spyOn(bundles, "loadPluginBrandingAssets");
+
+    await service.start();
+    expect(await readFile(trace, "utf8")).toBe("first\nsecond\n");
+    const first = join(workDir, "bb-plugin-first");
+    expect
+      .soft(manifest.mock.calls.map(([root]) => root))
+      .toEqual([first, join(workDir, "bb-plugin-second")]);
+    expect
+      .soft(branding.mock.calls.map(([id]) => id))
+      .toEqual(["first", "second"]);
+
+    manifest.mockClear();
+    branding.mockClear();
+    await writePlugin(workDir, {
+      name: "bb-plugin-first",
+      version: "0.2.0",
+      bb: { branding: { icon: "./icon.svg" } },
+      serverSource: "export default function plugin() {}",
+    });
+    await writeFile(
+      join(first, "icon.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>',
+    );
+    expect((await service.reload("first")).ok).toBe(true);
+    expect(
+      service.list().find((plugin) => plugin.id === "first"),
+    ).toMatchObject({
+      version: "0.2.0",
+      iconUrl: expect.any(String),
+    });
+    expect.soft(manifest).toHaveBeenCalledTimes(1);
+    expect.soft(branding).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["manifest", "branding"])(
+    "retries a failed %s read before activating the plugin",
+    async (failed) => {
+      const root = await writePlugin(workDir, {
+        name: "bb-plugin-retry",
+        serverSource: "export default function plugin() {}",
+      });
+      await service.installPath(root);
+      const manifest = vi.spyOn(manifests, "readPluginManifest");
+      const branding = vi.spyOn(bundles, "loadPluginBrandingAssets");
+      const read = failed === "manifest" ? manifest : branding;
+      read.mockRejectedValueOnce(new Error("temporary failure"));
+      expect((await service.reload("retry")).ok).toBe(true);
+      expect(manifest).toHaveBeenCalledTimes(2);
+      expect(branding).toHaveBeenCalledTimes(failed === "manifest" ? 1 : 2);
+    },
+  );
 
   it.each(["startup", "retry"])(
     "reports starting while a %s factory is pending",
