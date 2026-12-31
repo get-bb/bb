@@ -2375,6 +2375,7 @@ function handlePermissionRequest(
     toolCall?.toolCallId !== undefined && bound !== undefined
       ? {
           toolCallId: bound.toolCallId,
+          requestToolCallId: toolCall.toolCallId,
           ...(toolCall.title !== undefined ? { title: toolCall.title } : {}),
           ...(toolCall.kind !== undefined ? { kind: toolCall.kind } : {}),
           ...(toolCall.rawKind !== undefined

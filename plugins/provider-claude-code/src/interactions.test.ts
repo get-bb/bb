@@ -285,6 +285,7 @@ describe("claude-code interactive requests", () => {
       }),
     ).toMatchObject({
       kind: "approval",
+      fileChangePaths: ["/tmp/project/README.md"],
       subject: {
         kind: "file_change",
         itemId: "toolu_edit",
@@ -299,6 +300,49 @@ describe("claude-code interactive requests", () => {
       },
     });
   });
+
+  it.each([
+    [
+      "Write",
+      { path: "C:\\work dir\\file.txt" },
+      ["C:\\work dir\\file.txt"],
+      "file_change",
+    ],
+    [
+      "MultiEdit",
+      { file_path: "src/index.ts" },
+      ["src/index.ts"],
+      "permission_grant",
+    ],
+    [
+      "NotebookEdit",
+      { notebook_path: "/tmp/example.ipynb" },
+      ["/tmp/example.ipynb"],
+      "permission_grant",
+    ],
+    ["Edit", {}, [], "permission_grant"],
+    ["Write", { file_path: "  " }, [], "file_change"],
+  ] as const)(
+    "shows %s targets without reclassifying the approval",
+    (toolName, input, paths, kind) => {
+      const payload = decodeApproval({
+        threadId: "thr_1",
+        providerThreadId: "claude-session-1",
+        turnId: "turn-edit",
+        itemId: "toolu_edit",
+        toolName,
+        input,
+        reason: null,
+        permissions: { network: null, fileSystem: null },
+        suggestedRules: [],
+      });
+      expect(payload).toMatchObject({
+        fileChangePaths: paths,
+        subject: { kind },
+        availableDecisions: ["allow_once", "deny"],
+      });
+    },
+  );
 
   it("decodes Claude AskUserQuestion requests into user-question interactions", () => {
     expect(

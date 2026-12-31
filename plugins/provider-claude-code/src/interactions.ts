@@ -139,9 +139,21 @@ function buildClaudeApprovalSubject(
 export function buildClaudeApprovalInteractionPayload(
   args: ClaudePermissionRequestApprovalParams,
 ): ApprovalPendingInteractionPayload {
+  const { toolName, input } = args;
+  const isFileTool =
+    isClaudeConcreteFileChangeToolName(toolName) || toolName === "MultiEdit";
+  const path = [
+    toolName === "NotebookEdit" ? input.notebook_path : undefined,
+    input.file_path,
+    input.path,
+  ].find(
+    (value): value is string =>
+      typeof value === "string" && value.trim().length > 0,
+  );
   return {
     kind: "approval",
     subject: buildClaudeApprovalSubject(args),
+    ...(isFileTool ? { fileChangePaths: path ? [path] : [] } : {}),
     reason: args.reason,
     availableDecisions: buildClaudeApprovalAvailableDecisions(args),
   };

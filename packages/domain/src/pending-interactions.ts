@@ -195,6 +195,7 @@ export type PendingInteractionApprovalSubject = z.infer<
 const approvalPendingInteractionPayloadSchema = z.object({
   kind: z.literal("approval"),
   subject: pendingInteractionApprovalSubjectSchema,
+  fileChangePaths: z.array(z.string().min(1)).optional(),
   reason: z.string().nullable(),
   availableDecisions: z.array(pendingInteractionApprovalDecisionSchema).min(1),
 });

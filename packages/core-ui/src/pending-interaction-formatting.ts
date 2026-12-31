@@ -123,16 +123,38 @@ function summarizeCommandActions(
   });
 }
 
-function formatPermissionSummaryLine(
+function displayPath(path: string): string {
+  if (!path.trim()) {
+    return "Path unavailable";
+  }
+  return path !== path.trim() || /[\r\n\t]/.test(path)
+    ? JSON.stringify(path)
+    : path;
+}
+
+function formatFileChangePaths(paths: string[] = []): string[] {
+  return paths.length > 0
+    ? [...new Set(paths)].map((path) => `Target path: ${displayPath(path)}`)
+    : ["Target path unavailable"];
+}
+
+function formatPermissionDetailLines(
   label: string,
   permissions: PendingInteractionGrantablePermissionProfile | null,
-): string | null {
+): string[] {
   if (permissions === null) {
-    return null;
+    return [];
   }
-  const summaries =
-    summarizePendingInteractionRequestedPermissions(permissions);
-  return summaries.length > 0 ? `${label}: ${summaries.join(", ")}` : null;
+  const { network, fileSystem } = permissions;
+  return [
+    ...(network?.enabled ? [`${label}: Network access`] : []),
+    ...[...new Set(fileSystem?.read)].map(
+      (path) => `${label}: Read ${displayPath(path)}`,
+    ),
+    ...[...new Set(fileSystem?.write)].map(
+      (path) => `${label}: Write ${displayPath(path)}`,
+    ),
+  ];
 }
 
 export function formatPendingInteractionSubjectDetailLines(
@@ -149,41 +171,34 @@ export function formatPendingInteractionSubjectDetailLines(
       const actionLines = summarizeCommandActions(
         interaction.payload.subject.actions,
       ).map((action) => `Action: ${action}`);
-      const sessionGrant = formatPermissionSummaryLine(
-        "Session grant",
-        interaction.payload.subject.sessionGrant,
-      );
       return [
         `Command: ${interaction.payload.subject.command}`,
         ...(interaction.payload.subject.cwd
           ? [`Cwd: ${interaction.payload.subject.cwd}`]
           : []),
         ...actionLines,
-        ...(sessionGrant ? [sessionGrant] : []),
+        ...formatPermissionDetailLines(
+          "Session grant",
+          interaction.payload.subject.sessionGrant,
+        ),
       ];
     }
     case "file_change": {
-      const sessionGrant = formatPermissionSummaryLine(
-        "Session grant",
-        interaction.payload.subject.sessionGrant,
-      );
+      const { writeScope, sessionGrant } = interaction.payload.subject;
       return [
-        `Item: ${interaction.payload.subject.itemId}`,
-        ...(interaction.payload.subject.writeScope
-          ? [`Write root: ${interaction.payload.subject.writeScope}`]
-          : []),
-        ...(sessionGrant ? [sessionGrant] : []),
+        ...(writeScope ? [`Write root: ${displayPath(writeScope)}`] : []),
+        ...formatFileChangePaths(interaction.payload.fileChangePaths),
+        ...formatPermissionDetailLines("Session grant", sessionGrant),
       ];
     }
     case "permission_grant": {
-      const permissions = summarizePendingInteractionRequestedPermissions(
-        interaction.payload.subject.permissions,
-      );
+      const { toolName, permissions } = interaction.payload.subject;
       return [
-        ...(interaction.payload.subject.toolName
-          ? [`Tool: ${interaction.payload.subject.toolName}`]
+        ...(toolName ? [`Tool: ${toolName}`] : []),
+        ...(interaction.payload.fileChangePaths
+          ? formatFileChangePaths(interaction.payload.fileChangePaths)
           : []),
-        ...permissions.map((permission) => `Permission: ${permission}`),
+        ...formatPermissionDetailLines("Permission", permissions),
       ];
     }
     case "plan": {

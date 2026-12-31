@@ -9,12 +9,21 @@ import {
   type ProviderPendingInteraction,
   type Thread,
 } from "@bb/domain";
+import { renderTemplate } from "@bb/templates";
 import { sliceUtf16Head } from "@bb/text-utils";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { deferAfterResponse } from "../lib/response-deferral.js";
 import { queueChildThreadNeedsAttentionNotificationBestEffort } from "../threads/child-thread-notifications.js";
+import {
+  buildParentSystemInputFromTemplateSlot,
+  buildParentSystemThreadMention,
+  parentSystemThreadLabel,
+  queueParentSystemMessage,
+} from "../threads/parent-system-messages.js";
+import { systemMessageKindForTemplate } from "../threads/system-message-kind.js";
 import { isParentNotifiableChildThread } from "../threads/thread-parent.js";
 
+const CHILD_THREAD_MENTION_SLOT = "__BB_CHILD_THREAD_MENTION__";
 const CHILD_THREAD_BLOCKER_SUMMARY_MAX_LINES = 4;
 const CHILD_THREAD_BLOCKER_SUMMARY_MAX_CHARS = 700;
 const CHILD_THREAD_BLOCKER_SUMMARY_TRUNCATION_MARKER =
@@ -80,16 +89,25 @@ export function buildChildThreadBlockerSummary(
     detailLines.length > 0 ? detailLines : pluginFormTitleLines(interaction)
   )
     .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .slice(0, CHILD_THREAD_BLOCKER_SUMMARY_MAX_LINES);
+    .filter((line) => line.length > 0);
   if (details.length === 0) {
     return null;
   }
+  const summary = [
+    `Blocked on ${pendingInteractionBlockerLabel(interaction)}:`,
+    ...details.slice(0, CHILD_THREAD_BLOCKER_SUMMARY_MAX_LINES),
+  ].join("\n");
+  const { payload } = interaction;
+  const hasFileDetails =
+    isApprovalPendingInteractionPayload(payload) &&
+    (payload.subject.kind === "file_change" ||
+      payload.subject.kind === "permission_grant" ||
+      (payload.subject.kind === "command" &&
+        payload.subject.sessionGrant?.fileSystem));
   return truncateChildThreadBlockerSummary(
-    [
-      `Blocked on ${pendingInteractionBlockerLabel(interaction)}:`,
-      ...details,
-    ].join("\n"),
+    hasFileDetails && details.length > CHILD_THREAD_BLOCKER_SUMMARY_MAX_LINES
+      ? summary + CHILD_THREAD_BLOCKER_SUMMARY_TRUNCATION_MARKER
+      : summary,
   );
 }
 
@@ -111,11 +129,38 @@ export function requestPendingInteractionParentNotice(
     },
     logger: deps.logger,
     name: "Child thread needs-attention notification",
-    work: () =>
-      queueChildThreadNeedsAttentionNotificationBestEffort(deps, {
-        blockerSummary: buildChildThreadBlockerSummary(interaction),
-        childThread: thread,
+    work: async () => {
+      const blockerSummary = buildChildThreadBlockerSummary(interaction);
+      if (!blockerSummary?.includes(CHILD_THREAD_MENTION_SLOT)) {
+        return queueChildThreadNeedsAttentionNotificationBestEffort(deps, {
+          blockerSummary,
+          childThread: thread,
+          parentThreadId,
+        });
+      }
+      let slot = CHILD_THREAD_MENTION_SLOT;
+      while (blockerSummary.includes(slot)) {
+        slot += "_";
+      }
+      const template = "systemMessageChildThreadNeedsAttention";
+      const mention = buildParentSystemThreadMention({ thread });
+      await queueParentSystemMessage(deps, {
+        input: buildParentSystemInputFromTemplateSlot({
+          renderedText: renderTemplate(template, {
+            blockerSummary,
+            threadMention: slot,
+          }),
+          slot,
+          segments: [{ kind: "mention", mention }],
+        }),
         parentThreadId,
-      }),
+        systemMessageKind: systemMessageKindForTemplate(template),
+        systemMessageSubject: {
+          kind: "thread",
+          threadId: thread.id,
+          threadName: parentSystemThreadLabel(thread),
+        },
+      });
+    },
   });
 }

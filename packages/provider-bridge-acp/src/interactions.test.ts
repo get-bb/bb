@@ -1,10 +1,13 @@
 import path from "node:path";
+import { pendingInteractionPayloadSchema } from "@bb/domain";
 import { describe, expect, it } from "vitest";
 import { GROK_ACP_DIALECT } from "./dialect.js";
 import {
+  acpSessionGrantKey,
   buildAcpApprovalDecisions,
   buildAcpPermissionInteractionPayload,
 } from "./interactions.js";
+import type { AcpToolCallUpdateEvent } from "./wire.js";
 
 const allowDenyOptions = [
   { kind: "allow_once" },
@@ -244,6 +247,308 @@ describe("buildAcpApprovalDecisions", () => {
 });
 
 describe("buildAcpPermissionInteractionPayload file-change subjects", () => {
+  it("shows distinct paths without changing the scope, session key or decisions", () => {
+    const payload = buildAcpPermissionInteractionPayload({
+      toolCall: {
+        toolCallId: "delete",
+        kind: "delete",
+        content: [{ type: "diff", path: "a", oldText: "q", newText: "" }],
+        locations: [{ path: "a" }],
+        rawInput: { filepath: "b" },
+      },
+      options: [...allowDenyOptions, { kind: "allow_always" }],
+    });
+    const subject = {
+      kind: "file_change",
+      writeScope: "a",
+      sessionGrant: null,
+    };
+    const parsed = pendingInteractionPayloadSchema.parse(payload);
+    expect(parsed).toMatchObject({
+      fileChangePaths: ["a", "b"],
+      subject,
+      availableDecisions: ["allow_once", "allow_for_session", "deny"],
+    });
+    expect(acpSessionGrantKey(parsed)).toBe(JSON.stringify(subject));
+  });
+
+  it("preserves literal backslashes in POSIX diff paths", () => {
+    const files = ["/work/a\\b", "/work/a/b"];
+    const payload = buildAcpPermissionInteractionPayload({
+      toolCall: {
+        toolCallId: "x",
+        kind: "edit",
+        content: files.map((path) => ({ type: "diff", path, newText: "x" })),
+      },
+      options: allowDenyOptions,
+    });
+    expect(payload).toMatchObject({ fileChangePaths: files });
+  });
+
+  it.runIf(process.platform !== "win32")(
+    "keeps case and literal backslashes distinct after two leading POSIX slashes",
+    () => {
+      const files = [
+        "//srv/vol/work/docs/a",
+        "//srv/vol/work/docs/A",
+        "//srv/vol/work/docs\\a",
+      ];
+      const payload = buildAcpPermissionInteractionPayload({
+        cwd: "/work",
+        toolCall: {
+          toolCallId: "x",
+          kind: "edit",
+          locations: files.map((path) => ({ path })),
+        },
+        options: allowDenyOptions,
+      });
+      expect(payload).toMatchObject({ fileChangePaths: files });
+    },
+  );
+
+  it
+    .runIf(process.platform !== "win32")
+    .each([
+      { locations: [{ path: "docs/a\\" }] },
+      { rawInput: { file_path: "docs/a\\" } },
+    ])(
+    "keeps a trailing backslash in a relative POSIX filename from %j",
+    (source) => {
+      const file = "/work/docs/a\\";
+      const payload = buildAcpPermissionInteractionPayload({
+        cwd: "/work",
+        toolCall: { toolCallId: "x", kind: "edit", ...source },
+        options: allowDenyOptions,
+      });
+      expect(payload).toMatchObject({
+        fileChangePaths: [file],
+        subject: { kind: "file_change", writeScope: file },
+      });
+    },
+  );
+
+  describe.each([
+    { locations: [{ path: "/work/docs/a.txt" }] },
+    { rawInput: { file_path: "/work/docs/a.txt" } },
+  ])("started edit with %j", (source) => {
+    const dir = "/work/docs";
+    it.each([
+      ["x", true, ["/work/docs/a.txt"]],
+      ["y", true, []],
+      ["x", false, ["/work/docs/a.txt"]],
+      ["y", false, []],
+    ] as const)(
+      "matches paths by request ID %s (with directory: %s) without changing the grant",
+      (requestToolCallId, withDirectory, expectedPaths) => {
+        const subject = {
+          kind: "file_change",
+          writeScope: withDirectory ? path.normalize(dir) : null,
+          sessionGrant: null,
+        };
+        const payload = buildAcpPermissionInteractionPayload({
+          toolCall: {
+            toolCallId: "x",
+            requestToolCallId,
+            kind: "edit",
+            ...(withDirectory
+              ? { locations: [{ path: dir }], rawInput: { parentDir: dir } }
+              : {}),
+            startedToolCall: {
+              sessionUpdate: "tool_call",
+              toolCallId: "x",
+              kind: "edit",
+              ...source,
+            },
+          },
+          options: [...allowDenyOptions, { kind: "allow_always" }],
+        });
+        expect(payload).toMatchObject({
+          fileChangePaths: expectedPaths,
+          subject: { ...subject, itemId: "x" },
+          availableDecisions: ["allow_once", "allow_for_session", "deny"],
+        });
+        expect(acpSessionGrantKey(payload)).toBe(JSON.stringify(subject));
+      },
+    );
+  });
+
+  describe
+    .runIf(process.platform === "win32")
+    .each(["P:", "\\\\server\\share"])(
+    "edit paths relative to the root of %s",
+    (volume) => {
+      const cwd = volume + "\\work";
+      const dir = "\\work\\docs";
+      const slashDir = "/work/docs";
+      const file = dir + "\\a.txt";
+      const full = volume + file;
+      const target = volume + dir + "\\a";
+      const locations = (path: string) => ({ locations: [{ path }] });
+      const input = (filePath: string) => ({
+        rawInput: { file_path: filePath },
+      });
+      it.each([
+        ["x", locations(file), "docs", "docs", [file]],
+        ["x", input(full), dir, dir, [full]],
+        ["x", input(target), slashDir, slashDir, [target]],
+        ["x", locations(target), slashDir, slashDir, [target]],
+        ["y", input(target), slashDir, slashDir, []],
+        ["y", locations(target), slashDir, slashDir, []],
+        ["y", locations(full), dir, "docs", []],
+        ["y", input(full), "docs", dir, []],
+        ["x", input(full.toUpperCase()), dir, dir, [full.toUpperCase()]],
+        ["x", input("Q:" + file), dir, dir, []],
+        ["x", locations("\\\\server\\other" + file), dir, dir, []],
+      ] as const)(
+        "compares request %s for %j with location %s and parent %s",
+        (requestToolCallId, source, location, parentDir, expectedPaths) => {
+          const payload = buildAcpPermissionInteractionPayload({
+            cwd,
+            toolCall: {
+              toolCallId: "x",
+              requestToolCallId,
+              kind: "edit",
+              ...locations(location),
+              rawInput: { parentDir },
+              startedToolCall: {
+                sessionUpdate: "tool_call",
+                toolCallId: "x",
+                kind: "edit",
+                ...source,
+              },
+            },
+            options: allowDenyOptions,
+          });
+          const subject = {
+            kind: "file_change",
+            writeScope: location === "docs" ? volume + dir : dir,
+            sessionGrant: null,
+          };
+          expect(payload).toMatchObject({
+            fileChangePaths: expectedPaths,
+            subject: { ...subject, itemId: "x" },
+            availableDecisions: ["allow_once", "deny"],
+          });
+          expect(acpSessionGrantKey(payload)).toBe(JSON.stringify(subject));
+        },
+      );
+    },
+  );
+
+  describe.runIf(process.platform === "win32")("UNC edit paths", () => {
+    const dir = "\\\\srv\\vol\\work\\docs";
+    const dirs = [dir, "//srv/vol/work/docs"];
+    const requests = dirs.flatMap((location) =>
+      dirs.map((parentDir) => ({ location, parentDir })),
+    );
+    describe.each([
+      ...[dir + "\\a", "//srv/vol/work/docs/a"].flatMap((file) =>
+        requests.map((request) => ({ file, ...request })),
+      ),
+      {
+        file: "//SRV\\vol/work\\docs/a",
+        location: "\\\\srv/vol\\work/docs",
+        parentDir: "//srv\\vol/work/docs",
+      },
+    ])(
+      "$file with location $location and parent $parentDir",
+      ({ file, location, parentDir }) => {
+        const rawInput = { file_path: file };
+        const locations = [{ path: file }];
+        it.each([
+          ["x", { rawInput }],
+          ["x", { locations }],
+          ["y", { rawInput }],
+          ["y", { locations }],
+        ] as const)(
+          "matches request %s to started edit %j",
+          (toolCallId, source) => {
+            const payload = buildAcpPermissionInteractionPayload({
+              toolCall: {
+                toolCallId,
+                kind: "edit",
+                locations: [{ path: location }],
+                rawInput: { parentDir },
+                startedToolCall: {
+                  sessionUpdate: "tool_call",
+                  toolCallId: "x",
+                  kind: "edit",
+                  ...source,
+                },
+              },
+              options: allowDenyOptions,
+            });
+            const subject = {
+              kind: "file_change",
+              writeScope: dir,
+              sessionGrant: null,
+            };
+            expect(payload).toMatchObject({
+              fileChangePaths: toolCallId === "x" ? [file] : [],
+              subject: { ...subject, itemId: toolCallId },
+              availableDecisions: ["allow_once", "deny"],
+            });
+            expect(acpSessionGrantKey(payload)).toBe(JSON.stringify(subject));
+          },
+        );
+      },
+    );
+  });
+
+  it.each([
+    ["/dir", "/dir/a.ts", "/dir2/other.ts"],
+    ["C:\\work", "C:\\work\\a.ts", "C:\\worker\\other.ts"],
+  ])(
+    "separates directory hints from explicit targets in %s",
+    (dir, file, sibling) => {
+      const diff = (path: string) => ({
+        type: "diff" as const,
+        path,
+        newText: "x",
+      });
+      function request(update: Partial<AcpToolCallUpdateEvent>) {
+        return buildAcpPermissionInteractionPayload({
+          toolCall: {
+            toolCallId: "same",
+            kind: "edit",
+            locations: [{ path: dir }],
+            startedToolCall: {
+              sessionUpdate: "tool_call",
+              toolCallId: "same",
+              kind: "edit",
+              content: [diff(file), diff(sibling)],
+            },
+            ...update,
+          },
+          options: allowDenyOptions,
+        });
+      }
+      const rawInput = { parentDir: dir };
+      expect(request({ kind: "other", locations: [] })).toMatchObject({
+        fileChangePaths: [file, sibling],
+      });
+      expect(request({ locations: [{ path: "new" }] })).toMatchObject({
+        fileChangePaths: ["new"],
+      });
+      expect(request({ toolCallId: "other", rawInput })).toMatchObject({
+        fileChangePaths: [],
+      });
+      expect(request({ kind: "other" })).toMatchObject({
+        fileChangePaths: [file],
+        subject: { writeScope: path.normalize(dir) },
+      });
+      expect(
+        request({ rawInput, locations: [{ path: dir }, { path: file }] }),
+      ).toMatchObject({ fileChangePaths: [file] });
+      expect(
+        request({ kind: "delete", rawInput: { file_path: dir + "/" } }),
+      ).toMatchObject({ fileChangePaths: [dir + "/"] });
+      expect(
+        request({ content: [diff(dir)], rawInput: { file_path: file } }),
+      ).toMatchObject({ fileChangePaths: [dir, file] });
+    },
+  );
+
   it("classifies an edit-kind permission that names a path as a file_change subject", () => {
     const payload = buildAcpPermissionInteractionPayload({
       toolCall: {
@@ -304,6 +609,7 @@ describe("buildAcpPermissionInteractionPayload file-change subjects", () => {
     });
 
     expect(payload).toMatchObject({
+      fileChangePaths: [],
       subject: {
         kind: "file_change",
         itemId: "write-tool-2",
@@ -438,6 +744,7 @@ describe("permission reason", () => {
 
     expect(payload).toMatchObject({
       kind: "approval",
+      fileChangePaths: [path.resolve("/workspace/app/notes/todo.md")],
       subject: {
         kind: "file_change",
         writeScope: path.resolve("/workspace/app/notes/todo.md"),

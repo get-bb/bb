@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   isApprovalPendingInteractionPayload,
   isApprovalPendingInteractionResolution,
@@ -8,7 +9,10 @@ import type {
   PendingInteractionPayload,
   PendingInteractionResolution,
 } from "@bb/domain";
-import { fileReadPresentation } from "@bb/provider-bridge-protocol/bridge-kit";
+import {
+  fileReadPresentation,
+  toOptionalRecord,
+} from "@bb/provider-bridge-protocol/bridge-kit";
 import { toolKindPresentation } from "./presentation.js";
 import {
   type AcpToolCallOperation,
@@ -16,6 +20,7 @@ import {
   type AcpToolCallPathOptions,
   classifyAcpToolCall as classifyAcpToolCallOperation,
   extractAcpToolCallPaths,
+  resolveAcpToolCallPath,
   resolveAcpFileChangeWriteScope,
 } from "./tool-call-operation.js";
 import {
@@ -43,6 +48,7 @@ interface AcpPermissionResponse {
 
 interface AcpPermissionToolCall extends AcpToolCallOperationInput {
   toolCallId: string;
+  requestToolCallId?: string | undefined;
   kind?: AcpToolKind | undefined;
   rawKind?: string | undefined;
   startedToolCall?: AcpToolCallUpdateEvent | undefined;
@@ -152,6 +158,120 @@ export function buildAcpApprovalDecisions(
   return decisions.length > 0 ? decisions : ["deny"];
 }
 
+function isWindowsDisplayPath(value: string, volumeRoot: string): boolean {
+  return path.posix.isAbsolute(value)
+    ? volumeRoot.length > 1 || path.parse(value).root.length > 1
+    : path.sep === "\\" || path.win32.isAbsolute(value);
+}
+
+function displayPathKey(value: string, volumeRoot: string): string {
+  if (volumeRoot.length > 1 && /^[\\/](?![\\/])/.test(value)) {
+    value = path.join(volumeRoot, value);
+  }
+  const normalized = isWindowsDisplayPath(value, volumeRoot)
+    ? path.win32.normalize(value).replaceAll("\\", "/").toLowerCase()
+    : path.posix.normalize(value);
+  return normalized.replace(/\/$/, "");
+}
+
+function displayCandidates(
+  event: AcpToolCallOperationInput,
+  options: AcpToolCallPathOptions,
+) {
+  const volumeRoot = path.parse(options.cwd ?? "").root;
+  const diffs = new Map(
+    extractAcpToolCallPaths({ content: event.content }, options).map((file) => [
+      displayPathKey(file, volumeRoot),
+      file,
+    ]),
+  );
+  const paths = new Map(diffs);
+  const explicit = new Set(diffs.keys());
+  const directories = new Set<string>();
+  const raw = toOptionalRecord(event.rawInput);
+  const parent = raw?.parentDir;
+  if (typeof parent === "string" && parent.trim()) {
+    directories.add(
+      displayPathKey(resolveAcpToolCallPath(parent, options), volumeRoot),
+    );
+  }
+  for (const value of [
+    ...(event.locations ?? []).map((location) => location.path),
+    raw?.path,
+    raw?.filePath,
+    raw?.file_path,
+    raw?.filepath,
+    raw?.target_file,
+  ]) {
+    if (typeof value !== "string" || !value.trim()) {
+      continue;
+    }
+    const target = resolveAcpToolCallPath(value, options);
+    const key = displayPathKey(target, volumeRoot);
+    if (!diffs.has(key)) {
+      paths.set(key, target);
+    }
+    const windowsPath = isWindowsDisplayPath(target, volumeRoot);
+    const directoryHint = /(?:^|\/)\.{1,2}$|\/$/.test(
+      windowsPath ? value.replaceAll("\\", "/") : value,
+    );
+    if (event.kind === "delete" && !directories.has(key)) {
+      explicit.add(key);
+    } else if (directoryHint) {
+      directories.add(key);
+    }
+  }
+  for (const key of paths.keys()) {
+    for (const parent of parentPaths(key)) {
+      if (!explicit.has(parent)) {
+        paths.delete(parent);
+      }
+    }
+  }
+  return { paths, directories, explicit };
+}
+
+function fileChangeDisplayPaths(
+  call: AcpPermissionToolCall,
+  options: AcpToolCallPathOptions,
+): string[] {
+  const current = displayCandidates(call, options);
+  const started = call.startedToolCall;
+  const requestId = call.requestToolCallId ?? call.toolCallId;
+  const bound =
+    started?.toolCallId === requestId &&
+    classifyAcpToolCallOperation(started, options).kind === "file_change"
+      ? displayCandidates(started, options)
+      : undefined;
+  const { paths, directories, explicit } =
+    current.paths.size || !bound ? current : bound;
+  const children = new Map<string, string[]>();
+  for (const [key, file] of bound?.paths ?? []) {
+    if (bound?.directories.has(key) && !bound.explicit.has(key)) {
+      continue;
+    }
+    for (const parent of parentPaths(key)) {
+      if (paths.has(parent)) {
+        const files = children.get(parent) ?? [];
+        files.push(file);
+        children.set(parent, files);
+      }
+    }
+  }
+  return [...paths].flatMap(([key, value]) => {
+    if (explicit.has(key)) {
+      return [value];
+    }
+    return children.get(key) ?? (directories.has(key) ? [] : [value]);
+  });
+}
+
+function* parentPaths(key: string) {
+  for (let i = key.indexOf("/"); i >= 0; i = key.indexOf("/", i + 1)) {
+    yield key.slice(0, i);
+  }
+}
+
 export function buildAcpPermissionInteractionPayload(args: {
   toolCall: AcpPermissionToolCall | undefined;
   options: readonly { kind: AcpPermissionOptionKind }[];
@@ -169,6 +289,7 @@ export function buildAcpPermissionInteractionPayload(args: {
     const ownPaths = extractAcpToolCallPaths(toolCall, pathOptions);
     return {
       kind: "approval",
+      fileChangePaths: fileChangeDisplayPaths(toolCall, pathOptions),
       subject: {
         kind: "file_change",
         itemId: toolCall.toolCallId,

@@ -32,6 +32,74 @@ function createInteraction(
 }
 
 describe("pending interaction formatting", () => {
+  it("keeps the target separate from the write root and the session grant", () => {
+    const sessionGrant = {
+      network: null,
+      fileSystem: { read: [], write: ["/project"] },
+    };
+    const payload = {
+      kind: "approval" as const,
+      subject: {
+        kind: "file_change" as const,
+        itemId: "item",
+        writeScope: "/project",
+        sessionGrant,
+      },
+      reason: null,
+      availableDecisions: ["allow_for_session" as const],
+    };
+    const interaction = createInteraction(payload);
+    const withTargets = createInteraction({
+      ...payload,
+      fileChangePaths: ["/project/dir/", "C:\\a b\\c", "a\nb"],
+    });
+    expect(formatPendingInteractionSubjectDetailLines(interaction)).toEqual([
+      "Write root: /project",
+      "Target path unavailable",
+      "Session grant: Write /project",
+    ]);
+    expect(formatPendingInteractionSubjectDetailLines(withTargets)).toEqual([
+      "Write root: /project",
+      "Target path: /project/dir/",
+      "Target path: C:\\a b\\c",
+      'Target path: "a\\nb"',
+      "Session grant: Write /project",
+    ]);
+    expect(
+      buildPendingInteractionApprovalResolution(
+        withTargets,
+        "allow_for_session",
+      ),
+    ).toEqual(
+      buildPendingInteractionApprovalResolution(
+        interaction,
+        "allow_for_session",
+      ),
+    );
+  });
+
+  it("shows requested read and write paths without treating grants as targets", () => {
+    const interaction = createInteraction({
+      kind: "approval",
+      subject: {
+        kind: "permission_grant",
+        itemId: "item",
+        toolName: null,
+        permissions: {
+          network: null,
+          fileSystem: { read: ["/input"], write: ["C:\\output\\", "/tmp"] },
+        },
+      },
+      availableDecisions: ["allow_once", "deny"],
+      reason: null,
+    });
+    expect(formatPendingInteractionSubjectDetailLines(interaction)).toEqual([
+      "Permission: Read /input",
+      "Permission: Write C:\\output\\",
+      "Permission: Write /tmp",
+    ]);
+  });
+
   it("builds session approval resolutions with explicit command session grants", () => {
     const interaction = createInteraction({
       kind: "approval",
