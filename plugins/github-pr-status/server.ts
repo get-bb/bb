@@ -621,10 +621,10 @@ function githubPrStatusPlugin(
     merge: (environmentId, { method }) => merge(environmentId, method),
   });
 
-  async function turnRanGh(threadId: string): Promise<boolean> {
+  async function turnMayHaveRunGh(threadId: string): Promise<boolean> {
     const maxPageSize = 100;
     let pageSize = maxPageSize;
-    let includeCompletions = true;
+    let sizeRetriesLeft = 16;
     let beforeSeq: string | undefined;
     for (;;) {
       let events;
@@ -633,9 +633,7 @@ function githubPrStatusPlugin(
           beforeSeq,
           order: "desc",
           limit: pageSize,
-          types: includeCompletions
-            ? ["item/started", "item/completed", "client/turn/requested"]
-            : ["item/started", "client/turn/requested"],
+          types: ["item/started", "item/completed", "client/turn/requested"],
         });
       } catch (error) {
         if (
@@ -645,14 +643,9 @@ function githubPrStatusPlugin(
         ) {
           throw error;
         }
-        if (pageSize > 1) {
-          pageSize = Math.floor(pageSize / 2);
-        } else if (includeCompletions) {
-          includeCompletions = false;
-          pageSize = maxPageSize;
-        } else {
-          return true;
-        }
+        if (pageSize === 1 || sizeRetriesLeft === 0) return true;
+        sizeRetriesLeft--;
+        pageSize = Math.floor(pageSize / 2);
         continue;
       }
       if (events.length === 0) return false;
@@ -670,6 +663,7 @@ function githubPrStatusPlugin(
         if (/(?:^|[\s;|&"'])gh\s/u.test(command)) return true;
       }
       beforeSeq = String(events[events.length - 1]!.seq);
+      pageSize = maxPageSize;
     }
   }
   async function checkThread({
@@ -685,15 +679,15 @@ function githubPrStatusPlugin(
       ...(thread.environmentId === null ? [] : [thread.environmentId]),
       ...thread.workEnvironmentIds,
     ];
-    let ranGh: boolean | undefined;
+    let mayHaveRunGh: boolean | undefined;
     for (const environmentId of environmentIds) {
       const watched = store.isWatched(environmentId);
       if (watched && !store.hasPullRequest(environmentId)) {
         store.refresh(environmentId, true);
         continue;
       }
-      ranGh ??= await turnRanGh(thread.id);
-      if (!ranGh) continue;
+      mayHaveRunGh ??= await turnMayHaveRunGh(thread.id);
+      if (!mayHaveRunGh) continue;
       if (watched) store.recheck(environmentId);
       else void store.check(environmentId);
     }
