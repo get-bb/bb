@@ -285,8 +285,8 @@ rebuilding and removes the kept rows.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
-`replyToThreads`, `bbHarness`, `sidebarPagination`, and `storedTimeline`; an
-experiment you set yourself keeps your value.
+`replyToThreads`, `bbHarness`, `bots`, `dots`, `sidebarPagination`, and
+`storedTimeline`. An experiment you set yourself keeps your value.
 
 Launcher settings
 

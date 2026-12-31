@@ -119,13 +119,16 @@ describe("experiments settings", () => {
 
       harness.db.$client.prepare("DELETE FROM system_experiments").run();
       expect(await configExperiments(harness)).toEqual(earlyAdopterExperiments);
-      expect((await configExperiments(harness)).pluginUpdates).toBe(true);
-      expect((await configExperiments(harness)).sidebarPagination).toBe(true);
+      expect(await configExperiments(harness)).toMatchObject({
+        pluginUpdates: true,
+        sidebarPagination: true,
+        bots: true,
+        dots: true,
+      });
 
-      expect(
-        (await putExperiments(harness, { sidebarPagination: false })).status,
-      ).toBe(200);
-      expect((await configExperiments(harness)).sidebarPagination).toBe(false);
+      const optOuts = { sidebarPagination: false, bots: false, dots: false };
+      expect((await putExperiments(harness, optOuts)).status).toBe(200);
+      expect(await configExperiments(harness)).toMatchObject(optOuts);
       harness.db.$client.prepare("DELETE FROM system_experiments").run();
 
       const { earlyAdopter: omitted, ...legacy } = defaultAppSettings;
@@ -138,7 +141,11 @@ describe("experiments settings", () => {
         earlyAdopter: false,
       });
       expect(await configExperiments(harness)).toEqual(defaultExperiments);
-      expect((await configExperiments(harness)).sidebarPagination).toBe(false);
+      expect(await configExperiments(harness)).toMatchObject({
+        sidebarPagination: false,
+        bots: false,
+        dots: false,
+      });
       expect(
         (await putExperiments(harness, { sidebarPagination: true })).status,
       ).toBe(200);

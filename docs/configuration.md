@@ -1268,9 +1268,9 @@ The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
 (currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
-`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, `sidebarPagination`,
-and `storedTimeline`) turn on, and the rest stay off. An
-experiment you set yourself keeps your value either way.
+`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, `bots`, `dots`,
+`sidebarPagination`, and `storedTimeline`) turn on, and the rest stay off.
+An experiment you set yourself keeps your value either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
 
@@ -1350,13 +1350,13 @@ experiment you set yourself keeps your value either way.
   change takes effect at once, with no restart: bb reloads the plugin, which
   stops a bb harness turn that is running. With it off, an existing bb harness
   thread can be read but not continued until it is turned on again.
-- `dots` lets the owner link ChatGPT Dots in Settings → Plugins → Dots.
-  Off by default. Turning it off stops synchronization and keeps stored threads.
-- `bots` adds Bot to the model picker on a personal, single-user bb. It
-  requires `bbHarness` and is off by default even for early adopters. Turning
-  either experiment off stops new check-ins and leaves existing Bot threads
-  readable. Profiles and schedules are kept; overdue checks can run when
-  both experiments are on again.
+- `dots` (on for early adopters) lets the owner link ChatGPT Dots in
+  Settings → Plugins → Dots. Turning it off stops synchronization and keeps
+  stored threads.
+- `bots` (on for early adopters) adds Bot to the model picker on a personal,
+  single-user bb. It requires `bbHarness`. Turning either experiment off stops
+  new check-ins and leaves existing Bot threads readable. Profiles and schedules
+  are kept; overdue checks can run when both experiments are on again.
 
 ## Thread Timeline Window
 
