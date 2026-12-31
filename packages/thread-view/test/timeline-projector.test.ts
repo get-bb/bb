@@ -40,6 +40,17 @@ const scenarios: Record<
   string,
   (event: TimelineEventFactory) => ThreadEventRow[]
 > = {
+  "a command finishes behind a later command": (event) => [
+    event.turnStarted(),
+    event.commandStarted({ itemId: "first", command: "pwd" }),
+    event.commandCompleted({ itemId: "second", command: "ls" }),
+    event.commandCompleted({ itemId: "first", command: "pwd" }),
+  ],
+  "an interruption accompanies an error": (event) => [
+    event.turnStarted(),
+    event.providerError({ message: "Stopped", createdAt: 500 }),
+    event.systemThreadInterrupted({ createdAt: 500 }),
+  ],
   "a subagent's subagent keeps working": (event) => [
     event.turnStarted(),
     event.delegationStarted(agent("call-1")),
@@ -319,6 +330,65 @@ describe("ThreadTimelineProjector", () => {
       ]);
     },
   );
+
+  it("keeps the snapshot when a reader repeats the current status", () => {
+    const projector = new ThreadTimelineProjector(projectorOptions);
+    projector.append(commandTurn(3).events);
+    const before = projector.rows();
+    projector.setThreadStatus(projectorOptions.threadStatus);
+    expect(projector.rows()).toBe(before);
+  });
+
+  it.each(["collapse", "flat"] as const)(
+    "does not reorder earlier rows on live tail changes (%s)",
+    (completedTurnDisplay) => {
+      const options = { ...projectorOptions, completedTurnDisplay };
+      const { events } = commandTurn(48);
+      const projector = new ThreadTimelineProjector(options);
+      const history = events.slice(0, -32);
+      const updates = events.slice(history.length);
+      projector.append(history);
+      const before = projector.rows();
+      let reads = 0;
+      for (const row of before) {
+        const value = row.sourceSeqStart;
+        Object.defineProperty(row, "sourceSeqStart", {
+          get() {
+            reads++;
+            return value;
+          },
+        });
+      }
+
+      for (const event of updates) {
+        projector.append([event]);
+        projector.rows();
+      }
+
+      expect(reads).toBeLessThan(updates.length * 2);
+      expect(before).toEqual(fullBuild(history, options).rows);
+      expect(projector.rows()).toEqual(fullBuild(events, options).rows);
+    },
+  );
+
+  it("coalesces a new reconnect without replacing the previous snapshot's tail", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const reconnect = (n: number) =>
+      event.providerError({
+        message: `Reconnecting... ${n}/5`,
+        willRetry: true,
+      });
+    const events = fromRows([event.turnStarted(), reconnect(1), reconnect(2)]);
+    const projector = new ThreadTimelineProjector(projectorOptions);
+    projector.append(events.slice(0, 2));
+    const before = projector.rows();
+    projector.append(events.slice(2));
+    expect(projector.rows()).toHaveLength(1);
+    expect(projector.rows()).toEqual(fullBuild(events, projectorOptions).rows);
+    expect(before).toEqual(
+      fullBuild(events.slice(0, 2), projectorOptions).rows,
+    );
+  });
 
   it("hands out the same rows until something changes", () => {
     const { events } = commandTurn(3);

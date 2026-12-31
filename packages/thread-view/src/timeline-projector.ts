@@ -17,6 +17,7 @@ import {
   isSuppressedSystemMessage,
   materializeTimelinePlan,
   orderTimelineRows,
+  updateTimelineTail,
   type BuildTimelineRowsOptions,
   type ThreadTimelineFromEventsOptions,
   type ThreadTimelineLiveStatus,
@@ -174,6 +175,11 @@ export class ThreadTimelineProjector {
   };
   private lastSequence = Number.NEGATIVE_INFINITY;
   private currentRows: TimelineRow[] | null = null;
+  private pendingEvents = false;
+  private tailChanges: {
+    removed: TimelineRow[];
+    dirty: Set<PlacedMessage>;
+  } | null = null;
 
   constructor(options: ThreadTimelineProjectorOptions) {
     this.messages = new TimelineProjectorMessages({
@@ -205,23 +211,48 @@ export class ThreadTimelineProjector {
       this.applyTurnEvent(entry);
       this.messages.fold(entry);
     }
-    if (events.length > 0) this.currentRows = null;
+    if (events.length > 0) this.pendingEvents = true;
     return true;
   }
 
   setThreadStatus(
     status: ThreadTimelineProjectorOptions["threadStatus"],
   ): void {
-    this.messages.setThreadStatus(status);
-    this.currentRows = null;
+    if (this.messages.setThreadStatus(status)) this.currentRows = null;
   }
 
   rows(): readonly TimelineRow[] {
-    if (this.currentRows !== null) return this.currentRows;
-    const { added, removed } = this.messages.takeChanges();
+    if (!this.pendingEvents && this.currentRows !== null) {
+      return this.currentRows;
+    }
+    const { added, removed, steersChanged } = this.messages.takeChanges();
+    if (this.currentRows !== null && !steersChanged) {
+      this.tailChanges = { removed: [], dirty: new Set() };
+    }
     for (const each of removed) this.remove(each);
     for (const each of added) this.add(each);
 
+    this.currentRows = this.updateTail() ?? this.buildRows();
+    this.tailChanges = null;
+    this.pendingEvents = false;
+    return this.currentRows;
+  }
+
+  private updateTail(): TimelineRow[] | null {
+    if (this.currentRows === null || this.tailChanges === null) return null;
+    const { removed, dirty } = this.tailChanges;
+    const added: TimelineRow[] = [];
+    for (const placed of dirty) {
+      if (placed.turn && this.messages.isDelegatedTurn(placed.turn.turnId)) {
+        continue;
+      }
+      for (const row of this.messageRows(placed)) added.push(row);
+    }
+    if (removed.length === 0 && added.length === 0) return this.currentRows;
+    return updateTimelineTail(this.currentRows, removed, added);
+  }
+
+  private buildRows(): TimelineRow[] {
     const planned: TimelineRow[] = [];
     for (const entry of this.entries) {
       const rows =
@@ -236,8 +267,7 @@ export class ThreadTimelineProjector {
         planned.push(convertSteerMessage(message, ""));
       }
     }
-    this.currentRows = orderTimelineRows(planned);
-    return this.currentRows;
+    return orderTimelineRows(planned);
   }
 
   liveStatus(): ThreadTimelineLiveStatus {
@@ -268,6 +298,7 @@ export class ThreadTimelineProjector {
     ) {
       return;
     }
+    this.currentRows = null;
     const turnId = getThreadEventScopeTurnId(event.scope) ?? "";
     const turn = this.turnsById.get(turnId);
     if (event.type === "turn/started") {
@@ -364,6 +395,7 @@ export class ThreadTimelineProjector {
       removeInOrder(this.taskMessages, placed, compareMessages);
     }
     this.invalidateAround(placed);
+    this.tailChanges?.dirty.delete(placed);
   }
 
   private latestCall(callId: string): EventProjectionCallMessage | undefined {
@@ -402,12 +434,20 @@ export class ThreadTimelineProjector {
           message.sourceSeqStart < completionSequence
         ) {
           turn.rows = null;
+          this.tailChanges = null;
         }
       }
     }
   }
 
   private invalidate(placed: PlacedMessage): void {
+    if (placed.turn !== null && !this.isFlat(placed.turn)) {
+      this.tailChanges = null;
+    }
+    if (this.tailChanges !== null) {
+      this.tailChanges.dirty.add(placed);
+      for (const row of placed.rows ?? []) this.tailChanges.removed.push(row);
+    }
     placed.nested = null;
     placed.rows = null;
     if (placed.turn !== null) placed.turn.rows = null;
@@ -461,12 +501,16 @@ export class ThreadTimelineProjector {
     return turn.rows;
   }
 
-  private buildTurnRows(turn: PlacedTurn): TimelineRow[] {
-    if (this.messages.isDelegatedTurn(turn.turnId)) return [];
-    if (
+  private isFlat(turn: PlacedTurn): boolean {
+    return (
       turn.draft.turn.completedAt === null ||
       this.rowOptions.completedTurnDisplay === "flat"
-    ) {
+    );
+  }
+
+  private buildTurnRows(turn: PlacedTurn): TimelineRow[] {
+    if (this.messages.isDelegatedTurn(turn.turnId)) return [];
+    if (this.isFlat(turn)) {
       const rows: TimelineRow[] = [];
       for (const each of turn.messages) {
         for (const row of this.messageRows(each)) rows.push(row);
