@@ -159,9 +159,11 @@ test("invalid automatic writes roll back the whole command, including unrelated 
   await expect(
     run("touch leaked; echo invented > USER.md", ["Hello"]),
   ).rejects.toThrow("exact quotes");
-  await expect(run("rm USER.md", [])).rejects.toThrow("direct owner");
+  await expect(run("rm USER.md", [])).rejects.toThrow(
+    "person's direct message",
+  );
   await expect(run("echo hello > MEMORY.md", [])).rejects.toThrow(
-    "direct owner",
+    "person's direct message",
   );
   expect(() =>
     checkMemoryEdit(indexFile, Buffer.from([255]), "", ["hello"]),

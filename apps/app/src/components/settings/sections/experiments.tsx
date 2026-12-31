@@ -72,7 +72,7 @@ const EXPERIMENT_DEFINITIONS: Record<
   bots: {
     label: "Bots",
     description:
-      "Add Bot to the model picker for personal threads with memory, goals, and scheduled check-ins. Requires bb harness and a single-user bb. Turning this off stops new check-ins and keeps existing threads and settings.",
+      "Add Bot to the model picker for threads with memory, goals, and scheduled check-ins. Share a Bot like any other thread. Requires bb harness. Turning this off stops new check-ins and keeps existing threads and settings.",
   },
   storedTimeline: {
     label: "Faster timelines",

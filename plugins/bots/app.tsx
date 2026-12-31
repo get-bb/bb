@@ -230,6 +230,7 @@ function ProfileSection({
   archived: boolean;
 }) {
   const snapshot = useObserve(bots.profile(threadId));
+  const mayEdit = useObserve(bots.mayEdit(threadId)).data === true;
   const [editing, setEditing] = useState<Profile | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -259,7 +260,7 @@ function ProfileSection({
         ) : null
       }
       trailing={
-        value && !editing && !archived ? (
+        value && mayEdit && !editing && !archived ? (
           <button
             type="button"
             className="bots-info-link"
@@ -357,10 +358,17 @@ export default definePlugin({
       const [open, setOpen] = useState(false);
       const look = useLook(threadId);
       const { data } = useObserve(ctx.threads.observe(threadId));
+      const mayEdit = useObserve(ctx.bbBots.mayEdit(threadId)).data === true;
       if (!look)
         return (
           <span className="bots-avatar">
             <Shimmer />
+          </span>
+        );
+      if (!mayEdit)
+        return (
+          <span className="bots-avatar">
+            <Sprite look={look} small />
           </span>
         );
       return (

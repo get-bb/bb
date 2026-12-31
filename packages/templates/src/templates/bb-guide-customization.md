@@ -271,8 +271,8 @@ continued.
 ChatGPT and add individual conversations in Settings → Plugins → Dots. Turning
 it off stops sync without deleting imported threads.
 
-`bots` adds Bot to the model picker for personal threads with memory, goals and
-scheduled check-ins. It requires `bbHarness` and a single-user bb. Enable it
+`bots` adds Bot to the model picker for threads with memory, goals and scheduled
+check-ins. Share a Bot like any other thread. It requires `bbHarness`. Enable it
 with `bb settings experiment bots true`. Turning it off stops new check-ins
 but keeps existing threads and schedules.
 `sharing` lets you invite other people to this bb and choose what each may see and

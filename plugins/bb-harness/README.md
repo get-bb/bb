@@ -474,7 +474,8 @@ owns its provider registration and UI; bb harness keeps its own model
 catalog, sign-ins, streaming, attachment handling and recovery. Each plugin
 gets a separate database under `agents/<plugin>/harness.sqlite`. No shell,
 machine, SDK, codemode or arbitrary plugin tools are inherited. Web search
-is opt-in. The thread must belong to the provider and act for the owner.
+is opt-in. The thread must belong to the provider. Its agent reaches only what
+everyone who can write in the thread can reach, like a bb harness thread.
 
 ### Keep the prefix stable
 
@@ -541,7 +542,7 @@ declarations can invalidate a provider's prefix cache.
 | bbSdk       | bb: scoped reads by default; normal SDK with the bb harness preset                                           |
 | subagents   | delegate, delegated_work                                                                                     |
 
-With the default reviewed profile, except for web search and bb self/help, the harness asks the owner to approve each built-in or
+With the default reviewed profile, except for web search and bb self/help, the harness asks in the thread to approve each built-in or
 dynamic call with its arguments. Oversized requests are refused rather than
 truncated. Permission is rechecked after approval, even on a scheduled turn.
 Disabling a tool does not undo or cancel work already started. This is not
@@ -559,7 +560,7 @@ an uncertain spawn: inspect the native thread tree.
 
 ### Scripts and message delivery for agent providers
 
-For trusted, personal agents, `runtime: "bb-harness"` uses the harness's live tool mode (code-only by default), normal background scripts, tool instructions and owner-level `tools.bb` when `bbSdk` is enabled. It does not add the reviewed agent approval hook, including on scheduled work. Thread ownership, live capability checks, machine limits and each tool's own interactions still apply. Tool selection isn't isolation: the SDK, shell, plugins and children may have overlapping authority. This is the preset used by Bots.
+For trusted agents, `runtime: "bb-harness"` uses the harness's live tool mode (code-only by default), normal background scripts, tool instructions and the full `tools.bb` when `bbSdk` is enabled. It does not add the reviewed agent approval hook, including on scheduled work. Thread ownership, live capability checks, machine limits and each tool's own interactions still apply. Tool selection isn't isolation: the SDK, shell, plugins and children may have overlapping authority. This is the preset used by Bots.
 
 Other `createBridge` profiles default to reviewed calls, direct tools and ordinary streaming. Independent opt-ins for those profiles:
 

@@ -1353,8 +1353,8 @@ An experiment you set yourself keeps your value either way.
 - `dots` (on for early adopters) lets the owner link ChatGPT Dots in
   Settings → Plugins → Dots. Turning it off stops synchronization and keeps
   stored threads.
-- `bots` (on for early adopters) adds Bot to the model picker on a personal,
-  single-user bb. It requires `bbHarness`. Turning either experiment off stops
+- `bots` (on for early adopters) adds Bot to the model picker. Share a
+  Bot like any other thread. It requires `bbHarness`. Turning either experiment off stops
   new check-ins and leaves existing Bot threads readable. Profiles and schedules
   are kept; overdue checks can run when both experiments are on again.
 
