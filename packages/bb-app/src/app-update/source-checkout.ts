@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { execPortableFile, hostToolchain } from "@bb/process-utils";
 import { toOptionalString } from "@bb/config/strings";
 import { z } from "zod";
 import type {
@@ -230,16 +231,30 @@ export async function inspectSourceCheckout(
   };
 }
 
-export function resolveSourcePackageManager() {
-  const env: NodeJS.ProcessEnv = { ...process.env };
+export function resolveSourcePackageManager(repoRoot: string) {
+  const env = hostToolchain.environment();
   delete env.NODE_ENV;
-  const execPath = toOptionalString(env.npm_execpath);
-  if (execPath === undefined || !/pnpm/u.test(execPath)) {
-    return { args: [], command: "pnpm", env };
+  if (env.PATH) {
+    env.PATH = env.PATH.split(delimiter)
+      .map((entry) => {
+        const dir =
+          process.platform === "win32"
+            ? entry.replace(/^"(.*)"$/u, "$1")
+            : entry;
+        return isAbsolute(dir) ? dir : resolve(repoRoot, dir);
+      })
+      .join(delimiter);
   }
-  return /\.[cm]?js$/u.test(execPath)
-    ? { args: [execPath], command: process.execPath, env }
-    : { args: [], command: execPath, env };
+  const execPath = toOptionalString(env.npm_execpath);
+  if (execPath?.includes("pnpm") && execPath !== "pnpm") {
+    const file = resolve(repoRoot, execPath);
+    env.npm_execpath = file;
+    return /\.[cm]?js$/u.test(file)
+      ? { args: [file], command: process.execPath, env }
+      : { args: [], command: file, env };
+  }
+  const command = hostToolchain.resolve("pnpm", { cwd: repoRoot, env });
+  return { args: [], command, env };
 }
 
 const manifestSchema = z.object({ packageManager: z.string().optional() });
@@ -276,15 +291,21 @@ export async function checkSourcePackageManager(
       join(cwd, "package.json"),
       JSON.stringify({ packageManager: pin }),
     );
-    const manager = resolveSourcePackageManager();
-    const result = await runCheckedCommand(args.runner, pin, {
-      ...manager,
-      args: [...manager.args, "--version"],
-      cwd,
-      timeoutMs: 60_000,
-      ...(args.signal === undefined ? {} : { signal: args.signal }),
-    });
-    if (result.stdout.trim() !== version) {
+    const manager = resolveSourcePackageManager(args.repoRoot);
+    if (manager.command === null)
+      throw new Error("Could not find pnpm on PATH.");
+    const { stdout } = await execPortableFile(
+      manager.command,
+      [...manager.args, "--version"],
+      {
+        cwd,
+        env: manager.env,
+        maxBuffer: 64 * 1024,
+        timeout: 60_000,
+        signal: args.signal,
+      },
+    );
+    if (stdout.trim() !== version) {
       throw new Error("The launcher did not switch to the requested version.");
     }
   } catch (error) {

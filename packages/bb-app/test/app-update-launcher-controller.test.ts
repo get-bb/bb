@@ -9,8 +9,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { delimiter, dirname, join } from "node:path";
+import * as processUtils from "@bb/process-utils";
+import { createProcessLifeline, type ProcessLifeline } from "@bb/test-helpers";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   formatAppUpdateStatePath,
   formatAppUpdateVersionsDir,
@@ -30,13 +32,14 @@ import {
   formatNpmRevisionPackageRoot,
   NPM_REVISION_REQUIRED_FILES,
 } from "../src/app-update/npm-revision.js";
+import { runCommand, type RunCommand } from "../src/app-update/run-command.js";
+import { resolveSourcePackageManager } from "../src/app-update/source-checkout.js";
 import {
   createGitCheckout,
   git,
   publish,
   writeRepoFile,
 } from "./app-update-git-fixture.js";
-import { runCommand, type RunCommand } from "../src/app-update/run-command.js";
 
 const scratchDirs: string[] = [];
 const controllers: LauncherAppUpdateController[] = [];
@@ -184,6 +187,232 @@ async function stageAndRestart(port: FakeServerPort): Promise<void> {
   expect(await port.response("restart")).toMatchObject({ error: null });
 }
 
+describe("source pnpm handoff", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function sourceUpdate(changed = true) {
+    const fixture = await createGitCheckout();
+    onTestFinished(fixture.cleanup);
+    const { checkout, upstream, root } = fixture;
+    const dataDir = scratchDir();
+    writeRepoFile(
+      upstream,
+      "package.json",
+      JSON.stringify({ packageManager: "pnpm@1.0.0" }),
+    );
+    const from = await publish(upstream, "1.1.0", "First pin");
+    await git(checkout, "pull", "--ff-only", "origin", "main");
+    writeRepoFile(
+      upstream,
+      "package.json",
+      JSON.stringify({
+        packageManager: changed ? "pnpm@2.0.0" : "pnpm@1.0.0",
+      }),
+    );
+    const to = await publish(upstream, "1.2.0", "Change pin");
+
+    const log = join(root, "probe");
+    const probe = `
+      const fs = require("node:fs");
+      if (process.argv[2] !== "--version") process.exit(2);
+      fs.writeFileSync(${JSON.stringify(log)}, process.cwd());
+      if (process.env.NODE_ENV !== undefined ||
+          fs.readFileSync("package.json", "utf8") !== '{"packageManager":"pnpm@2.0.0"}') process.exit(3);
+    `;
+    const script = "tools/pnpm.cjs";
+    function useScript(body: string, relative = false) {
+      writeRepoFile(checkout, script, probe + body);
+      vi.stubEnv("npm_execpath", relative ? script : join(checkout, script));
+    }
+
+    async function apply(ready: boolean, cancel?: ProcessLifeline) {
+      const requestShutdown = vi.fn();
+      const controller = createLauncherAppUpdateController({
+        current: { kind: "source", commit: from, version: "1.1.0" },
+        dataDir,
+        mode: "source",
+        repoRoot: checkout,
+        log: () => undefined,
+        requestShutdown,
+        restartNoticeMs: 0,
+        runner: runCommand,
+      });
+      controllers.push(controller);
+      const port = new FakeServerPort();
+      controller.attachServer(port);
+      port.request("apply", {
+        type: "apply",
+        target: { kind: "source", commit: to },
+        targetVersion: "1.2.0",
+      });
+
+      if (cancel) {
+        await cancel.waitForHolders(2);
+        await controller.dispose();
+        await vi.waitFor(() =>
+          expect(
+            cancel.holders.filter((h) => h.alive()).map((h) => h.label),
+          ).toEqual(["detached"]),
+        );
+      } else {
+        await vi.waitFor(
+          () => {
+            const status = port.statuses().at(-1);
+            expect(
+              status?.activity.phase === "ready" ||
+                status?.lastResult?.outcome === "failed",
+            ).toBe(true);
+          },
+          { timeout: 5000 },
+        );
+      }
+      expect(
+        port.statuses().some((status) => status.activity.phase === "ready"),
+      ).toBe(ready);
+      expect(existsSync(log)).toBe(changed);
+      if (changed) expect(existsSync(readFileSync(log, "utf8"))).toBe(false);
+      expect(await git(checkout, "rev-parse", "HEAD")).toBe(from);
+      expect((await readAppUpdateState(dataDir)).pending).toBeNull();
+      if (ready) {
+        port.request("restart", { type: "restart" });
+        await vi.waitFor(() => expect(requestShutdown).toHaveBeenCalledOnce());
+        expect(await controller.finalizeExit()).toBe(75);
+        expect((await readAppUpdateState(dataDir)).pending?.to).toMatchObject({
+          commit: to,
+        });
+        return;
+      }
+      expect(await controller.finalizeExit()).toBeNull();
+      expect(requestShutdown).not.toHaveBeenCalled();
+      const state = await readAppUpdateState(dataDir);
+      expect(state.pending).toBeNull();
+      if (!cancel) {
+        expect(state.lastResult).toMatchObject({
+          outcome: "failed",
+          phase: "prepare",
+          message: expect.stringContaining("pnpm@2.0.0"),
+        });
+      }
+      return state.lastResult?.message;
+    }
+    return { apply, checkout, probe, root, useScript };
+  }
+
+  it.each([
+    {
+      changed: true,
+      body: 'console.error("offline"); process.exit(1);',
+      ready: false,
+    },
+    { changed: true, body: 'console.log("1.0.0");', ready: false },
+    { changed: true, body: 'console.log("2.0.0");', ready: true },
+    { changed: false, body: "process.exit(1);", ready: true },
+  ])(
+    "uses a checkout-relative pnpm script (changed=$changed, $body)",
+    async ({ changed, body, ready }) => {
+      const update = await sourceUpdate(changed);
+      update.useScript(body, true);
+      await update.apply(ready);
+    },
+  );
+
+  it.skipIf(process.platform === "win32").each([
+    { first: "relative", relative: "2.0.0", absolute: "1.0.0" },
+    { first: "relative", relative: "1.0.0", absolute: "2.0.0" },
+    { first: "absolute", relative: "2.0.0", absolute: "1.0.0" },
+    { first: "absolute", relative: "1.0.0", absolute: "2.0.0" },
+    { first: "npm_execpath", relative: "2.0.0", absolute: "1.0.0" },
+  ])(
+    "probes the install executable ($first first, relative=$relative, absolute=$absolute)",
+    async ({ first, relative, absolute }) => {
+      const { apply, checkout, probe, root } = await sourceUpdate();
+      const fallback = join(root, "fallback");
+      for (const [dir, version] of [
+        [join(checkout, "tools"), relative],
+        [fallback, absolute],
+      ] as const) {
+        mkdirSync(dir);
+        writeFileSync(
+          join(dir, "pnpm"),
+          `#!${process.execPath}
+        if (process.argv[2] === "--version") { ${probe} }
+        console.log("${version}");
+      `,
+          { mode: 0o755 },
+        );
+      }
+      const dirs =
+        first === "relative" ? ["tools", fallback] : [fallback, "tools"];
+      vi.stubEnv(
+        "npm_execpath",
+        first === "npm_execpath" ? "tools/pnpm" : undefined,
+      );
+      vi.stubEnv("PATH", [...dirs, process.env.PATH].join(delimiter));
+      const { args, command, env } = resolveSourcePackageManager(checkout);
+      if (!command) throw new Error("Expected a fixture executable");
+      const expected = first === "absolute" ? absolute : relative;
+      expect(command).toBe(
+        join(first === "absolute" ? fallback : join(checkout, "tools"), "pnpm"),
+      );
+      const install = await runCommand({
+        command,
+        env,
+        args: [...args, "install", "--frozen-lockfile"],
+        cwd: checkout,
+      });
+      expect(install.stdout.trim()).toBe(expected);
+      await apply(expected === "2.0.0");
+    },
+  );
+
+  const hangingManager = `
+    process.on("SIGTERM", () => process.exit(0));
+    console.log("2.0.0");
+    setTimeout(() => process.exit(1), 10000);
+  `;
+
+  it.skipIf(process.platform === "win32")(
+    "rejects a matching version and exit 0 after timeout",
+    async () => {
+      const update = await sourceUpdate();
+      update.useScript(hangingManager);
+      const { execPortableFile } = processUtils;
+      const spy = vi
+        .spyOn(processUtils, "execPortableFile")
+        .mockImplementation((command, args, options) =>
+          execPortableFile(command, args, { ...options, timeout: 750 }),
+        );
+      onTestFinished(() => spy.mockRestore());
+      expect(await update.apply(false)).toMatch(/timed out/iu);
+      expect(spy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(Array),
+        expect.objectContaining({ timeout: 60_000 }),
+      );
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "cancels the process group without waiting for detached pipe holders",
+    async () => {
+      const update = await sourceUpdate();
+      const lifeline = await createProcessLifeline();
+      onTestFinished(() => lifeline.close());
+      let body = hangingManager;
+      for (const label of ["child", "detached"]) {
+        const helper =
+          lifeline.holdSource(label) + "setTimeout(() => {}, 10000)";
+        body += `
+        require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(helper)}],
+          { detached: ${label === "detached"}, stdio: ["ignore", 1, 2] }).unref();
+      `;
+      }
+      update.useScript(body);
+      await update.apply(false, lifeline);
+    },
+  );
+});
+
 describe("launcher app update controller", () => {
   it("stages, waits for the restart decision, and switches versions only after stopping", async () => {
     const { controller, current, dataDir, port, shutdowns } = setUp();
@@ -312,102 +541,6 @@ describe("launcher app update controller", () => {
     expect(state.lastResult).toBeNull();
     expect(state.pending).toBeNull();
   });
-
-  it.each([
-    { changed: true, code: 1, version: "", ready: false },
-    { changed: true, code: 0, version: "1.0.0", ready: false },
-    { changed: true, code: 0, version: "2.0.0", ready: true },
-    { changed: false, code: 1, version: "", ready: true },
-  ])(
-    "checks pnpm before offering a restart (changed=$changed, exit=$code, version=$version)",
-    async ({ changed, code, version, ready }) => {
-      const fixture = await createGitCheckout();
-      const { checkout, upstream } = fixture;
-      const dataDir = scratchDir();
-      try {
-        writeRepoFile(
-          upstream,
-          "package.json",
-          JSON.stringify({ packageManager: "pnpm@1.0.0" }),
-        );
-        const from = await publish(upstream, "1.1.0", "First pin");
-        await git(checkout, "pull", "--ff-only", "origin", "main");
-        writeRepoFile(
-          upstream,
-          "package.json",
-          JSON.stringify({
-            packageManager: changed ? "pnpm@2.0.0" : "pnpm@1.0.0",
-          }),
-        );
-        const to = await publish(upstream, "1.2.0", "Change pin");
-        const probes: { cwd: string; manifest: unknown }[] = [];
-        const controller = createLauncherAppUpdateController({
-          current: { kind: "source", commit: from, version: "1.1.0" },
-          dataDir,
-          mode: "source",
-          repoRoot: checkout,
-          log: () => undefined,
-          requestShutdown: () => {
-            throw new Error("Unexpected shutdown");
-          },
-          runner: async (call) => {
-            if (call.command === "git") return runCommand(call);
-            if (call.args.at(-1) === "--version") {
-              probes.push({
-                cwd: call.cwd,
-                manifest: JSON.parse(
-                  readFileSync(join(call.cwd, "package.json"), "utf8"),
-                ),
-              });
-            }
-            return {
-              code,
-              outputTail: [],
-              signal: null,
-              stdout: version + "\n",
-            };
-          },
-        });
-        controllers.push(controller);
-        const port = new FakeServerPort();
-        controller.attachServer(port);
-        port.request("apply", {
-          type: "apply",
-          target: { kind: "source", commit: to },
-          targetVersion: "1.2.0",
-        });
-        await vi.waitFor(
-          () => {
-            const status = port.statuses().at(-1);
-            expect(
-              status?.activity.phase === "ready" ||
-                status?.lastResult?.outcome === "failed",
-            ).toBe(true);
-          },
-          { timeout: 5000 },
-        );
-        expect(port.statuses().at(-1)?.activity.phase).toBe(
-          ready ? "ready" : "idle",
-        );
-        expect(probes.map(({ manifest }) => manifest)).toEqual(
-          changed ? [{ packageManager: "pnpm@2.0.0" }] : [],
-        );
-        for (const probe of probes) expect(existsSync(probe.cwd)).toBe(false);
-        const state = await readAppUpdateState(dataDir);
-        if (!ready) {
-          expect(state.lastResult).toMatchObject({
-            outcome: "failed",
-            phase: "prepare",
-            message: expect.stringContaining("pnpm@2.0.0"),
-          });
-        }
-        expect(state.pending).toBeNull();
-        expect(await git(checkout, "rev-parse", "HEAD")).toBe(from);
-      } finally {
-        fixture.cleanup();
-      }
-    },
-  );
 
   it("waits for an in-flight source check to stop before finalizing shutdown", async () => {
     const dataDir = scratchDir();
