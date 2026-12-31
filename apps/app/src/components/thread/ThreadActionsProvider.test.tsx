@@ -28,7 +28,7 @@ import {
 import { getCachedSidebarNavigationThreads } from "@/hooks/cache-owners/query-cache";
 import { appToast } from "@/components/ui/app-toast";
 import { sdk } from "@/lib/sdk";
-import { useDefaultRequestRename } from "@/lib/thread-actions/thread-action-registry";
+import { getDefaultRequestRename } from "@/lib/thread-actions/thread-action-registry";
 import {
   ThreadActionsProvider,
   useThreadActions,
@@ -53,8 +53,12 @@ vi.mock("react-router-dom", async (importOriginal) => {
   };
 });
 
-vi.mock("@/components/ui/app-route-anchor", () => ({
+vi.mock("@/components/ui/app-route-anchor", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/components/ui/app-route-anchor")
+  >()),
   useRouteNavigate: () => mocks.navigate,
+  useImmediateRouteNavigate: () => mocks.navigate,
 }));
 
 vi.mock("jotai", async (importOriginal) => {
@@ -196,9 +200,12 @@ function mockCascade(cascades: Record<string, string[]>) {
 }
 
 function DefaultRenameButton({ threadId }: { threadId: string }) {
-  const requestRename = useDefaultRequestRename();
+  const rename = () => {
+    const requestRename = getDefaultRequestRename();
+    requestRename(threadId);
+  };
   return (
-    <button type="button" onClick={() => requestRename(threadId)}>
+    <button type="button" onClick={rename}>
       Rename
     </button>
   );

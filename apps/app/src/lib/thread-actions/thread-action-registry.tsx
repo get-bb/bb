@@ -5,7 +5,6 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -56,17 +55,23 @@ interface CollectedThreadAction {
 interface ThreadActionRegistrySnapshot {
   records: readonly ThreadActionRegistrationRecord[];
   collected: ReadonlyMap<string, CollectedThreadAction>;
-  requestRename: (threadId: string) => void;
 }
+
+type RenameEditor = (threadId: string) => void;
 
 function requestRenameUnavailable(threadId: string): void {
   console.warn(`thread actions: no rename editor for ${threadId}`);
 }
 
+let defaultRequestRename: RenameEditor = requestRenameUnavailable;
+
+export function getDefaultRequestRename(): RenameEditor {
+  return defaultRequestRename;
+}
+
 let snapshot: ThreadActionRegistrySnapshot = {
   records: [],
   collected: new Map(),
-  requestRename: requestRenameUnavailable,
 };
 const listeners = new Set<() => void>();
 
@@ -220,6 +225,7 @@ export function ThreadActionSurfaceVisibility({
 }
 
 export function resetThreadActionRegistryForTest(): void {
+  defaultRequestRename = requestRenameUnavailable;
   reportedFailures.clear();
   subscribedThreadCounts.menu.clear();
   subscribedThreadCounts.header.clear();
@@ -228,7 +234,6 @@ export function resetThreadActionRegistryForTest(): void {
   setSnapshot({
     records: [],
     collected: new Map(),
-    requestRename: requestRenameUnavailable,
   });
 }
 
@@ -374,22 +379,15 @@ export function ThreadActionCollectors({
     () => [...new Set([...threadIds.menu, ...threadIds.header])],
     [threadIds],
   );
-  const latestRename = useRef(requestRename);
   useLayoutEffect(() => {
-    latestRename.current = requestRename;
-  });
+    defaultRequestRename = requestRename;
+    return () => {
+      defaultRequestRename = requestRenameUnavailable;
+    };
+  }, [requestRename]);
   useLayoutEffect(() => {
     publishRecords(records);
   });
-  useLayoutEffect(() => {
-    setSnapshot({
-      ...snapshot,
-      requestRename: (threadId) => latestRename.current(threadId),
-    });
-    return () => {
-      setSnapshot({ ...snapshot, requestRename: requestRenameUnavailable });
-    };
-  }, []);
   return (
     <FocusedAppNavigationSurfaceProvider>
       <ThreadActionTargetLoaders threadIds={loadedThreadIds} />
@@ -428,7 +426,7 @@ function containRun(
 export function bindThreadAction(
   key: string,
   action: PluginThreadAction,
-  requestRename: (threadId: string) => void,
+  getRequestRename = getDefaultRequestRename,
 ): PluginBoundThreadAction {
   return {
     ...action,
@@ -436,7 +434,7 @@ export function bindThreadAction(
       containRun(key, () =>
         action.run({
           ...(value !== undefined ? { value } : {}),
-          requestRename,
+          requestRename: getRequestRename(),
         }),
       ),
   };
@@ -446,7 +444,7 @@ function evaluateRecord(
   record: ThreadActionRegistrationRecord,
   target: ThreadActionEvaluationTarget,
   registry: ThreadActionRegistrySnapshot,
-  requestRename: (threadId: string) => void,
+  getRequestRename: () => RenameEditor,
 ): PluginThreadActionEntry | null {
   const input = registry.collected.get(record.key);
   if (input === undefined) return null;
@@ -469,7 +467,7 @@ function evaluateRecord(
       key: record.key,
       pluginId: record.pluginId,
       group: record.registration.group,
-      action: bindThreadAction(record.key, action, requestRename),
+      action: bindThreadAction(record.key, action, getRequestRename),
     };
   } catch (error) {
     reportFailure(
@@ -511,10 +509,10 @@ function evaluateThreadActions(
   registry: ThreadActionRegistrySnapshot,
   target: ThreadActionEvaluationTarget,
   records: readonly ThreadActionRegistrationRecord[],
-  requestRename = registry.requestRename,
+  getRequestRename = getDefaultRequestRename,
 ): PluginThreadActionEntry[] {
   return records.flatMap((record) => {
-    const entry = evaluateRecord(record, target, registry, requestRename);
+    const entry = evaluateRecord(record, target, registry, getRequestRename);
     return entry === null ? [] : [entry];
   });
 }
@@ -563,8 +561,7 @@ function sameActionKeys(
 
 function createThreadEntriesReader() {
   let editor: PluginThreadActionsOptions["requestRename"];
-  const requestRename = (id: string) =>
-    (editor ?? getSnapshot().requestRename)(id);
+  const getRequestRename = () => editor ?? getDefaultRequestRename();
   let previous:
     | {
         thread: PluginThreadActionTarget;
@@ -607,7 +604,7 @@ function createThreadEntriesReader() {
       registry,
       { kind: "thread", thread },
       records,
-      requestRename,
+      getRequestRename,
     ).filter(
       (entry) => placement === "menu" || entry.action.choices === undefined,
     );
@@ -682,10 +679,6 @@ export function useThreadBulkActionEntries(
     { kind: "bulk", threads },
     selectThreadActionRecords(registry, "menu"),
   );
-}
-
-export function useDefaultRequestRename(): (threadId: string) => void {
-  return useSyncExternalStore(subscribe, getSnapshot).requestRename;
 }
 
 export function useThreadActionRegistrationInfos(): readonly PluginThreadActionRegistrationInfo[] {
