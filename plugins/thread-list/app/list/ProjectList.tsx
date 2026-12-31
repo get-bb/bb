@@ -1586,6 +1586,8 @@ function ProjectListComponent({
     comparator: sidebarThreadComparator,
     collapsedThreadIds,
     toggleThreadCollapsed,
+    preferredCollapsedThreadIds,
+    togglePreferredThreadCollapsed,
   } = useReadStatusGrouping({
     threads,
     selectedThreadId,
@@ -1734,10 +1736,10 @@ function ProjectListComponent({
         footer={
           <ArchivedThreadsSection
             selectedThreadId={selectedThreadId}
-            collapsedThreadIds={collapsedThreadIds}
+            collapsedThreadIds={preferredCollapsedThreadIds}
             collapsedEnvironmentIds={collapsedEnvironmentIds}
             onProjectSelect={onProjectSelect}
-            onToggleThreadCollapsed={toggleThreadCollapsed}
+            onToggleThreadCollapsed={togglePreferredThreadCollapsed}
             onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
           />
         }

@@ -82,20 +82,26 @@ export function useReadStatusGrouping({
   );
   const collapsedThreadIds =
     groupedCollapsedThreadIds ?? preferredCollapsedThreadIds;
-  const toggleThreadCollapsed = useCallback(
+  const togglePreferredThreadCollapsed = useCallback(
     (threadId: string) => {
-      if (groupByReadStatus) {
-        setExpandedWhileGrouped((current) => toggleId(current, threadId));
-      } else {
-        setCollapsedThreadIdList((current) => toggleId(current, threadId));
-      }
+      setCollapsedThreadIdList((current) => toggleId(current, threadId));
     },
-    [groupByReadStatus, setCollapsedThreadIdList, setExpandedWhileGrouped],
+    [setCollapsedThreadIdList],
+  );
+  const toggleGroupedThreadCollapsed = useCallback(
+    (threadId: string) => {
+      setExpandedWhileGrouped((current) => toggleId(current, threadId));
+    },
+    [setExpandedWhileGrouped],
   );
   return {
     comparator: groupedComparator,
     collapsedThreadIds,
-    toggleThreadCollapsed,
+    toggleThreadCollapsed: groupByReadStatus
+      ? toggleGroupedThreadCollapsed
+      : togglePreferredThreadCollapsed,
+    preferredCollapsedThreadIds,
+    togglePreferredThreadCollapsed,
   };
 }
 
