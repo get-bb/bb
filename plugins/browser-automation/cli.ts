@@ -54,7 +54,7 @@ const JSON_OPTION = {
 } as const;
 
 const REOPEN_HINT =
-  "Open a new session with `bb browser-automation open --backend <desktop|local> --machine <host-id>`.";
+  "Open a new session with `bb browser-automation open --backend <desktop|local|chrome> --machine <host-id>`.";
 
 function resolveThreadId(option: string | undefined, ctx: CliContext): string {
   const threadId = option ?? ctx.threadId;
@@ -77,20 +77,24 @@ export function createBrowserAutomationCli(deps: {
 }): ReturnType<typeof defineCli> {
   return defineCli({
     name: "browser-automation",
-    summary: "Persistent DevBrowser desktop and headless sessions",
+    access: "everyone",
+    summary:
+      "Persistent DevBrowser desktop, headless and approved Chrome sessions",
     description:
-      "Sessions belong to the thread that opened them. run, pages, and screenshot renew expiry to 30 minutes after use, capped at 8 hours from creation.\nDesktop sessions also expire at their non-renewable control lease/connection deadline (at most 30 minutes).\nlist and live preview do not renew expiry. A stopped or expired session cannot be resumed; open a new one.",
+      "Sessions belong to the thread that opened them. For headless sessions, run, pages, and screenshot renew expiry to 30 minutes after use, capped at 8 hours from creation.\nDesktop and approved Chrome sessions have a fixed deadline (at most 30 minutes).\nlist and live preview do not renew expiry. A stopped or expired session cannot be resumed; open a new one.",
     commands: {
       open: cliCommand({
         summary:
-          "Open a desktop or local headless session; --tab takes over an existing tab",
+          "Open a desktop, local headless or user-approved Chrome session",
+        description:
+          "To use the user's running, signed-in Chrome without importing cookies, confirm the machine and debugging port with them first. Run bb browser-automation open --backend chrome --machine <host> --port <number> --json and have them click Allow. This opens a new page, not an existing tab.",
         options: {
           backend: {
             type: "enum",
-            values: ["desktop", "local"],
+            values: ["desktop", "local", "chrome"],
             required: true,
             description:
-              "desktop drives a connected browser instance; local runs headless on the host",
+              "desktop drives BB tabs; local runs headless; chrome requests access to running Chrome",
           },
           machine: {
             type: "string",
@@ -98,6 +102,13 @@ export function createBrowserAutomationCli(deps: {
             placeholder: "name-or-id",
             description:
               "Host that runs the browser: exact ID or unambiguous name",
+          },
+          port: {
+            type: "integer",
+            min: 1,
+            max: 65535,
+            description:
+              "Loopback port shown at chrome://inspect/#remote-debugging (chrome only); ask the user to click Allow",
           },
           desktop: {
             type: "string",
@@ -112,7 +123,7 @@ export function createBrowserAutomationCli(deps: {
           },
           headless: {
             type: "boolean",
-            description: "Required by the local backend, rejected by desktop",
+            description: "Required for local, rejected by desktop and chrome",
           },
           thread: THREAD_OPTION,
           json: JSON_OPTION,
@@ -120,6 +131,34 @@ export function createBrowserAutomationCli(deps: {
         run(input, ctx) {
           const threadId = resolveThreadId(input.options.thread, ctx);
           const hostId = input.options.machine;
+          const { port } = input.options;
+          if (input.options.backend === "chrome") {
+            if (
+              port === undefined ||
+              input.options.headless ||
+              input.options.desktop !== undefined ||
+              input.options.tab !== undefined
+            ) {
+              throw new CliError(
+                "Chrome requires --port <number> and cannot use --headless, --desktop or --tab",
+                { code: "invalid_selection" },
+              );
+            }
+            return deps.execute(
+              {
+                method: "open",
+                input: {
+                  threadId,
+                  selection: { backend: "chrome", hostId, port },
+                },
+              },
+              ctx,
+            );
+          }
+          if (port !== undefined)
+            throw new CliError("Only chrome accepts --port", {
+              code: "invalid_selection",
+            });
           if (input.options.backend === "local") {
             if (
               !input.options.headless ||
@@ -318,7 +357,7 @@ export function createBrowserAutomationCli(deps: {
       }),
       stop: cliCommand({
         summary:
-          "Cancel queued and running work and release control; open a new session to resume",
+          "Cancel queued and running work and leave desktop tabs to the user; open a new session to resume",
         positionals: [SESSION_POSITIONAL],
         options: { thread: THREAD_OPTION, json: JSON_OPTION },
         run: (input, ctx) =>
@@ -334,7 +373,8 @@ export function createBrowserAutomationCli(deps: {
           ),
       }),
       close: cliCommand({
-        summary: "Dispose owned browsers and tabs, preserving handed-off tabs",
+        summary:
+          "Dispose owned browsers and desktop tabs; detach from user-approved Chrome",
         positionals: [SESSION_POSITIONAL],
         options: { thread: THREAD_OPTION, json: JSON_OPTION },
         run: (input, ctx) =>
@@ -364,7 +404,7 @@ export function browserCliFailure(error: unknown): CliError {
     });
   }
   if (
-    /stopped or expired|stopped, expired, or worker restarted|Session expired|Browser session stopped|does not belong to this thread/u.test(
+    /stopped or expired|stopped, expired, or worker restarted|Session expired|Browser session stopped|Chrome disconnected|does not belong to this thread/u.test(
       message,
     )
   ) {

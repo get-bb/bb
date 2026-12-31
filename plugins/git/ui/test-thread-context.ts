@@ -1,20 +1,17 @@
-import {
-  Environments,
-  type Client,
-  type Observable,
-  Threads,
-} from "@get-bb/plugin";
+import type {
+  AppEnvironments,
+  AppThreads,
+  Observable,
+} from "@get-bb/plugin-sdk/internal/graph-types";
 import { fakeService } from "@get-bb/plugin/testing";
 import {
   loadPluginApp,
-  type CapturedPluginApp,
+  type LoadedApp,
   type PluginRpcTestHandlers,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
-import { Git, type gitRpcContract } from "../rpc-contract.js";
+import { GitService, type gitRpcContract } from "../rpc-contract.js";
 
-type AppThreads = Client<typeof Threads, "app">;
-type AppEnvironments = Client<typeof Environments, "app">;
 type ObservedBy<T> = T extends (id: string) => Observable<infer S> ? S : never;
 
 let shownThreads: Record<string, ObservedBy<AppThreads["observe"]>> = {};
@@ -45,7 +42,7 @@ export const gitApp = await loadPluginApp(() => import("../app.js"), {
 export function threadContext(
   states: typeof shownThreads = {},
   environment = { path: "/work/app", hostId: "host-1" },
-): CapturedPluginApp {
+): LoadedApp {
   shownThreads = states;
   shownEnvironment = environment;
   return gitApp;
@@ -54,9 +51,22 @@ export function threadContext(
 export type GitHandlers = Partial<PluginRpcTestHandlers<typeof gitRpcContract>>;
 
 export function gitService(handlers: GitHandlers) {
-  return fakeService(Git, handlers);
+  const members = Object.entries(handlers).map(([name, handler]) => {
+    const call = handler as (input: unknown) => unknown;
+    const { id } = GitService.members[name as keyof GitHandlers] as {
+      id?: unknown;
+    };
+    return [
+      name,
+      id === undefined
+        ? call
+        : (environmentId: string, input?: object) =>
+            call({ environmentId, ...input }),
+    ];
+  });
+  return fakeService(GitService, Object.fromEntries(members));
 }
 
-export function wire(method: keyof typeof Git.members): string {
+export function wire(method: keyof typeof GitService.members): string {
   return `svc.bb--git.${method}`;
 }

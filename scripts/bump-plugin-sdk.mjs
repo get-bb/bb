@@ -105,8 +105,14 @@ export async function bumpPluginSdk(options) {
     );
   }
 
+  // After 1.0.0-rc.2 comes 1.0.0-rc.3. Leaving a prerelease releases the package
+  // as `latest`, so that version has to be written out.
+  const prerelease = /^(.+-[a-z]+\.)(\d+)$/u.exec(manifestVersion);
   const newVersion = resolveVersionArgument({
-    argument: args[0],
+    argument:
+      prerelease && args[0].startsWith("--")
+        ? prerelease[1] + (Number(prerelease[2]) + 1)
+        : args[0],
     currentVersion: manifestVersion,
     usage: USAGE,
   });

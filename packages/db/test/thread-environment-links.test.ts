@@ -70,11 +70,39 @@ function worktree(heldBy: "user" | `thread:${string}` | null = null) {
 }
 
 function collectable(): string[] {
-  return listProviderLifecycleEnvironments(db, "git-worktree", {
+  return listProviderLifecycleEnvironments(db, {
+    providerId: "git-worktree",
     pluginId: "environment-git-worktree",
-    teardownMessage: "blocked",
+    blockedTeardownMessage: "blocked",
+    retireGraceMs: 300_000,
+    now: Date.now(),
   }).map((row) => row.id);
 }
+
+it.each([10, 500])(
+  "lists none of %i idle environments that nothing will retire yet",
+  (idle) => {
+    const due = (retireGraceMs: number | null) =>
+      listProviderLifecycleEnvironments(db, {
+        providerId: "git-worktree",
+        pluginId: "environment-git-worktree",
+        blockedTeardownMessage: "blocked",
+        retireGraceMs,
+        now: 1_000,
+      }).length;
+    const rows = Array.from({ length: idle }, () => worktree());
+
+    expect(due(null)).toBe(0);
+    expect(due(300_000)).toBe(idle);
+
+    for (const row of rows)
+      setEnvironmentColumns(db, row.id, { retireAt: 1_001 });
+    expect(due(300_000)).toBe(0);
+
+    setEnvironmentColumns(db, rows[0]!.id, { retireAt: 1_000 });
+    expect(due(300_000)).toBe(1);
+  },
+);
 
 describe("a thread's links to the environments it works in", () => {
   it("links the thread that makes an environment to it, lets a second thread link it too, and keeps the first origin when linked again", () => {

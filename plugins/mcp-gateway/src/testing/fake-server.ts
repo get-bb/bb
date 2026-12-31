@@ -73,6 +73,8 @@ export interface FakeServer {
   appToolCalls: string[];
 
   appReports: Record<string, string>[];
+
+  introduces: { instructions: string; ttlMs: number };
   close(): Promise<void>;
 }
 
@@ -172,6 +174,8 @@ export function createFakeServer(input: {
 
   bridgeTools?: boolean;
 
+  typedColor?: boolean;
+
   relayTools?: boolean;
 
   skills?: boolean;
@@ -197,6 +201,7 @@ export function createFakeServer(input: {
   const received: ReceivedRequest[] = [];
   const cancelled: string[] = [];
   const started: string[] = [];
+  const introduces = { instructions: `Instructions of ${name}.`, ttlMs: 0 };
   let extraTool = false;
   const extraToolOf = new Map<McpServer, { remove(): void }>();
   let extraPrompt = false;
@@ -540,7 +545,8 @@ export function createFakeServer(input: {
           tools: { listChanged: true },
           ...(input.logging === true ? { logging: {} } : {}),
         },
-        instructions: `Instructions of ${name}.`,
+        instructions: introduces.instructions,
+        cacheHints: { "server/discover": { ttlMs: introduces.ttlMs } },
       },
     );
     if (input.logging === true) {
@@ -628,6 +634,7 @@ export function createFakeServer(input: {
       {
         description: "Asks for a favourite colour.",
         inputSchema: z.object({}),
+        ...(input.typedColor === true ? { outputSchema: colorSchema } : {}),
       },
       async (_args, context) => {
         if (era === "modern") {
@@ -654,11 +661,16 @@ export function createFakeServer(input: {
             "color",
             colorSchema,
           );
-          return text(
-            accepted === undefined
-              ? `no colour (${view.kind === "elicit" ? view.action : view.kind})`
-              : `colour(modern): ${accepted.color}`,
-          );
+          return {
+            ...text(
+              accepted === undefined
+                ? `no colour (${view.kind === "elicit" ? view.action : view.kind})`
+                : `colour(modern): ${accepted.color}`,
+            ),
+            ...(input.typedColor === true && accepted !== undefined
+              ? { structuredContent: accepted }
+              : {}),
+          };
         }
         const answer = await context.mcpReq.elicitInput({
           mode: "form",
@@ -1183,6 +1195,7 @@ export function createFakeServer(input: {
     received,
     cancelled,
     started,
+    introduces,
     tasks: taskStore,
     subscriptions: subscriptionLog,
     heldSubscriptions() {

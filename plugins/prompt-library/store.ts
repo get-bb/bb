@@ -14,6 +14,20 @@ export const STARRED_PROMPT_MIGRATIONS = [
     last_used_at INTEGER
   )`,
   `ALTER TABLE starred_prompts ADD COLUMN title TEXT`,
+  `CREATE TABLE starred_prompts_by_person (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    prompt_json TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    title TEXT,
+    UNIQUE (person_id, text)
+  );
+  INSERT INTO starred_prompts_by_person
+    SELECT id, '', prompt_json, text, created_at, last_used_at, title FROM starred_prompts;
+  DROP TABLE starred_prompts;
+  ALTER TABLE starred_prompts_by_person RENAME TO starred_prompts;`,
 ];
 
 export interface StarredPrompt {
@@ -57,39 +71,42 @@ export interface StarredPromptStore {
 
 export function createStarredPromptStore(
   db: PluginDatabase,
+  personId = "",
 ): StarredPromptStore {
-  const listStatement = db.prepare<[], StarredPromptRecord>(
+  const listStatement = db.prepare<[string], StarredPromptRecord>(
     `SELECT id, title, prompt_json, created_at, last_used_at
        FROM starred_prompts
+      WHERE person_id = ?
       ORDER BY COALESCE(last_used_at, created_at) DESC, created_at DESC`,
   );
-  const findByTextStatement = db.prepare<[string], StarredPromptRecord>(
+  const findByTextStatement = db.prepare<[string, string], StarredPromptRecord>(
     `SELECT id, title, prompt_json, created_at, last_used_at
-       FROM starred_prompts WHERE text = ?`,
+       FROM starred_prompts WHERE person_id = ? AND text = ?`,
   );
   const insertStatement = db.prepare(
-    `INSERT INTO starred_prompts (id, title, prompt_json, text, created_at, last_used_at)
-     VALUES (?, ?, ?, ?, ?, NULL)`,
+    `INSERT INTO starred_prompts (id, person_id, title, prompt_json, text, created_at, last_used_at)
+     VALUES (?, ?, ?, ?, ?, ?, NULL)`,
   );
   const setTitleStatement = db.prepare(
-    `UPDATE starred_prompts SET title = ? WHERE id = ?`,
+    `UPDATE starred_prompts SET title = ? WHERE id = ? AND person_id = ?`,
   );
   const deleteStatement = db.prepare(
-    `DELETE FROM starred_prompts WHERE id = ?`,
+    `DELETE FROM starred_prompts WHERE id = ? AND person_id = ?`,
   );
   const markUsedStatement = db.prepare(
-    `UPDATE starred_prompts SET last_used_at = ? WHERE id = ?`,
+    `UPDATE starred_prompts SET last_used_at = ? WHERE id = ? AND person_id = ?`,
   );
 
   return {
-    list: () => listStatement.all().map(fromRecord),
+    list: () => listStatement.all(personId).map(fromRecord),
     star({ text, mentions }, title, now) {
       if (text.trim().length === 0) return null;
-      const existing = findByTextStatement.get(text);
+      const existing = findByTextStatement.get(personId, text);
       if (existing !== undefined) return fromRecord(existing);
       const id = `prompt_${randomUUID()}`;
       insertStatement.run(
         id,
+        personId,
         title,
         JSON.stringify({ text, mentions }),
         text,
@@ -103,10 +120,11 @@ export function createStarredPromptStore(
         lastUsedAt: null,
       };
     },
-    setTitle: (id, title) => setTitleStatement.run(title, id).changes > 0,
-    unstar: (id) => deleteStatement.run(id).changes > 0,
+    setTitle: (id, title) =>
+      setTitleStatement.run(title, id, personId).changes > 0,
+    unstar: (id) => deleteStatement.run(id, personId).changes > 0,
     markUsed(id, now) {
-      markUsedStatement.run(now, id);
+      markUsedStatement.run(now, id, personId);
     },
   };
 }

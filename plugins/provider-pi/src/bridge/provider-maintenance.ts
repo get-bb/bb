@@ -1,4 +1,4 @@
-import { experimental_execHostFile } from "@get-bb/plugin-sdk/process";
+import { execHostFile } from "@get-bb/plugin/process";
 import { open, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,21 +8,21 @@ import {
   type ProviderInstallationRunResult,
   type ProviderInstallationSource,
   type ProviderInstallationStatus,
-  experimental_commandOutput as commandOutput,
-  experimental_compareVersions as compareVersions,
-  experimental_formatCommand as formatCommand,
-  experimental_installationVerification as installationVerification,
-  experimental_npmGlobalInstallCommand as npmGlobalInstallCommand,
-  experimental_npmGlobalInstallSource as npmGlobalInstallSource,
-  experimental_npmLatestVersion as npmLatestVersion,
-  experimental_probeNpmGlobalPackage as probeNpmGlobalPackage,
-  experimental_resolveExecutablePath as resolveExecutablePath,
-  experimental_versionFrom as versionFrom,
-} from "@get-bb/plugin-sdk/provider-bridge";
+  commandOutput,
+  compareVersions,
+  formatCommand,
+  installationVerification,
+  npmGlobalInstallCommand,
+  npmGlobalInstallSource,
+  npmLatestVersion,
+  probeNpmGlobalPackage,
+  resolveExecutablePath,
+  versionFrom,
+} from "@get-bb/plugin/provider-bridge";
 import { resolvePiManagedInstallRoot } from "./pi-managed-install.js";
 import { resolvePiLaunch } from "./rpc-child.js";
 
-const execFileAsync = experimental_execHostFile;
+const execFileAsync = execHostFile;
 export const PI_MINIMUM_SUPPORTED_VERSION = "0.84.3";
 export const PI_NPM_PACKAGE = "@earendil-works/pi-coding-agent";
 const VERSION_PROBE_TIMEOUT_MS = 15_000;

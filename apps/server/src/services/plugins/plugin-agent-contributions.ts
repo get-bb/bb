@@ -4,6 +4,7 @@ import type {
   HostDaemonMcpServer,
 } from "@bb/host-daemon-contract";
 import type { ExperimentalPluginProviderEnvContext } from "@get-bb/plugin-sdk";
+import type { ActingFor } from "../access/principal.js";
 import type {
   PluginAgentConfigurationContext,
   PluginAgentToolContext,
@@ -133,6 +134,7 @@ export function findPluginAgentTool(
 export async function resolvePluginMention(args: {
   pluginId: string;
   itemId: string;
+  sender: ActingFor | null;
 }): Promise<PluginMentionResolveResult> {
   const active = contributions;
   if (!active) {

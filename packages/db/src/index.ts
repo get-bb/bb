@@ -1,4 +1,8 @@
-export { afterCommit, createConnection } from "./connection.js";
+export {
+  afterCommit,
+  createConnection,
+  rootConnectionOf,
+} from "./connection.js";
 export type {
   DbConnection,
   DbQueryConnection,
@@ -22,6 +26,7 @@ export type {
 } from "./wal-checkpointer.js";
 
 export * from "./schema.js";
+export type { ThreadTurnRequestMessage } from "./thread-turn-request-message.js";
 export {
   createAccessCredentialId,
   createQueuedThreadMessageId,

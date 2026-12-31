@@ -88,6 +88,12 @@ function updateSession(queryClient: QueryClient, session: TerminalSession) {
     (previous) => newestSession(previous, session),
   );
 }
+export function invalidateTerminals(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({
+    queryKey: allTerminalsQueryKeyPrefix(),
+  });
+}
+
 export function applyTerminalSessionUpsert({
   queryClient,
   session,

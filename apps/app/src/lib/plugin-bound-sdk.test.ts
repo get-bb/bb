@@ -13,6 +13,8 @@ import {
   hostQueryKey,
   projectsQueryKey,
   sidebarNavigationQueryKey,
+  systemConfigQueryKey,
+  systemExecutionOptionsQueryKey,
   threadListQueryKey,
   threadQueryKey,
 } from "@/hooks/queries/query-keys";
@@ -20,7 +22,11 @@ import {
   makeSidebarBootstrapResponse,
   makeProjectWithThreadsResponse,
 } from "@/test/fixtures/projects";
-import type { SidebarBootstrapResponse } from "@bb/server-contract";
+import { defaultAppSettings, defaultExperiments } from "@bb/domain";
+import type {
+  SidebarBootstrapResponse,
+  SystemConfigResponse,
+} from "@bb/server-contract";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { bindSdkToPlugin, getPluginBoundSdk } from "./plugin-bound-sdk";
 import { createDeferredPromise } from "@bb/test-helpers";
@@ -816,6 +822,116 @@ describe("bindSdkToPlugin", () => {
         environmentQueryKey("env_1"),
       )?.name,
     ).toBe("Original environment");
+  });
+});
+
+describe("settings that a plugin saves", () => {
+  const key = systemConfigQueryKey();
+  function makeSettingsSdk(answer: () => Promise<unknown> = async () => ({})) {
+    const system = {
+      updateGeneralSettings: vi.fn(answer),
+      updateKeyboardSettings: vi.fn(answer),
+      updateExperiments: vi.fn(answer),
+    };
+    const theme = { set: vi.fn(answer) };
+    const queryClient = new QueryClient();
+    const bound = bindSdkToPlugin(
+      { system, theme } as unknown as BbSdkAreas,
+      "bb--settings",
+      queryClient,
+    );
+    const readSettings = () =>
+      queryClient.getQueryData<SystemConfigResponse>(key)?.generalSettings;
+    return { bound, queryClient, readSettings, system, theme };
+  }
+  const config = {
+    generalSettings: defaultAppSettings,
+    experiments: defaultExperiments,
+    defaultKeybindings: [],
+    keybindingOverrides: [],
+    keybindings: [],
+  };
+
+  it("shows a general setting in the app at once and sends what changed over what bb has now", async () => {
+    const pending = createDeferredPromise<object>();
+    const { bound, queryClient, readSettings, system } = makeSettingsSdk(
+      () => pending.promise,
+    );
+    queryClient.setQueryData(key, config);
+    const saving = bound.system.updateGeneralSettings({
+      ...defaultAppSettings,
+      telemetryEnabled: !defaultAppSettings.telemetryEnabled,
+    });
+    await vi.waitFor(() =>
+      expect(readSettings()?.telemetryEnabled).toBe(
+        !defaultAppSettings.telemetryEnabled,
+      ),
+    );
+    expect(system.updateGeneralSettings).toHaveBeenCalledExactlyOnceWith({
+      ...defaultAppSettings,
+      telemetryEnabled: !defaultAppSettings.telemetryEnabled,
+    });
+    pending.resolve({});
+    await saving;
+  });
+
+  it("reads the model lists again after streamer mode changed", async () => {
+    const { bound, queryClient } = makeSettingsSdk();
+    queryClient.setQueryData(key, config);
+    const models = systemExecutionOptionsQueryKey({
+      environmentId: null,
+      hostId: null,
+      providerId: null,
+    });
+    queryClient.setQueryData(models, { models: ["secret"] });
+    await bound.system.updateGeneralSettings({
+      ...defaultAppSettings,
+      streamerMode: true,
+    });
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData(models)).toBeUndefined(),
+    );
+  });
+
+  it("puts the app back and passes the error on when saving fails", async () => {
+    const { bound, queryClient, readSettings } = makeSettingsSdk(async () => {
+      throw new Error("offline");
+    });
+    queryClient.setQueryData(key, config);
+    await expect(
+      bound.system.updateGeneralSettings({
+        ...defaultAppSettings,
+        streamerMode: true,
+      }),
+    ).rejects.toThrow("offline");
+    expect(readSettings()).toEqual(defaultAppSettings);
+  });
+
+  it("uses a new shortcut before bb has answered", async () => {
+    const pending = createDeferredPromise<object>();
+    const { bound, queryClient } = makeSettingsSdk(() => pending.promise);
+    queryClient.setQueryData(key, config);
+    const overrides = [{ command: "thread.new" as const, shortcut: null }];
+    const saving = bound.system.updateKeyboardSettings(overrides);
+    await settleLazyModules();
+    await vi.waitFor(() =>
+      expect(
+        queryClient.getQueryData<SystemConfigResponse>(key)
+          ?.keybindingOverrides,
+      ).toEqual(overrides),
+    );
+    pending.resolve({});
+    await saving;
+  });
+
+  it("reads the config again after a new palette", async () => {
+    const { bound, queryClient, theme } = makeSettingsSdk();
+    queryClient.setQueryData(key, config);
+    const saving = bound.theme.set("nord");
+    await settleLazyModules();
+    await saving;
+    expect(theme.set).toHaveBeenCalledExactlyOnceWith("nord");
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 });
 

@@ -95,7 +95,7 @@ function latestSortActivityAt(
   level: "root" | "child",
 ): number {
   return level === "child"
-    ? Math.max(thread.latestAttentionAt, thread.experimental_statusChangedAt)
+    ? Math.max(thread.latestAttentionAt, thread.statusChangedAt)
     : thread.latestAttentionAt;
 }
 

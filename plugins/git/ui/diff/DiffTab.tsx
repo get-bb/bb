@@ -1,11 +1,8 @@
 import { useGitNavigation } from "../navigation.js";
 import { Outlet } from "@get-bb/plugin/app";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  useFixedTabTarget,
-  useTabVisible,
-  type ThreadTabProps,
-} from "@get-bb/plugin/experimental-ui";
+import { Workspace } from "@get-bb/plugin";
+import { type ThreadTabProps } from "@get-bb/plugin/ui";
 import { Button } from "@bb/shared-ui/button";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
@@ -319,14 +316,14 @@ function EnvironmentDiffTab({
     useResponsiveGitDiffPanelDisplay(width);
   const navigate = useGitNavigation();
   const status = useGitStatus(environmentId);
-  const isLive = useTabVisible();
+  const isLive = Workspace.useTabVisible();
   const environment = useEnvironmentDetails(environmentId);
   const workspacePath = environment?.path ?? null;
   const mergeBase = useMergeBase(environmentId, status.workspace, {
     loadOptions: isLive,
   });
   const requestedMergeBaseBranch = mergeBase.effectiveMergeBaseBranch;
-  const tabTarget = useFixedTabTarget(GIT_DIFF_TAB_REFERENCE);
+  const tabTarget = Workspace.useTabTarget(GIT_DIFF_TAB_REFERENCE);
   const clearTabTarget = tabTarget?.clear;
   const clearPendingIntent = useCallback(() => {
     clearTabTarget?.();

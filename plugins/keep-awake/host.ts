@@ -1,4 +1,4 @@
-import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";
+import { spawnHostProcess as spawn } from "@get-bb/plugin/process";
 import type { Implementation } from "@get-bb/plugin";
 import {
   definePlugin,

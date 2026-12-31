@@ -2,12 +2,9 @@
 
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type {
-  Badge,
-  SidebarNavigationItem,
-} from "@get-bb/plugin/experimental-ui";
+import type { Badge, SidebarNavigationItem } from "@get-bb/plugin/ui";
 import type { ExperimentalSidebarNavigationProps } from "@get-bb/plugin-sdk/app";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 
 const app = await loadPluginApp(() => import("./app"));
 const rail = app.experimentalSidebarNavigations.find(

@@ -1,5 +1,5 @@
 import type { ILinkProvider, IBufferRange, Terminal } from "@xterm/xterm";
-import type { TerminalFile } from "@get-bb/plugin/experimental-ui";
+import type { TerminalFile } from "@get-bb/plugin/ui";
 import { isTerminalLinkActivation } from "./terminal-links";
 
 export function createTerminalFileLinkProvider({

@@ -1,11 +1,8 @@
 import type { DbConnection } from "../../src/connection.js";
 import { bumpThreadEventRewriteGeneration } from "../../src/data/event-rewrite-generation.js";
-import {
-  createPromptHistoryEntry,
-  listPromptHistoryPage,
-  listStoredProjectPromptHistoryRows,
-  listStoredThreadPromptHistoryRows,
-} from "../../src/data/prompt-history.js";
+import { openTables } from "../../../plugin/src/internal/tables.js";
+import { HistoryStore } from "../../../../plugins/prompt-history/store.js";
+import { entries } from "../../../../plugins/prompt-history/table.js";
 import {
   getThreadConversationOutlineRecord,
   upsertThreadConversationOutlineRecord,
@@ -48,6 +45,27 @@ import {
   getStoredThreadTabs,
   replaceStoredThreadTabs,
 } from "../../src/data/thread-tabs.js";
+import {
+  deleteStoredTimelineRows,
+  deleteUnfinishedThreadTimelineBatch,
+  findStoredTimelineSegmentStart,
+  finishThreadTimelineWrite,
+  getStoredThreadTimeline,
+  listLastStoredTimelineRootRows,
+  listStoredTimelineChildRows,
+  listStoredTimelineDelegationRows,
+  listStoredTimelineMessageKeys,
+  listStoredTimelineRootMessageRows,
+  listStoredTimelineRootRowsReaching,
+  listStoredTimelineRowKeys,
+  listUnfinishedThreadTimelineIds,
+  resetAllThreadTimelines,
+  resetThreadTimeline,
+  startThreadTimelineWrite,
+  TIMELINE_ROOT_PATH,
+  writeStoredTimelineRows,
+  type StoredTimelineRow,
+} from "../../src/data/thread-timelines.js";
 import {
   archiveThread,
   countNonDeletedAssignedChildThreads,
@@ -127,11 +145,14 @@ import {
   GITHUB_PLUGIN_ID,
   INSTALLED_PLUGIN_IDS,
   seedThreads,
+  storedTimelineRowsOf,
+  TIMELINE_ROOT_ROWS_PER_TURN,
   type ThreadsSeed,
 } from "./threads-cases-seed.js";
 import {
   hasThreadStartTurnRequest,
   listThreadIdsAwaitingTurnRequestAnswers,
+  listThreadIdsWithOverdueUnreadSteers,
   listThreadIdsWithOwedStopForHost,
   listThreadIdsWithTurnRequestsForHost,
   readThreadRunState,
@@ -145,10 +166,11 @@ const RUN_STATE = "packages/db/src/data/thread-run-state.ts";
 const TABS = "packages/db/src/data/thread-tabs.ts";
 const PLUGIN_METADATA = "packages/db/src/data/thread-plugin-metadata.ts";
 const OUTLINES = "packages/db/src/data/thread-conversation-outlines.ts";
+const TIMELINES = "packages/db/src/data/thread-timelines.ts";
 const PRUNING = "packages/db/src/data/thread-pruning.ts";
 const PRUNING_WORK = "packages/db/src/data/thread-pruning-work.ts";
 const PURGES = "packages/db/src/data/thread-purges.ts";
-const PROMPT_HISTORY = "packages/db/src/data/prompt-history.ts";
+const PROMPT_HISTORY = "plugins/prompt-history/store.ts";
 const PROJECTS = "packages/db/src/data/projects.ts";
 const ENVIRONMENTS = "packages/db/src/data/environments.ts";
 const LEGACY_DEFERRED =
@@ -198,6 +220,9 @@ function purgeThreadRows(db: DbConnection, threadId: string): void {
 
 let reorderArgs: Omit<ReorderPinnedThreadArgs, "db" | "notifier"> | null = null;
 let nextOutlineItemsJson = "";
+let nextTimelineRows: readonly StoredTimelineRow[] = [];
+const TIMELINE_PAGE_SEGMENTS = 20;
+const TIMELINE_WRITE_ROWS = 100;
 
 function requireReorderArgs(): Omit<
   ReorderPinnedThreadArgs,
@@ -633,6 +658,11 @@ const RUN_STATE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
     run: (db) => listThreadIdsAwaitingTurnRequestAnswers(db),
   },
   {
+    name: `${RUN_STATE}#listThreadIdsWithOverdueUnreadSteers`,
+    run: (db) =>
+      listThreadIdsWithOverdueUnreadSteers(db, { before: Date.now() }),
+  },
+  {
     name: `${RUN_STATE}#listThreadIdsWithOwedStopForHost`,
     run: (db, _fixture, seed) =>
       listThreadIdsWithOwedStopForHost(db, { hostId: seed.busiestHostId }),
@@ -792,6 +822,145 @@ const OUTLINE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   },
 ];
 
+const TIMELINE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
+  {
+    name: `${TIMELINES}#resetThreadTimeline`,
+    run: (db, fixture) => resetThreadTimeline(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#resetAllThreadTimelines`,
+    run: (db) => resetAllThreadTimelines(db),
+  },
+  {
+    name: `${TIMELINES}#listUnfinishedThreadTimelineIds`,
+    run: (db) => listUnfinishedThreadTimelineIds(db),
+  },
+  {
+    name: `${TIMELINES}#deleteUnfinishedThreadTimelineBatch`,
+    prepare: (db, fixture) => resetThreadTimeline(db, fixture.threadId),
+    run: (db, fixture) =>
+      deleteUnfinishedThreadTimelineBatch(db, {
+        maxRows: TIMELINE_WRITE_ROWS,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#getStoredThreadTimeline`,
+    run: (db, fixture) => getStoredThreadTimeline(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#findStoredTimelineSegmentStart`,
+    run: (db, fixture) =>
+      findStoredTimelineSegmentStart(db, {
+        beforeSequence: fixture.latestSequence + 1,
+        segmentLimit: TIMELINE_PAGE_SEGMENTS,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listLastStoredTimelineRootRows`,
+    run: (db, fixture) =>
+      listLastStoredTimelineRootRows(db, {
+        beforeSequence: fixture.latestSequence + 1,
+        limit: 750,
+        sequenceStart: turnAt(fixture, -TIMELINE_PAGE_SEGMENTS).requestSequence,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineRootRowsReaching`,
+    growsWith: {
+      history: "Reads the index entry of each row above the page",
+    },
+    run: (db, fixture) =>
+      listStoredTimelineRootRowsReaching(db, {
+        sequence: turnAt(fixture, -TIMELINE_PAGE_SEGMENTS).requestSequence,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineChildRows`,
+    run: (db, fixture) =>
+      listStoredTimelineChildRows(db, {
+        end: 200,
+        parentPath: `${(fixture.turns.length - 1) * TIMELINE_ROOT_ROWS_PER_TURN + 1}`,
+        start: 0,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineDelegationRows`,
+    run: (db, fixture) =>
+      listStoredTimelineDelegationRows(db, {
+        itemId: first(turnAt(fixture, -1).commandItemIds, "command item"),
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineRootMessageRows`,
+    growsWith: {
+      history: "Reads each message of the thread",
+    },
+    run: (db, fixture) =>
+      listStoredTimelineRootMessageRows(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineMessageKeys`,
+    growsWith: {
+      history: "Reads one index entry for each message of the thread",
+    },
+    run: (db, fixture) => listStoredTimelineMessageKeys(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#listStoredTimelineRowKeys`,
+    growsWith: {
+      history: "Reads one index entry for each saved row of the thread",
+      turnSize: "Reads one index entry for each saved row of the thread",
+    },
+    run: (db, fixture) => listStoredTimelineRowKeys(db, fixture.threadId),
+  },
+  {
+    name: `${TIMELINES}#startThreadTimelineWrite`,
+    run: (db, fixture) =>
+      startThreadTimelineWrite(db, {
+        projectionKey: "v2",
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#finishThreadTimelineWrite`,
+    run: (db, fixture) =>
+      finishThreadTimelineWrite(db, {
+        liveStatusJson: "{}",
+        maxSequence: fixture.latestSequence + 1,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#writeStoredTimelineRows`,
+    prepare: (_db, fixture) => {
+      nextTimelineRows =
+        storedTimelineRowsOf(fixture).slice(-TIMELINE_WRITE_ROWS);
+    },
+    run: (db, fixture) =>
+      writeStoredTimelineRows(db, {
+        rows: nextTimelineRows,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${TIMELINES}#deleteStoredTimelineRows`,
+    run: (db, fixture) =>
+      deleteStoredTimelineRows(db, {
+        keys: Array.from({ length: TIMELINE_WRITE_ROWS }, (_, position) => ({
+          parentPath: TIMELINE_ROOT_PATH,
+          position,
+        })),
+        threadId: fixture.threadId,
+      }),
+  },
+];
+
 const PRUNING_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   {
     name: `${PRUNING}#getNextThreadPruningPolicy`,
@@ -885,41 +1054,84 @@ const PURGE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   },
 ];
 
+const promptHistories = new WeakMap<DbConnection, HistoryStore>();
+function promptHistory(db: DbConnection): HistoryStore {
+  const store =
+    promptHistories.get(db) ??
+    new HistoryStore(
+      openTables({
+        pluginId: "bb--prompt-history",
+        database: db,
+        adopted: ["prompt_history_entries"],
+        assertLive() {},
+      }).open(entries),
+    );
+  promptHistories.set(db, store);
+  return store;
+}
+
+const promptHistoryOwner = { id: "usr_owner", isOwner: true };
+
 const PROMPT_HISTORY_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   {
-    name: `${PROMPT_HISTORY}#createPromptHistoryEntry`,
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.add`,
     run: (db, fixture) =>
-      createPromptHistoryEntry(db, {
+      promptHistory(db).add({
+        id: "phist_cost",
         projectId: fixture.projectId,
         threadId: fixture.threadId,
         scope: "thread",
-        requestSequence: fixture.latestSequence,
-        input: [{ type: "text", text: "Then update the docs.", mentions: [] }],
+        sequence: fixture.latestSequence,
+        input: '[{"type":"text","text":"Then update the docs."}]',
+        createdAt: Date.now(),
+        userId: null,
       }),
   },
   {
-    name: `${PROMPT_HISTORY}#listStoredProjectPromptHistoryRows`,
-    run: (db, _fixture, seed) =>
-      listStoredProjectPromptHistoryRows(db, {
-        projectId: seed.busiestProjectId,
-        limit: PROMPT_HISTORY_ENTRY_LIMIT,
-      }),
-  },
-  {
-    name: `${PROMPT_HISTORY}#listStoredThreadPromptHistoryRows`,
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.remove`,
     run: (db, fixture) =>
-      listStoredThreadPromptHistoryRows(db, {
-        threadId: fixture.threadId,
-        limit: PROMPT_HISTORY_ENTRY_LIMIT,
-      }),
+      promptHistory(db).remove(
+        fixture.threadId,
+        fixture.latestSequence,
+        fixture.latestSequence,
+      ),
   },
   {
-    name: `${PROMPT_HISTORY}#listPromptHistoryPage`,
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.ofProject`,
     run: (db, _fixture, seed) =>
-      listPromptHistoryPage(db, {
-        before: seed.promptHistoryCursor,
-        limit: PROMPT_HISTORY_PAGE_MAX_LIMIT + 1,
-      }),
+      promptHistory(db).ofProject(
+        promptHistoryOwner,
+        seed.busiestProjectId,
+        PROMPT_HISTORY_ENTRY_LIMIT * 2,
+      ),
+  },
+  {
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.ofThread`,
+    run: (db, fixture) =>
+      promptHistory(db).ofThread(
+        promptHistoryOwner,
+        fixture.threadId,
+        PROMPT_HISTORY_ENTRY_LIMIT * 2,
+      ),
+  },
+  {
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.page`,
+    run: (db, _fixture, { promptHistoryCursor: at }) =>
+      promptHistory(db).page(
+        promptHistoryOwner,
+        { createdAt: at.createdAt, sequence: at.requestSequence, id: at.id },
+        PROMPT_HISTORY_PAGE_MAX_LIMIT + 1,
+      ),
+  },
+  {
+    prepare: (db) => void promptHistory(db),
+    name: `${PROMPT_HISTORY}#HistoryStore.thread`,
+    run: (db, fixture) => promptHistory(db).thread(fixture.threadId),
   },
 ];
 
@@ -1074,6 +1286,7 @@ export const THREADS_COST_GROUP = registerCostGroup<ThreadsSeed>({
     ...TAB_CASES,
     ...PLUGIN_METADATA_CASES,
     ...OUTLINE_CASES,
+    ...TIMELINE_CASES,
     ...PRUNING_CASES,
     ...PURGE_CASES,
     ...PROMPT_HISTORY_CASES,

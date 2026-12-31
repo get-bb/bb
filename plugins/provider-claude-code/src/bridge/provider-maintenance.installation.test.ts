@@ -11,17 +11,15 @@ const state = vi.hoisted(() => ({
   commands: [] as string[][],
 }));
 
-vi.mock("@get-bb/plugin-sdk/provider-bridge", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("@get-bb/plugin-sdk/provider-bridge")
-  >()),
-  experimental_resolveExecutablePath: async () => state.executablePath,
-  experimental_probeNpmGlobalPackage: async () => {
+vi.mock("@get-bb/plugin/provider-bridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@get-bb/plugin/provider-bridge")>()),
+  resolveExecutablePath: async () => state.executablePath,
+  probeNpmGlobalPackage: async () => {
     if (state.compatibilityOnly)
       throw new Error("Update discovery ran during compatibility validation");
     return { npmBin: state.npmBin, npmGlobalPackageVersion: null };
   },
-  experimental_commandOutput: async (_command: string, args: string[]) => {
+  commandOutput: async (_command: string, args: string[]) => {
     state.commands.push(args);
     if (state.compatibilityOnly && args[0] !== "--version")
       throw new Error("Update discovery ran during compatibility validation");

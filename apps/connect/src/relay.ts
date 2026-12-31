@@ -157,7 +157,12 @@ function relayResponse(
         },
       });
       try {
-        const response = relayedResponse(readable, frame.status, headers);
+        const response = relayedResponse(
+          readable,
+          frame.status,
+          headers,
+          request.method,
+        );
         workerHeldResponses.add(response);
         settleHead(response);
       } catch {

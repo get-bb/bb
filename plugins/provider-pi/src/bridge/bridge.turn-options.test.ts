@@ -5,7 +5,7 @@ import { z } from "zod";
 import type {
   BridgeJsonRpcObject,
   BridgeJsonRpcOutputMessage,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 import {
   FULL_PERMISSION_OPTIONS,
   type FakePiBridgeHarness,
@@ -69,7 +69,8 @@ function providerThreadIdFor(threadId: string): string {
   const providerThreadId = (identity?.params as { providerThreadId?: unknown })
     .providerThreadId;
   expect(typeof providerThreadId).toBe("string");
-  if (typeof providerThreadId !== "string") throw new Error("missing provider thread identity");
+  if (typeof providerThreadId !== "string")
+    throw new Error("missing provider thread identity");
   return providerThreadId;
 }
 
@@ -178,7 +179,9 @@ it(
     const threadId = "thr_turn_options_model";
     const start = await harness.startThread(threadId, { options: MINI });
     const originalProviderThreadId = providerThreadIdFor(threadId);
-    expect(start.result).toMatchObject({ providerThreadId: originalProviderThreadId });
+    expect(start.result).toMatchObject({
+      providerThreadId: originalProviderThreadId,
+    });
 
     expect((await turnStart(1, threadId, "first", MINI)).error).toBeUndefined();
     let seen = await harness.waitForTurnBoundary(threadId, 0);

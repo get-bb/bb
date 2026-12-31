@@ -10,6 +10,8 @@ import {
   createTerminalSession,
   getTerminalSession,
   listTerminalSessions,
+  restartTestTerminalPlugin,
+  stopTestTerminalPlugin,
   updateTerminalSession,
   updateTerminalSessions,
 } from "../helpers/terminals.js";
@@ -19,6 +21,8 @@ import { eq } from "drizzle-orm";
 import {
   hostDaemonOnlineRpcResponseMessageSchema,
   hostDaemonServerWsMessageSchema,
+  hostDaemonSessionOpenResponseSchema,
+  HOST_DAEMON_PROTOCOL_VERSION,
   type HostDaemonServerWsMessage,
 } from "@bb/host-daemon-contract";
 import {
@@ -30,6 +34,7 @@ import {
   terminalSessionSchema,
 } from "@bb/server-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { internalAuthHeaders } from "../helpers/commands.js";
 import { readJson } from "../helpers/json.js";
 import {
   expireArchiveUndoGrace,
@@ -405,6 +410,47 @@ function acknowledgeTerminalOpen(
       rows: 30,
     },
   });
+}
+
+async function reconnectDaemon(
+  fixture: TerminalRouteFixture,
+  runningTerminalIds: string[],
+): Promise<{ sessionId: string; socket: FakeDaemonSocket }> {
+  const response = await fixture.harness.app.request("/internal/session/open", {
+    method: "POST",
+    headers: internalAuthHeaders(fixture.harness, { hostId: fixture.host.id }),
+    body: JSON.stringify({
+      hostId: fixture.host.id,
+      instanceId: fixture.session.instanceId,
+      hostName: "Terminal Host",
+      hasMachineCredential: false,
+      platform: "linux",
+      dataDir: "/tmp/terminal-host",
+      protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
+      activeThreads: [],
+      openThreadWork: [],
+      runningTerminalIds,
+    }),
+  });
+  expect(response.status).toBe(201);
+  const { sessionId } = hostDaemonSessionOpenResponseSchema.parse(
+    await response.json(),
+  );
+  const socket = createFakeDaemonSocket();
+  onDaemonSocketOpen(fixture.harness.deps, {
+    hostId: fixture.host.id,
+    sessionId,
+    socket,
+  });
+  return { sessionId, socket };
+}
+
+function readTerminalCloses(
+  socket: FakeDaemonSocket,
+): HostDaemonServerWsMessage[] {
+  return readDaemonOperationMessages(socket).filter(
+    (message) => message.type === "terminal.close",
+  );
 }
 
 describe("public terminal routes", () => {
@@ -2018,6 +2064,101 @@ describe("public terminal routes", () => {
       ]);
     },
   );
+
+  it.each([
+    { closing: "is closed", reason: "user" },
+    { closing: "loses its thread", reason: "thread-deleted" },
+  ])(
+    "stops a shell on the machine that $closing while the machine is offline",
+    async ({ reason }) => {
+      const fixture = await createTerminalRouteFixture();
+      harnesses.push(fixture.harness);
+      const seedTerminal = (threadId: string | null) =>
+        createTerminalSession(fixture.harness.db, {
+          cols: 80,
+          daemonSessionId: fixture.session.id,
+          environmentId: fixture.environment.id,
+          hostId: fixture.host.id,
+          initialCwd: "/tmp/terminal-workspace",
+          rows: 24,
+          status: "running",
+          threadId,
+          title: "Terminal 1",
+        });
+      const ended = seedTerminal(fixture.thread.id);
+      const kept = seedTerminal(null);
+      handleDaemonSocketClosed(fixture.harness.deps, {
+        sessionId: fixture.session.id,
+      });
+      if (reason === "user") {
+        const response = await fixture.harness.app.request(
+          `/api/v1/terminals/${ended.id}/close`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ mode: "force", reason: "user" }),
+          },
+        );
+        expect(response.status).toBe(200);
+      } else {
+        const response = await fixture.harness.app.request(
+          `/api/v1/threads/${fixture.thread.id}`,
+          {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ childThreadsConfirmed: false }),
+          },
+        );
+        expect(response.status).toBe(200);
+      }
+
+      const { sessionId, socket } = await reconnectDaemon(fixture, [
+        ended.id,
+        kept.id,
+      ]);
+
+      expect(readTerminalCloses(socket)).toEqual([
+        { type: "terminal.close", terminalId: ended.id, reason },
+      ]);
+      expect(
+        getTerminalSession(fixture.harness.db, {
+          kind: "terminal",
+          terminalId: kept.id,
+        }),
+      ).toMatchObject({ daemonSessionId: sessionId, status: "running" });
+    },
+  );
+
+  it("waits for the terminal list before it stops a shell it does not know", async () => {
+    const fixture = await createTerminalRouteFixture();
+    harnesses.push(fixture.harness);
+    const open = createTerminalSession(fixture.harness.db, {
+      cols: 80,
+      daemonSessionId: fixture.session.id,
+      environmentId: fixture.environment.id,
+      hostId: fixture.host.id,
+      initialCwd: "/tmp/terminal-workspace",
+      rows: 24,
+      status: "running",
+      threadId: fixture.thread.id,
+      title: "Terminal 1",
+    });
+    stopTestTerminalPlugin(fixture.harness.db);
+    handleDaemonSocketClosed(fixture.harness.deps, {
+      sessionId: fixture.session.id,
+    });
+
+    const { socket } = await reconnectDaemon(fixture, [open.id, "term_gone"]);
+    expect(readTerminalCloses(socket)).toEqual([]);
+
+    restartTestTerminalPlugin(
+      fixture.harness.db,
+      fixture.harness.deps.terminalSessions,
+    );
+    expect(readTerminalCloses(socket)).toEqual([
+      { type: "terminal.close", terminalId: "term_gone", reason: "user" },
+    ]);
+  });
 
   it("expires disconnected terminals when a restarted daemon instance reconnects", async () => {
     const fixture = await createTerminalRouteFixture();

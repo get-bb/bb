@@ -1,4 +1,4 @@
-import { experimental_execHostFile } from "@get-bb/plugin-sdk/process";
+import { execHostFile } from "@get-bb/plugin/process";
 import {
   copyFile,
   mkdir,
@@ -7,11 +7,15 @@ import {
   rm,
   symlink,
 } from "node:fs/promises";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { strict as assert } from "node:assert";
 import { supervise } from "./process.js";
 import { setTimeout as delay } from "node:timers/promises";
+import { WebSocket } from "ws";
+import { serveChrome } from "./chrome.js";
 import { createRuntime } from "./runtime.js";
 import { z } from "zod";
 
@@ -25,11 +29,7 @@ await copyFile(resolve(binary), runtimeBinary);
 const version = z
   .string()
   .regex(/^dev-browser \S+$/)
-  .parse(
-    (
-      await experimental_execHostFile(runtimeBinary, ["--version"])
-    ).stdout.trim(),
-  )
+  .parse((await execHostFile(runtimeBinary, ["--version"])).stdout.trim())
   .split(" ")[1]!;
 await symlink(resolve(chrome), join(dataDir, "runtime", "chrome"));
 function jpegWidth(base64: string): number {
@@ -48,6 +48,11 @@ function jpegWidth(base64: string): number {
   }
   throw new Error("JPEG frame header not found");
 }
+const site = createServer((_req, response) => {
+  response
+    .writeHead(200, { "content-type": "text/html" })
+    .end("<h1>Test site</h1>");
+});
 const attachedBrowsers: ReturnType<typeof supervise>[] = [];
 const sessions: Awaited<ReturnType<typeof createRuntime>>[] = [];
 try {
@@ -202,13 +207,18 @@ try {
   }
   const [port, path] = portFile.trim().split("\n");
   const connectionUrl = `ws://127.0.0.1:${port}${path}`;
+  site.listen(0, "127.0.0.1");
+  await once(site, "listening");
+  const address = site.address();
+  assert.ok(address && typeof address !== "string");
+  const origin = `http://127.0.0.1:${address.port}`;
   const attached = await createRuntime({ ...args, connectionUrl });
   sessions.push(attached);
   assert.equal(attached.preview, null);
   assert.equal(
     (
       await attached.run(
-        'const p = await browser.getPage("main"); await p.goto("data:text/html,handoff-preserved"); p.url()',
+        `const p = await browser.getPage("main"); await p.goto("${origin}/handoff-preserved"); await p.evaluate(() => localStorage.setItem("test-session","active"))`,
         10_000,
         args.signal,
       )
@@ -216,6 +226,45 @@ try {
     0,
   );
   await attached.close();
+  assert.equal(attachedBrowser.alive(), true);
+  const approved = await createRuntime(
+    { ...args, chromePort: Number(port) },
+    (home, selectedPort, signal) => {
+      assert.equal(selectedPort, Number(port));
+      return serveChrome(home, new WebSocket(connectionUrl), signal);
+    },
+  );
+  sessions.push(approved);
+  assert.equal(approved.preview, null);
+  const ownedPages = async () => {
+    const result = await approved.run(
+      "await browser.listPages()",
+      10_000,
+      args.signal,
+    );
+    assert.equal(result.exitCode, 0, result.text);
+    assert.doesNotMatch(result.text, /handoff-preserved/);
+    return result.text;
+  };
+  assert.match(await ownedPages(), /main/);
+  const state = await approved.run(
+    `const p = await browser.getPage("main"); await p.goto("${origin}/new"); await p.evaluate(() => localStorage.getItem("test-session"))`,
+    10_000,
+    args.signal,
+  );
+  assert.equal(state.exitCode, 0, state.text);
+  assert.match(state.text, /active/);
+  const clicked = await approved.run(script, 15_000, args.signal);
+  assert.equal(clicked.exitCode, 0, clicked.text);
+  assert.match(clicked.text, /clicked/);
+  assert.match(await ownedPages(), /data:text/);
+  const capture = await approved.run(
+    'const p = await browser.getPage("main"); await p.shot({type:"jpeg", maxEdge:640, quality:60}); undefined',
+    10_000,
+    args.signal,
+  );
+  assert.equal(capture.images.length, 1, capture.text);
+  await approved.close();
   assert.equal(attachedBrowser.alive(), true);
   const reattached = await createRuntime({ ...args, connectionUrl });
   sessions.push(reattached);
@@ -238,11 +287,14 @@ try {
         "infinite-loop timeout",
         "reopen after timeout",
         "close rejects further work",
+        "approved Chrome shares the disposable profile's test-site state",
+        "approved Chrome sees only new pages, navigates, clicks and captures without closing Chrome",
         "attachment close preserves browser and page state",
       ],
     }),
   );
 } finally {
+  site.close();
   await Promise.all(sessions.map((session) => session.close()));
   await Promise.all(attachedBrowsers.map((browser) => browser.close()));
   await rm(root, { recursive: true, force: true });

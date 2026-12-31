@@ -5,7 +5,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import { createProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
-import { AiServices as Contract } from "@get-bb/plugin/experimental";
+import { AiServices as Contract } from "@get-bb/plugin";
 import { createAiServices as createPluginServices } from "bb-plugin-bb--ai-services/services";
 import {
   createAiServices,

@@ -1,6 +1,6 @@
 # APIs To Audit
 
-Outside the Next SDK, new public plugin APIs ship with an `experimental_` prefix and an
+New public APIs of `@get-bb/plugin-sdk` ship with an `experimental_` prefix and an
 entry here (see [AGENTS.md](../AGENTS.md), "CLI And Plugin API"). Each entry
 summarizes the API, names where its behavior is documented, and lists what
 must be settled before the prefix drops. Stabilizing means auditing the entry,
@@ -14,417 +14,19 @@ question.
 [provider-bridge-protocol.md](provider-bridge-protocol.md). An entry without
 a "Docs:" line has no owning doc, so it keeps the essential contract itself.
 
-For all Next APIs, the `/next` import path marks the preview. Use unprefixed
-names for exports, members, options and events. Keep audit entries until
-stabilization. Existing contracts accessed through `ctx.legacy` do not change.
-
-## Server lifecycle decisions (SDK 0.6.322)
-
-Server event grants in `inject` authorize `ctx.on` and `ctx.once` for
-`message/beforeDispatch` and `thread/beforePurge`. Only core may dispatch.
-Decision names do not create Context properties. The host owns one slot
-per checkpoint per plugin across V1 and Next. `ctx.threads.queue.recheck()`
-requires threads and a committed generation. Dispatch exposes `submission`
-instead of `experimental_submission`. Review the event grant vocabulary,
-one-shot decisions, retirement during dispatch and the failure policies
-before stabilization. No new event bus, queue, or persistence.
-Docs: backend-context.md, backend-events.md.
-
-## Palette commands and thread actions (SDK 0.6.314)
-
-Import command and threadAction from @get-bb/plugin-sdk/next/app. Inject slots and use ctx.slots.register(command, registration) or ctx.slots.register(threadAction, registration). Use keyScope: "pluginPage" for a page-only shortcut. A thread action reads { threadIds, threads } in useData and returns data for item and bulkItem.
-
-The existing collector owns duplicate IDs, shortcut rules and header placement. Command callbacks receive threadId, projectId and the focused panel. Thread actions receive the panel, data and thread or selection. These are partial mappings: callbacks do not receive the V1 SDK, navigation, composer or thread requests. Audit focused-surface access and retained callbacks before expanding the contract.
-
-Docs: client-context.md.
-
-## Message renderers (SDK 0.6.315)
-
-Import messageDirective and codeFenceRenderer from @get-bb/plugin-sdk/next/app. Inject slots, then call ctx.slots.register(messageDirective, { id, component }) or ctx.slots.register(codeFenceRenderer, { id, languages, component }). Treat message content as untrusted. Render Original for a fence you cannot display.
-
-The existing host handles directive names, language conflicts, streaming updates and fallback. Check streaming identity and selection when stabilizing these targets.
-
-Docs: client-context.md.
-
-## Composer customization and commands (SDK 0.6.316)
-
-Import composerCustomization and composerCommand from @get-bb/plugin-sdk/next/app. Inject slots and call ctx.slots.register(composerCustomization, { id, plusMenu, popups }) or ctx.slots.register(composerCommand, { id, title, run }). Both menu and command handlers receive { composer } for the editor handling the action. Use composer.replace(update) or composer.openPopup(id) on that handle.
-
-These partial adapters share command IDs, popup IDs, scopes and validation with V1. The handling composer exposes draft editing, focus and popup controls, not the browser SDK, navigation or submission. Audit additional editor operations before widening it. Use the separately injected composer service for entry-level actions.
-
-Docs: client-context.md.
-
-## Sidebar footer contributions (SDK 0.6.317)
-
-Import sidebarFooter from @get-bb/plugin-sdk/next/app and inject slots. Register a disclosure with ctx.slots.register(sidebarFooter, { kind: "disclosure", id, label, icon, component }) and keep its open, close and toggle controls. For a button use kind: "action" with onActivate instead of component.
-
-Both V1 footer paths use the same host namespace. These mappings are partial: actions get the focused panel and openPluginDetails, not a browser SDK. Audit the callback scope and controller lifetime before stabilization.
-
-Docs: client-context.md.
-
-## Observed read refresh (SDK 0.6.320)
-
-`ObservedRead.refresh()` targets one live input or key. Setup is synchronous;
-call refresh again when an asynchronous source is actually ready. Audit the
-extra post-setup read cost and mixed-client alias handling before stabilization.
-Docs: backend-context.md and packages/plugin-sdk/README.md.
-
-## Optional server integration (SDK 0.6.319)
-
-`ctx.inject([notes], child => { ... })` follows committed local providers,
-not RPC availability. The callback and optional returned cleanup are synchronous.
-Audit cleanup errors, service shape mismatch and alias collisions before stabilization.
-Docs: backend-context.md.
-
-## Server identity and install (SDK 0.6.318)
-
-A server Context has a read-only `ctx.pluginId` even with no grants.
-Register `ctx.on("plugin/install", handler)` or `ctx.once` for one-time
-user installation. Both use the existing ordered install handlers, not a
-broadcast. The handler takes no arguments and may return a promise.
-
-Before stabilizing, verify renamed installations, collisions with service
-events and cancellation during a slow install. Keep V1 ordering, failure
-isolation and timeout behavior.
-
-Docs: backend-ui-lifecycle.md and backend-context.md.
-
-## Context plugins (SDK 0.6.313)
-
-`definePlugin` now covers all three preview entry lifetimes. The default
-is server; `runtime: "app"` and `"host"` select app collection and worker
-setup. Shared plugins (`runtime: "shared"`, `ctx.use`) see the explicitly
-injected command/event subset, not local methods, live state or parent
-capabilities. The returned disposer aborts the child. Audit parent
-retirement, repeated mounting and mixed-version consumers before stabilizing.
-
-`ServerInjection` and `AppInjection` enumerate product tokens. List injection
-normalizes short names and literal service keys to the existing ABI. Explicit
-maps remain for aliases. Audit alias collisions, hidden host capabilities and
-the distinction between required local services and projected RPC clients.
-
-`Events` augments private `local/name` hooks; `on`, `once`, `emit`, `parallel`,
-`serial`, `bail` and `waterfall` belong to one activation. Lifecycle and
-resource listeners now use slash names. For service signals the publisher
-declares `provides` and emits a validated event; declared server readers
-and its app use `on` or `once`. Only the explicitly projected occurrence
-crosses the wire. Review ordering, schema drift, observer errors, lifecycle
-and service namespace conflicts, and staged/retired delivery. The old app
-and server binding methods stay for compiled bundles, not preview source.
-
-Docs: backend-context.md, client-context.md, distribution.md, resources.md;
-[plugin reference](plugin-sdk-framework/authoring.md). Earlier audit
-sections describe their respective releases, not additional supported APIs.
-
-## Preview source reduction (SDK 0.6.312)
-
-Historical audit entries below describe the version introduced, not exported
-aliases. The preview now uses service state and publication refresh instead
-of stream/invalidate/whileObserved, one defineService for app models,
-ctx.on for resource and connection events, and service events instead of
-/next/realtime. Audit subscription isolation, owner lifetime, and old bundle
-support before stabilization. Docs: resources.md and client-context.md.
-
-## Server Context preview (@get-bb/plugin-sdk/next)
-
-`definePlugin` opts one server entry into `apiVersion: "context-preview.1"`.
-As of SDK 0.6.272, `Context` provides signal, on, effect, get and provide
-plus declared dependencies. The core tokens are `logger`, `storage`,
-`settings`, `cli` and `legacy` on server; `slots` and `legacy` on app;
-`paths` on host workers and `legacy` on host invocations. Audit alias
-collisions, consumer isolation, graph visibility of `@bb/legacy`, old
-bundles with implicit access, and static report coverage. Plugins augment `Services`;
-`testFactory` adapts the entry for the backend test host.
-Provider Retry and Automations exercise the local service and RPC fallback.
-
-Docs: backend-context.md → Server Context preview; Plugin Guide →
-Server Context preview. Before stabilization settle service versioning,
-cross-package type distribution, cancellation, child ownership, dependency
-status, and the support window for older entry and artifact versions.
-This does not promise compatibility across preview revisions.
-
-## hosts resources (@get-bb/plugin-sdk/next, SDK 0.6.324)
-
-Use ctx.hosts.list(), ctx.hosts.get(id) and ctx.on('host/changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect. In an app, useObserve(ctx.hosts.observe(id)) reads a host from the live host list. Only ready snapshots have non-null data. Verify caller scope, ownership, cancellation and app cache release.
-
-## environments resources (@get-bb/plugin-sdk/next, SDK 0.6.324)
-
-Use ctx.environments.list({ limit: 20 }) and ctx.environments.repos(id). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID. In an app, useObserve(ctx.environments.observe(id)) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels. Verify caller scope, ownership, cancellation and app cache release.
-
-## projects resources (@get-bb/plugin-sdk/next, SDK 0.6.324)
-
-Use ctx.projects.list({ includePersonal: true }) and ctx.projects.get(id) for one project. Branches require a hostId; choose at most one hostId or environmentId for routed file reads. In an app, useObserve(ctx.projects.observe(id)) reads project data from the project list, including the personal project. Verify caller scope, ownership, cancellation and app cache release.
-
-## Agent configuration (SDK 0.6.323)
-
-Grant agent/configure and agent/instructions individually in inject. Use ctx.on('agent/configure', session => ({ skills: [...] })) for per-session selection and ctx.on('agent/instructions', ({ projectId }) => text) for dynamic instructions. One synchronous listener per owner and event. Return null for no dynamic text.
-
-## Typed agent tools (SDK 0.6.283)
-
-Register ctx.agents.tool({ name, description, input, execute }) on the server. Use a Valibot object or another Standard Schema v1 validator with input JSON Schema export. The handler gets validated output and a call signal scoped to invocation and plugin lifetime.
-
-## Dynamic agent tools and MCP (SDK 0.6.323)
-
-Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Grant agent/mcpServers and use ctx.on('agent/mcpServers', session => servers). Return null to opt out.
-
-## Provider discovery (SDK 0.6.324)
-
-Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. Pass the provider ID first to models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
-
-## Provider authoring (SDK 0.6.323)
-
-Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Grant provider/environment and provider/environmentHealth separately. Use ctx.on('provider/environment', resolve, { providerId }) and the same filter for health. Only contributors for this provider are eligible.
-
-## Observable app providers (SDK 0.6.324)
-
-Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or use useObserve(ctx.providers.models(id, route)) and similarly state and usage. Snapshots are read-only; provider mutations and registration are server-only.
-
-## App navigation (SDK 0.6.288)
-
-Inject { navigation: navigate } with navigate from /next/app. Use ctx.navigation.toThread(id), toProject, toPluginPanel, toSettings, toPluginManagement, openUrl, threadHref or settingsHref. The navigation token remains the panel registration target.
-
-## Composer commands (SDK 0.6.289)
-
-Inject composer from /next/app. ctx.composer.open({ initialPrompt, focusPrompt: true }) opens a draft without sending a turn. Use replacePrompt only to intentionally replace an existing draft. insert(parts) and focus() return false when there is no active composer.
-
-## Workspace panes and tabs (SDK 0.6.290)
-
-Inject workspace from /next. On the server, workspace.thread(id) binds open, pane and tabs.get/update. In the app, use workspace.observe() for the split layout, and thread(id).open(), focus() or tabs.observe() for local UI.
-
-## Sidebar and native folders (SDK 0.6.291)
-
-Use sidebar and dialogs from /next/app in either entry. Server: sidebar.bootstrap(options?), sidebar.page({ cursor }), dialogs.pickFolder({ hostId, clientHostId }). App: useObserve(ctx.sidebar.observe()) for the full navigation snapshot; dialogs.pickFolder({ hostId }) resolves the local client identity and rejects unsupported or remote targets. A null path means dismissal.
-
-## Typed interaction requests (SDK 0.6.292)
-
-Share defineInteraction({ id, input, output }) from /next/app. Inject interactions from the same React-free entry on the server; request(contract, payload, { threadId, title, signal }) validates Standard Schema v1 wire data and returns a submitted value or a cancellation reason. An invalid submission rejects rather than reporting dismissal.
-
-## Question renderers and mentions (SDK 0.6.293)
-
-Register the shared contract with ctx.slots.register(question, { component: Card, invalid: Fallback }). InteractionProps<typeof question> exposes validated interaction.payload, submit(value) and cancel(). On the server, inject mentions from /next/app and call mentions.register({ id, label, search, resolve }); use call.signal and return { context, images }.
-
-## File reads (SDK 0.6.294)
-
-Inject files from /next on the server. ctx.files.onHost(hostId) binds a host without looking it up; defaultHost() explicitly requests normal SDK routing. Use read({ path, rootPath, ref }), list or listPaths. A revision needs the repository root and absolute working-tree path.
-
-## File edits and previews (SDK 0.6.295)
-
-A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
-
-## Installed service ownership
-
-SDK 0.6.328+: For a plugin and its own app, defineService(":layout", methods) takes the installed plugin ID. Declare provides: { layout } and ctx.provide("layout", implementation) on the server; inject: [layout] in the app. Use an explicit owner for other consumers. A state member can declare legacyTag to keep one old whole-snapshot refresh name; new members need no tag. SDK 0.6.329+: For V1 readers grouped by a required string ID, declare legacyGroup: { name: "runs", by: "threadId" } on each matching state member. Calling refresh("active", { threadId }) preserves the runs:ID group across those views. Pass the canonical ID. Omit migration aliases for new services. Check two simultaneous forks, explicit owner isolation, and legacy refresh delivery.
-
-## Core app registrations
-
-SDK 0.6.327+: Import targets such as sidebarNavigation, composerRenderer, browserToolbarAction, environmentProviderInputs and messageAction from @get-bb/plugin-sdk/next/app. Inject slots and call ctx.slots.register(target, registration). Keep page.onMessage scoped to its tab and onChange scoped to its form. Message and new-thread actions receive a panel, not the V1 SDK. Check duplicate ownership across generations, action projections, prop aliases and tab teardown.
-
-## Provisioning providers
-
-SDK 0.6.326+: Inject environmentProviders to register an environment or composition and recheck waiting work. Inject machineProviders separately to register a machine provider, read getResource(hostId) or bootstrap a machine with the provisioning signal. Resource reads (environments and hosts) do not grant registration.
-
-## HTTP and server information
-
-SDK 0.6.325+: Inject http for ctx.http.route(method, path, handler, options), ctx.http.websocket(path, handler, options) and ctx.http.caller(context). Routes default to local auth. Use oauthScope only with local HTTP routes. Inject server separately for appUrl (nullable), dataDir and loopbackBaseUrl. Read loopbackBaseUrl after startup, not in apply. Check route collisions with V1, caller attribution and cleanup on reload. Server metadata must not include the tunnel marker.
-
-## Terminal sessions (SDK 0.6.324)
-
-Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns id and initial metadata. Use get(id), rename(id, title), resize(id, size), input(id, { dataBase64 }), output(id, { sinceSeq }), restart(id) and close(id, { mode: 'if-clean' }). Restart returns a replacement session; use its new id.
-
-## Terminal observation (SDK 0.6.324)
-
-Inject terminals from /next in an app. useObserve(ctx.terminals.observe(id)) reads session metadata, not the PTY stream. Use output(id, { sinceSeq, limitChunks }) explicitly for bounded replay. App entries cannot send input, resize, restart or close a session.
-
-## File openers and terminal navigation (SDK 0.6.298)
-
-Register fileOpener from /next/app with ctx.slots.register(fileOpener, { id, title, extensions, filenames, component }). The component receives path, source with optional hostId, lineRange and Original. Inject navigate to openFilePreview, openFileExternally or openTerminal({ terminalId }) in the owning surface.
-
-## System reads (SDK 0.6.299)
-
-Inject system from /next on the server. Read config(), version({ force: true }) or attention() with an optional signal. The primaryHostId in config may be null. Select the host explicitly before using files.onHost(id).
-
-## Observable system configuration (SDK 0.6.300)
-
-Inject system and hosts from /next in an app. useObserve(ctx.system.observe()) reads the current config; useObserve(ctx.hosts.observe()) reads the host directory. Both use the existing app cache and release subscriptions on teardown.
-
-## Shared UI preferences (SDK 0.6.301)
-
-Inject preferences from /next. On the server, list() returns saved UI preferences. Use set({ key, value, expectedRevision }) for a guarded write; reset({ key }) resets unconditionally. In an app, useObserve(ctx.preferences.observe()) reads the shared saved snapshot.
-
-## System settings commands (SDK 0.6.302)
-
-On the server inject systemSettings from /next/system separately from system reads. Use updateGeneral with a complete settings object, replaceKeyboard with the full override list, updateExperiments with a patch, or reload() to reload configuration. These commands change bb, not plugin-owned settings.
-
-## Platform operations (SDK 0.6.303)
-
-Inject platform from /next/system on the server for explicit administrative operations. updates has status, apply, acknowledge, schedule, cancel and setAuto. cli has status, install, remove, skillsStatus and installSkills. mobile has downloads and releases. quitStatus() only reads desktop state.
-
-## AI services and machine configuration (SDK 0.6.304)
-
-Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.
-
-## Resource change listeners (SDK 0.6.305)
-
-Use onChange(listener, options?) on injected server threads, projects, environments, hosts and system. Filter with threadId, projectId, environmentId or hostId on the respective resource. system.onConfigChange listens only for configuration changes. Pass a signal for a shorter lifetime or call the returned stop function.
-
-## Connection lifecycle (SDK 0.6.306)
-
-Inject realtime from /next/realtime on the server for onConnection(listener, { signal }). Inspect state and reconnected separately. For host invalidation, hosts.onChange already includes a reconnected event; do not install a second connection listener.
-
-## Observed stream producers (SDK 0.6.307)
-
-After ctx.provide(service, methods), register ctx.whileObserved(service, method, ({ input, signal }) => cleanup). The first watcher starts the producer and the last one aborts its signal. For a keyed stream, use { key, signal } instead. Registration does not start work.
-
-## Input-scoped stream invalidation (SDK 0.6.308)
-
-ctx.invalidate(service, method, input) refreshes a single wire input, or intersecting keys for a keyed stream. Omit input to refresh the whole method. Use stream({ keyed: true, input, output }) for keys-array reads returning a record.
-
-## Plugin-owned transient events (SDK 0.6.309)
-
-Import defineChannel and realtime from /next/realtime. Share a channel declared with defineChannel(name, schema). Inject realtime explicitly: await ctx.realtime.publish(channel, value) on the server; ctx.realtime.on(channel, listener) in the app returns a stop function. Use streams for durable state.
-
-## Service events and change listeners (SDK 0.6.310)
-
-Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged with the corresponding injected capability. Connection lifecycle uses connection.changed without product injection from SDK 0.6.312. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
-
-## Observable service state (SDK 0.6.311)
-
-Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.remote.alias.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
-
-## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.324)
-
-The app `threads` token exposes `AppThreads.observe(threadId)`
-returning an `Observable<ThreadSnapshot>`. Git and GitHub PR Status use
-this instead of `experimental_useThread`. Audit sidebar-to-detail transitions,
-stable snapshots, subscription sharing and cleanup on app replacement.
-Test doubles: `LoadPluginAppOptions.threads` and `RenderSlotOptions.appContext`.
-See client-context.md and the frontend Context section in Plugin Guide.
-
-## Thread resources (@get-bb/plugin-sdk/next, SDK 0.6.324)
-
-Thread commands take the ID first. `spawn` and `fork` return a
-`CreatedThread` with its initial snapshot. Review `ThreadInput`, `SendOptions`,
-queue edit/version checks, interaction IDs, metadata ownership and creation
-attribution. List, search, count, batch relationships and metadata stay on the
-collection. Actions, messages, timeline, storage, environments, provider tasks
-and durable events take a thread ID. Check cancellation and cursor ordering
-for `events.follow` across replacement and interruption. No new transport.
-See backend-context.md → Thread methods and Plugin Guide → Server Context preview.
-
-## Threads and queued messages (@get-bb/plugin-sdk/next, SDK 0.6.275)
-
-The server token `threads` injects `Threads.retry` (`RetryOptions`) and
-`Threads.queue` (`ThreadQueue.list`, `send`, `cancel`, `QueueRow`,
-`QueueTarget`, `QueueSendMode`). Provider Retry, including its CLI,
-uses these without `legacy`. Stable and injected callers share per-plugin
-operations and the existing transport, not a new set of routes.
-
-Docs: backend-context.md → Threads and queued messages; Plugin Guide →
-Server Context preview. Audit row identity across queue changes, cancellation
-of pending reads, startup availability, delivery modes and plugin attribution
-when extending the thread surface. Submitted commands are not rolled back.
-
-## Background work (@get-bb/plugin-sdk/next, SDK 0.6.274)
-
-The server token `background` injects `Background.service` and
-`Background.schedule` over the existing supervisor and durable cron runner.
-Each attempt or invocation has its own `BackgroundRun.signal`, `effect` and
-`sleep`. Keep Awake, Automations and Push Notifications exercise retries,
-cooperative shutdown and schedule cancellation. No change to `PluginBackground`.
-
-Docs: backend-context.md → Background work; Plugin Guide → Background work.
-Before stabilization audit cleanup failures during crashes, uncooperative
-workers, async setup during shutdown and schedule status on cancellation.
-
-## Typed remote services (@get-bb/plugin-sdk/next)
-
-SDK 0.6.321: one `defineService` contract for injection,
-`Context.discover` and `Remote.connect`. Owner-free namespaces are
-discovery-only. Discovery selects a single projected wire method; other
-methods can fail independently. Provider Usage reuses each discovered
-client against V1 sources. Workflows checks the selected owner's ID before
-reading. Old compiled adapters retain `defineRemote` and `remotes` support.
-No new RPC routes, implicit fallback or automatic service publication.
-
-Docs: backend-context.md → Typed remote calls; Plugin Guide → Server
-Context preview. Before stabilization audit reserved aliases, compatibility
-of independently shipped schemas, error normalization, and cancellation
-of shared reads.
-
-## Host Context preview (@get-bb/plugin-sdk/next)
-
-`defineHostPlugin` exposes `HostContext`, `HostHandlers`, `HostCall` and
-`HostWorkerLease` on top of the existing v1 entry. `Remote.host` binds the
-server to its own host contract. Keep Awake adopts these independently.
-No changes to daemon protocols, artifact format or registration defaults.
-
-Docs: backend-context.md → Host Context preview; Plugin Guide → Host
-workers. Before stabilization audit synchronous first-call setup, recovery
-after setup failure, lease ownership, reserved client method names, and
-the support window for older worker runtimes.
-
-## Frontend Context preview (@get-bb/plugin-sdk/next)
-
-`defineAppPlugin` adapts one app entry to `AppContext`. `slots.declare`
-returns a typed `AppOutlet`; `slots.register` contributes to a namespaced
-target. `effect` defers work to the content script lifecycle. Git owns
-the Diff toolbar slot and GitHub PR Status contributes a worktree link.
-Existing builder, app runtime shims and bundle format stay supported.
-
-Docs: frontend-registration.md → Frontend Context preview; Plugin Guide →
-Frontend Context preview. Audit prop contract distribution and version skew,
-exclusion and single-winner policy, recursive composition, and behavior of
-nested CSS roots before stabilization.
-
-## Typed app slots and React Context (SDK 0.6.273)
-
-`@get-bb/plugin-sdk/next/app` exports `defineSlot`, `Slot`, `AppSlots`,
-`AppOutlet` and core targets `navigation`, `settingsSection`, `homepageSection`, `tab`, `appOverlay`, `threadInfoRow`, `threadInfoSection`, `threadContextItem`, `threadRowMetadata`.
-The injected slots capability uses the same collector as the existing builder.
-`@get-bb/plugin-sdk/next/react` exports `usePluginContext`, `createContextHook`,
-`useObserve` and `useService`. No React import in the base Next entry.
-Docs: client-context.md, frontend-registration.md and Plugin Guide → Frontend
-Context preview. Audit owner resolution on reload, optional model withdrawal,
-input stability, slot aliases and cross-bundle prop compatibility.
-
-## Declared services (@get-bb/plugin-sdk/next)
-
-`defineService` groups `local` and `remote` methods. `Context.provide`
-publishes projected methods via the same RPC registrar as legacy handlers.
-App injection and explicit server RPC mount generation-scoped clients.
-Local injection still controls activation; remote namespaces do not.
-Keep Awake and Provider Retry preserve existing method names.
-
-Docs: backend-context.md → Declared services and remote namespaces;
-Plugin Guide → Server Context preview. Audit contract skew, wire-stable
-schemas, default endpoint naming, registration rollback, caller metadata
-and cancellation when either generation is retired.
-
-## Client services and live snapshots (@get-bb/plugin-sdk/next)
-
-`stream` declares an observable RPC snapshot. `Context.invalidate` refreshes
-the member through existing plugin tags. `AppContext.observe` returns an
-`Observable<StreamSnapshot<T>>`. `defineClientService` declares a typed
-`ClientService` token; `AppContext.provide` stages a local model and
-`AppContext.service` observes its availability across app activations.
-Keep Awake shares settings state and observes CLI and host changes.
-
-Docs: client-context.md; Plugin Guide → Frontend Context preview.
-Audit input-wide refresh granularity, async validator races, cache
-compatibility across contract changes, service lifetime and nested
-subscription cleanup. No promise of lossless stream delivery.
-
-## Context diagnostics and distribution
-
-`PluginBbSdk.plugins.list()` can return a `context` snapshot per installed
-server entry: state, published keys, required keys and missing keys. No
-values, service methods, arguments or optional lookups. Older servers and
-legacy entries omit it. This is diagnostic metadata, not a liveness guarantee.
-
-Docs: distribution.md → Migrating one entry to Next; Plugin Guide → Server
-Context preview. Audit visibility and lifetime of service names, indirect
-imports, minimum SDK detection and release checks for independently shipped
-packages. Keep the legacy scaffold the default until stabilization.
+`@get-bb/plugin` has no prefix. A bb service that is not settled yet goes in
+`@get-bb/plugin/bb-only` under a plain name, with an entry here.
+
+## Service graph in `plugins.list()`
+
+`bb.sdk.plugins.list()` can return a `context` for a plugin whose server entry uses
+`@get-bb/plugin`: its `state` (`active`, `waiting` or `standby`) and the names of the
+services that it `provides`, `requires` and has `missing`. It holds no values,
+members or arguments. Older servers and V1 entries leave it out. `bb plugin graph`
+shows the same. It is for finding problems, and it does not prove that a plugin
+works.
+
+Docs: distribution.md. Audit who can see the names of services, and for how long.
 
 ## Navigation panel query (`experimental_search`)
 
@@ -779,7 +381,12 @@ Docs: `frontend-hooks-and-ui.md`.
 Before stabilization, verify split panes, side chat, inline queued-message
 editing, palette invocation from each, plugin reload, and rebinding.
 
-## `settingsSection.experimental_page`
+## `settingsSection.experimental_page` and `experimental_access`
+
+`experimental_page: "people"` mounts a section on Settings → People, and
+`experimental_access: "everyone"` shows a section to people other than the owner
+of a bb. Without it only the owner sees it, on whichever page it is. Callers:
+bb's own Share and Push notifications plugins.
 
 `experimental_page: "mobile"` mounts a plugin settings section only on
 Settings → Mobile, and only when that plugin owns the selected access
@@ -1146,8 +753,7 @@ the active layout's characters (`navigator.keyboard.getLayoutMap()`).
 `experimental_description`. A discoverable method publishes its wire schemas
 (Standard JSON Schema) and description. As of SDK 0.6.270, the host can
 also export synchronous Valibot schemas via @valibot/to-json-schema.
-Audit unsupported actions and version skew before stabilization. The Next
-client uses a JSON snapshot rather than a bundled validator. The lower-level
+Audit unsupported actions and version skew before stabilization. The lower-level
 `plugins.callRpc` output schema requires only a synchronous `parse` method.
 Discovery does not change RPC authorization or dispatch.
 `bb.sdk.plugins.experimental_discoverRpc({ pluginId?, method?, signal? })`
@@ -2603,10 +2209,41 @@ sends nothing for non-public plugins or when usage data is off. Each plugin's
 use is sent at most once per day. Forks of these plugins inherit the call, so
 removing it later means leaving a no-op stub.
 
+## `bb.internal_DO_NOT_USE_database`
+
+Internal to plugins that ship with bb, which reach it as the experimental
+service `Database` from `@get-bb/plugin/bb-only/tables`. It opens the plugin's own
+tables in bb's database. Any other plugin gets an error and uses `Storage`.
+
+**Audit before stabilizing.** Let the rollback of a plugin update restore
+shared tables, decide what removing a plugin does with its tables (bb keeps
+them, like the plugin's other data), and decide whether Drizzle's types may be
+part of the stable API.
+
+## `bb.internal_DO_NOT_USE_onThreadWrite`
+
+Internal to plugins that ship with bb, which reach it as the events of the
+experimental service `ThreadWrites` from `@get-bb/plugin/bb-only/tables`. A listener
+runs in the transaction that saves a message or rewinds a thread. Any other
+plugin gets an error and uses the events of `Threads`.
+
+**Audit before stabilizing.** Decide whether a slow listener of an installed
+plugin may hold up every write in bb, and whether a plugin needs a way to catch
+up with what happened while it was off.
+
+## `bb.internal_DO_NOT_USE_people`
+
+Internal: who uses this bb, and what the caller may do. The service `People`
+from `@get-bb/plugin` is the public way to it and its only caller. bb's own
+routes use the same check (`services/access/access-check.ts`).
+
+**Audit before stabilizing.** Nothing to stabilize here. `People` is stable, and
+this member goes away with the V1 API.
+
 ## `bb.internal_DO_NOT_USE_terminalShells`
 
 Internal to bb's bundled Terminals plugin, which reaches it as the experimental
-service `TerminalShells` from `@get-bb/plugin/experimental`. bb runs the
+service `TerminalShells` from `@get-bb/plugin/bb-only`. bb runs the
 shells and decides what happened to them; the plugin keeps the list. The plugin
 connects its list once, gets the terminals of an older bb, and from then on
 opens, closes and types into shells through it.
@@ -2621,7 +2258,8 @@ Returns `{ header, value }`: the header name (`x-bb-tunnel-marker`) and a
 bb and tunnels what it admits to `loopbackBaseUrl` stamps it on every request
 it forwards. The server honours the `x-bb-gate-*` verdict only on requests
 carrying the current value: `x-bb-gate-auth: session` is the owner's browser,
-`machine` an enrolled machine (with `x-bb-gate-machine-id`), and `oauth` an
+`machine` an enrolled machine (with `x-bb-gate-machine-id`), `account` somebody else's
+bb account (with `x-bb-gate-account-id`), and `oauth` an
 OAuth client (with `x-bb-gate-oauth-scope`); a marked request without one of
 these is signed out. From every other request the server deletes the marker
 and every gate header before any handler or plugin sees them, so a gate
@@ -2634,9 +2272,23 @@ forwards (never on shared-port streams), while `@bb/tunnel-client` replaces any
 client-supplied copy.
 
 **Audit before stabilizing.** Whether the gate header vocabulary (`session`,
-`machine`, `oauth`, the machine id and scope headers) is the contract other
+`machine`, `account`, `oauth`, the machine id and scope headers) is the contract other
 tunnel plugins should target, whether two gates may run at once, and whether
 the value should rotate while the server runs.
+
+## `bb.server.experimental_tunnelAccounts`
+
+Returns `{ accountIds, acceptsJoins }`: the bb accounts of the people who use
+this bb besides its owner, and whether there is an open invite. A plugin that
+runs a gate in front of bb sends the whole list to it on connecting and on
+`people/changed`. The gate then lets these accounts through, and any account to
+the join page while an invite is open. bb checks every request itself, so a
+gate with an old list opens nothing. Core path: `PeopleService.tunnelAccounts`
+(`apps/server/src/services/access/people-service.ts`). Caller: bb connect
+(`plugins/connect/src/gate-members.ts`).
+
+**Audit before stabilizing.** Decide it together with the tunnel marker, and
+whether other identity providers than bb accounts belong in the list.
 
 ## `bb.http.route` option `experimental_oauthScope`
 
@@ -4124,9 +3776,9 @@ Docs: `frontend-hooks-and-ui.md`.
 
 ## `app.slots.experimental_providerIcon` (`@get-bb/plugin-sdk/app`)
 
-**Kept experimental (2026-08-22).** No first-party plugin registers one,
-because declared glyphs and SVG assets cover every first-party provider
-without a frontend bundle. About 12 community plugins do
+**Kept experimental (2026-08-22).** At that audit no first-party plugin
+registered one, because declared glyphs and SVG assets covered every
+first-party provider without a frontend bundle. About 12 community plugins do
 (ai-ecoverse/bb-droid, amrtawfik160/bb-plugin-antigravity,
 hxy91819/bb-plugin-acp-profile-icons among them), so the items below can be
 audited against them. The remaining questions concern bundle loading cost and
@@ -4135,6 +3787,12 @@ rendering behavior.
 Registers `{ providerKind, providerId, icon }`, a React component that draws
 one agent, environment, or machine provider's icon in place of its served
 `logoUrl`. Exact-kind registrations beat all-kind ones.
+
+Since SDK 0.6.349 the component also gets `model`, the model of the thread it
+stands for, and a registration can name what it draws for one with
+`modelLabel(model)`. `experimental_ProviderIcon` takes `model`, and
+`experimental_useProviderIconLabel` returns the provider's name with that label.
+bb harness registers one to mark the model's maker on its threads.
 
 Docs: `frontend-renderer-slots.md`, `frontend-components.md`.
 
@@ -4815,8 +4473,8 @@ global, other plugins' surfaces included; replacements receive
 - **Purpose:** bb's own terminal is the bundled `plugins/terminals` plugin
   (`bb--terminals`), built on this slot.
 - **Selection:** the shared exclusive-slot rule with `terminal.provider`.
-  `__builtin__` is the older copy in the app, which also takes over after a
-  crash. It stays for one release, and then the plugin is the only one.
+  The app has no terminal of its own: a saved `__builtin__` means the bundled one,
+  which also takes over when another plugin's terminal crashes.
 - **Core callers:** `apps/app/src/components/thread/terminal/TerminalHost.tsx`
   mounts it in thread panels, on the New thread screen, in plugin panels and in
   the setup guide's sign-in step.
@@ -6947,7 +6605,8 @@ accepted user prompt newest first, each with `id`, `createdAt`, `input`,
 `projectId`, `threadId`, and `scope` (`"project"` for a prompt that started
 a top-level thread, `"thread"` for a follow-up). `limit` is a number or a digit string (default 100, max 1000).
 A page can be short while `nextCursor` is set, because unparseable rows are
-skipped. The same route backs `bb prompt-history list`.
+skipped. The same route backs `bb prompt-history list`. The bundled Prompt history
+plugin answers it; with that plugin off, the call fails with `not_configured`.
 
 Before stabilization, audit whether `limit` should be a number only, whether the cursor format needs versioning, whether project or thread filters belong on this call rather than on `projects.promptHistory` and `threads.promptHistory`, and whether skipped rows should fill the page.
 
@@ -7402,8 +7061,10 @@ own value, so plugins built against the old constant keep working.
 
 ## Unified tabs (`experimental_tab`)
 
-- **Surface:** `app.slots.experimental_tab`, `ExperimentalTabRegistration`, `ExperimentalTabContext`, `ExperimentalTabReference`, `ExperimentalTabTargetReference`, `ExperimentalThreadActionTabProps`, `ExperimentalThreadTabActionContext`, and `ExperimentalPanelController`. Context is thread (`threadId`, plus `environment: { id } | null` taken straight from the thread, null only without one; `ExperimentalThreadTabProps`) or an owned navigation panel (`panelId`, component `subPath`). Thread tabs read anything else about the environment themselves and own its loading and failure; the Git plugin's Diff tab does both through its `bb--git` status read. Availability is fixed or action. Only actions accept `run`, default `params` and per-open persisted params/title; fixed tabs retain validated session targets. `tooltip` defaults to title and layout is padded or flush.
+- **Surface:** `app.slots.experimental_tab`, `ExperimentalTabRegistration`, `ExperimentalTabPresentation`, `ExperimentalTabContext`, `ExperimentalTabReference`, `ExperimentalTabTargetReference`, `ExperimentalThreadActionTabProps`, `ExperimentalThreadTabActionContext`, and `ExperimentalPanelController`. Context is thread (`threadId`, plus `environment: { id } | null` taken straight from the thread, null only without one; `ExperimentalThreadTabProps`) or an owned navigation panel (`panelId`, component `subPath`). Thread tabs read anything else about the environment themselves and own its loading and failure; the Git plugin's Diff tab does both through its `bb--git` status read. Availability is fixed or action. Only actions accept `run`, default `params` and per-open persisted params/title; fixed tabs retain validated session targets. `tooltip` defaults to title and layout is padded or flush.
 - **Behavior:** one registry and destination dispatcher serve thread fixed, thread action, navigation-page fixed and navigation-page action tabs. `useVisible` runs inside plugin scope/crash isolation for the current context. It hides a destination or launcher without removing saved fixed identity/order or already-open action instances. Action params deduplicate instances; fixed tabs have one identity and cannot close. Every opener goes through the surface's panel controller (see Panel controller), including the retired `openFixedTab`, `experimental_openTab`, action `openPanel` and `openThreadPanel`. New-thread-screen actions retain their project-context API and use the same action-opening implementation.
+- **Open instances:** an action tab may declare `usePresentation(props)`, a hook bb runs for every open instance to get a live `title`, `status` and `icon`, and `onClose(props)`, which runs after the user or `closeTab` closes an instance. A rejected `onClose` puts the tab back where it was; tabs with one are not offered by "Reopen closed tab". `openTab({ key })` identifies an instance by key instead of params: the same key updates the open tab's params and title. The key is part of the tab's saved `id`, so the stored tab shape is unchanged. Hosts: `PluginTabPresentations.tsx` and `plugin-tab-close.ts` in `apps/app/src/components/plugin`. The same hosts serve the New thread screen, whose own actions take `key` only. Tests: the panel controller contract. Next: the Terminals plugin's tabs. Stabilization: whether a live title should be saved, and whether bb should also run `onClose` when a thread is deleted.
+- **Tabs for every side panel:** `context: { kind: "panel" }` (action only) registers one tab for threads, the New thread screen and every plugin's pages. Its members receive `{ surface: ExperimentalPanelSurface }` (`ExperimentalPanelTabProps`): the panel's kind and ids plus `location` (`ExperimentalPanelLocation`), where new work started there should run. The saved tab names only plugin and action id, so the collector rejects a `panel` tab that shares its id with another action tab of the plugin. `launcher` (`ExperimentalTabLauncher`, any action tab) gives the New tab row a command's shortcut and a trailing component. `pluginPanelSurface` in `PluginTabs.tsx` builds the surface; the panel controller contract runs a `panel` tab on all three screens. Stabilization: move `experimental_newThreadPanelAction` onto it, and decide whether `location` belongs on thread tabs too.
 - **Compatibility:** `threadPanelAction`, `PluginThreadPanelActionRegistration`, `PluginThreadPanelProps`, `PluginThreadPanelActionContext`, `navPanel.fixedTabs`, `PluginFixedTabRegistration` and `PluginFixedTabDeclaration` are removed from public source typings by explicit product decision. Runtime adapters in the registration collector remain for published bundles and Git-source install/update builds: 92 marketplace repositories use `threadPanelAction`, 15 use `fixedTabs`. Legacy optional icons, unknown fields and older fixed-tab owner shapes are accepted; malformed entries warn/skip rather than crashing the plugin. `bb-plugin-build` emits migration warnings with replacement examples and the authoring migration link. Server install/rebuild paths copy warnings into the plugin log; warnings never block install or update. The runtime export manifest continues to expose existing SDK functions. Remove adapters only after known callers have migrated.
 - **Persistence and automation:** thread fixed entries use `{id, kind: 'plugin-fixed', pluginId, tabId}` through SDK `threads.tabs.get/update` and CLI `bb thread tabs show/set`, with revision checks. Existing `plugin-page-fixed` and `plugin-panel` action entries/params keep their IDs and storage keys. Selection is client-local. Legacy core Info/Diff kinds, active selections and split IDs convert without reordering; server entries rewrite through the revision-checked queue. Split restoration waits for registration/visibility readiness.
 - **Core callers:** Info registers as thread + fixed from the core contribution `apps/app/src/core-contributions/thread-info.tsx`, with `component: experimental_ThreadInfo`, and uses the shared content host, visibility, descriptor and open paths; its body reads only the tab props and public members (see the Info rows entry). Diff is the Git plugin's thread + fixed registration (`plugins/git/app.tsx`), which keeps its shortcut, file/commit navigation and review state. Docs, GitHub, Side Chat, Tasks, Workflows and the `examples/plugins/thread-chat-demo` example use the unified registration.
@@ -7529,6 +7190,16 @@ replacement. Settle the shared process-local instance lifecycle across SDK
 bundle versions and whether `bundledNpmCli` belongs on the public surface before
 removing the prefix.
 
+## `PluginSidebarThread.experimental_model` (`@get-bb/plugin-sdk/app`)
+
+Since SDK 0.6.349 each sidebar thread carries the list entry's `model`: the
+model chosen for the thread, else the one its last turn asked for, else null.
+bb's thread list passes it to the provider's icon. The
+`title-changed` thread notification keeps it current.
+
+Docs: `frontend-thread-list.md`. Before stabilization, decide whether a pending
+thread should report the model it will start with.
+
 ## `PluginSidebarThread.experimental_statusChangedAt` (`@get-bb/plugin-sdk/app`)
 
 The sidebar DTO exposes the existing durable status-transition timestamp in
@@ -7592,3 +7263,46 @@ Before stabilization, decide whether the classification rules (chassis, battery,
 graphical session) belong to the server or should be a provider hook, whether
 `os` should name the marketing version (macOS "Tahoe"), and whether other
 attention kinds (cleanup failure) should be muted per machine too.
+
+## Who may use something of a plugin (`experimental_access`, `experimental_readers`)
+
+The V1 forms of what the plugin API calls `access`. `experimental_access` on an RPC
+method, a command, an agent tool, a mention provider and an HTTP route says who
+besides the owner may use it. Without it, only the owner can. `experimental_readers`
+of `agents.contributeInstructions` says who else can ask the agent for its
+instructions: it is left out while that is only the owner. The test harness has
+`experimental_people` to call a plugin as somebody else.
+
+Docs: `several-people.md` in the plugin authoring skill, decision 25 in
+`docs/plugin-sdk-framework/decisions.md`.
+
+Core callers: every contract of the new plugin API goes through it, and bb's own
+plugins.
+
+Before stabilization, decide whether V1 plugins need this at all: a plugin can move
+to the new API instead, where these words are stable.
+
+## Sharing a bb (`bb.sdk.experimental_people`, service `Sharing`, `people/changed`)
+
+What an owner or an Admin does to share a bb: invites, roles, private places, who is
+here, the log of who gave whom access, and who may use a machine or a plugin. The new
+plugin API has it as the experimental service `Sharing`. Plugins that only want to
+know who the caller is use `People`, which is stable and small on purpose.
+
+`writeNote` posts to the Share plugin’s human-only chat, separate from the agent timeline. `questions`
+lists what agents wait for, and whose message each question is about. `setMachines`
+chooses the machines that everyone who can write to a shared thread can use through its
+agents.
+
+A plugin's form also says who answered it: `experimental_personId` on the submitted
+result of `bb.ui.requestInput`, and `personId` on that of `ctx.interactions.request`.
+A plugin that sends the answer on needs it, or the answer counts as the owner's.
+
+Docs: `bb guide people` (`packages/templates/src/templates/bb-guide-people.md`).
+
+Core callers: `bb people`, and bb's own Share plugin, which is the page People, the
+share dialog, thread chat and the faces in the sidebar.
+
+Before stabilization, decide whether outside plugins should give access at all, or
+only open bb's own share dialog. What a plugin calls here runs with the rights of
+whoever made the call, so it can't give more than that person could.

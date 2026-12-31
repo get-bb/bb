@@ -152,6 +152,7 @@ describe("resolveLabel — label → server row (multi-server)", () => {
         credentialHash: "hash",
         revokedAt: null,
         lastSeenAt: seen,
+        acceptsJoins: false,
       },
     });
   });

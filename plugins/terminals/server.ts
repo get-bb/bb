@@ -6,7 +6,7 @@ import {
   Terminals,
   Threads,
 } from "@get-bb/plugin";
-import { TerminalShells } from "@get-bb/plugin/experimental";
+import { TerminalShells } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/server";
 import { createTerminalList } from "./list.js";
 import { createTerminalStore, migrations } from "./store.js";

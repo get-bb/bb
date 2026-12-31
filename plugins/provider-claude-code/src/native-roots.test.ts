@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ExperimentalVendorPluginRoots } from "@get-bb/plugin-sdk/host";
+import type { VendorPluginRoots } from "@get-bb/plugin/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveClaudeNativeRoots } from "./native-roots.js";
 
@@ -37,15 +37,15 @@ function resolve(
   fixture: Fixture,
   cwd: string | null,
   env: Record<string, string | undefined> = {},
-): Promise<ExperimentalVendorPluginRoots> {
+): Promise<VendorPluginRoots> {
   return resolveClaudeNativeRoots({ cwd, homeDir: fixture.homeDir, env });
 }
 
-function skillPaths(roots: ExperimentalVendorPluginRoots): string[] {
+function skillPaths(roots: VendorPluginRoots): string[] {
   return roots.skills.map((root) => root.path);
 }
 
-function commandPaths(roots: ExperimentalVendorPluginRoots): string[] {
+function commandPaths(roots: VendorPluginRoots): string[] {
   return roots.commands.map((root) => root.path);
 }
 

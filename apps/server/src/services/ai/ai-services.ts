@@ -4,7 +4,7 @@ import {
   type AiTextTask,
 } from "@bb/domain";
 import type { Client } from "@get-bb/plugin";
-import type { AiServices as Contract } from "@get-bb/plugin/experimental";
+import type { AiServices as Contract } from "@get-bb/plugin";
 import type { GraphProvider } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import { ApiError } from "../../errors.js";
 import { toApiError } from "../plugins/service-errors.js";

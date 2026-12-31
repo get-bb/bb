@@ -86,8 +86,9 @@ export function makeSidebarThread(
     updatedAt: 1,
     lastReadAt,
     latestAttentionAt,
-    experimental_statusChangedAt: 0,
-    experimental_workEnvironmentIds: [],
+    statusChangedAt: 0,
+    workEnvironmentIds: [],
+    model: null,
     ...overrides,
     activity: {
       workflows: 0,

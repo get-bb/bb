@@ -5,7 +5,7 @@ import { useState } from "react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsWithControl } from "@bb/shared-ui/settings-section";
-import { SETTINGS_SEARCH_ANCHOR_STATE_KEY } from "./settings-search";
+import { SETTINGS_SEARCH_ANCHOR_STATE_KEY } from "@/lib/settings-sections";
 import { useRevealSettingsSearchTarget } from "./useRevealSettingsSearchTarget";
 
 const FLASH_CLASS = "bb-search-flash";

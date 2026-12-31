@@ -62,8 +62,8 @@ const collapsedMachines = createRevealableCollapsedAtoms(
 export const sidebarCollapsedMachinesAtom = collapsedMachines.collapsed;
 export const revealMachineKeysAtom = collapsedMachines.reveal;
 
-export const sidebarThreadLifecyclesAtom =
-  createSyncedPreferenceAtom("threadLifecycles");
+export const sidebarShowArchivedAtom =
+  createSyncedPreferenceAtom("showArchived");
 export const sidebarShowProviderIconsAtom =
   createSyncedPreferenceAtom("showProviderIcons");
 export const sidebarShowRowMetadataAtom =

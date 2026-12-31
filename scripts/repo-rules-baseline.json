@@ -15,5 +15,6 @@
   "no-css-scope": {},
   "no-mocked-database": {},
   "no-direct-modal-primitive": {},
+  "settings-screen-stays-separate": {},
   "vitest-shared-worker-projects": {}
 }

@@ -1,11 +1,9 @@
 import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import {
-  hasServers,
-  useServers,
   type Server,
   type SidebarFooterDisclosureProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,7 +29,7 @@ function focusOnMount(row: HTMLButtonElement | null): void {
 }
 
 function ServerSwitcher({ dismiss }: SidebarFooterDisclosureProps) {
-  const choices = useServers();
+  const choices = Shell.useServers();
   if (choices === null) return null;
   const focusedServer =
     choices.servers.find((server) => server.active) ?? choices.servers[0];
@@ -149,7 +147,7 @@ function ServerAction({
 export default definePlugin({
   inject: [Shell],
   apply(ctx) {
-    if (!hasServers()) return;
+    if (!ctx.shell.hasServers()) return;
     ctx.shell.sidebarFooter.add({
       kind: "disclosure",
       id: "servers",

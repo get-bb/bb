@@ -1,12 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { Environments, Threads } from "@get-bb/plugin";
-import { EnvironmentProviders } from "@get-bb/plugin/experimental";
+import {
+  Environments,
+  Threads,
+  EnvironmentProviders,
+  type EnvironmentProviderCreateContext,
+  type EnvironmentProviderCreateResult,
+  type EnvironmentProviderProgress,
+} from "@get-bb/plugin";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
-import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderCreateResult,
-  PluginEnvironmentProviderProgress,
-} from "@get-bb/plugin-sdk/environment-provider";
 import { reportHostProgress } from "bb-environment-provider-host/progress";
 import { z } from "zod";
 import {
@@ -38,7 +39,7 @@ export const checkoutInputsSchema = z.object({
 });
 
 type CheckoutOperation = Pick<
-  PluginEnvironmentProviderCreateContext<{ projectCheckout: true }, undefined>,
+  EnvironmentProviderCreateContext<{ projectCheckout: true }, undefined>,
   "attempt" | "host" | "pathKey" | "projectCheckout" | "report" | "signal"
 >;
 
@@ -56,7 +57,7 @@ export default definePlugin({ inject, apply: checkoutPlugin });
 
 function checkoutPlugin(ctx: ServerContext<typeof inject>) {
   const checkouts = ctx.environmentProjectCheckoutCheckout;
-  const reports = new Map<string, PluginEnvironmentProviderProgress>();
+  const reports = new Map<string, EnvironmentProviderProgress>();
 
   ctx.on("environment-project-checkout/checkout/progress", (progress) => {
     const report = reports.get(progress.operationId);
@@ -168,7 +169,7 @@ function checkoutPlugin(ctx: ServerContext<typeof inject>) {
       branch: CheckoutBranch | null;
       mergeBaseBranch?: string | null;
     },
-  ): Promise<PluginEnvironmentProviderCreateResult> {
+  ): Promise<EnvironmentProviderCreateResult> {
     const { path, branch, mergeBaseBranch } = target;
     const operationId = `${context.pathKey}#${context.attempt}`;
     reports.set(operationId, context.report);

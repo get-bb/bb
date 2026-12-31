@@ -8,7 +8,7 @@ import {
   loadPluginApp,
   mountPluginContentScripts,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 
 installTestPluginRuntime();
 
@@ -152,13 +152,13 @@ function threadOnMachine(hostId: string, hostName: string): SidebarThread {
     href: "/projects/project-one/threads/thread-active",
     isHidden: false,
     environment: null,
-    host: { id: hostId, name: hostName, experimental_icon: "machine:unknown" },
+    host: { id: hostId, name: hostName, icon: "machine:unknown" },
     createdAt: 1,
     updatedAt: 1,
     lastReadAt: 1,
     latestAttentionAt: 1,
-    experimental_statusChangedAt: 0,
-    experimental_workEnvironmentIds: [],
+    statusChangedAt: 0,
+    workEnvironmentIds: [],
   };
 }
 

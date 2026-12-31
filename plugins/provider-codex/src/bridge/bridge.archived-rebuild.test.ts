@@ -2,12 +2,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import {
-  experimental_trackChildProcesses,
-  type ExperimentalChildProcessTracker,
+  trackChildProcesses,
+  type ChildProcessTracker,
 } from "@get-bb/plugin/testing";
-import type { BridgeJsonRpcOutputMessage } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import type { BridgeJsonRpcOutputMessage } from "@get-bb/plugin/provider-bridge/testing";
 import { handleLine } from "./bridge.js";
 import {
   cleanupBridgeProcessTest,
@@ -38,7 +38,7 @@ let harness: ReturnType<typeof createBridgeJsonRpcTestHarness>;
 let workspaceDir = "";
 let archiveStatePath = "";
 let processLogPath = "";
-let children: ExperimentalChildProcessTracker | undefined;
+let children: ChildProcessTracker | undefined;
 
 beforeEach(() => {
   workspaceDir = mkdtempSync(join(tmpdir(), "bb-codex-archived-rebuild-"));
@@ -49,7 +49,7 @@ beforeEach(() => {
     scriptPath,
     JSON.stringify({ archiveStatePath, processLogPath }),
   );
-  children = experimental_trackChildProcesses();
+  children = trackChildProcesses();
   stubFakeCodexAppServer(scriptPath);
   harness = createBridgeJsonRpcTestHarness(handleLine);
 });

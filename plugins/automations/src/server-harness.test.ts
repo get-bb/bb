@@ -5,17 +5,20 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ThreadSettledEvent } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
+  startPlugin,
+  type FakePluginHost,
+} from "@get-bb/plugin/bb-only/testing";
+import {
   fakeService,
   makeQueueEntry,
   makeThreadResponse,
+  makeTurnFailedEvent,
   PluginContextStaleError,
-  startPlugin,
-  type FakePluginHost,
 } from "@get-bb/plugin/testing";
 import {
   ProviderRetry,
   type RetryDiagnostic,
-} from "bb-plugin-provider-retry/contract";
+} from "@get-bb/plugins/provider-retry";
 import { createScriptRunScope } from "./script-runner.js";
 import entry from "./server.js";
 import { createTestService as createAutomationService } from "./test-service.js";
@@ -2049,6 +2052,146 @@ describe("automations server plugin harness", () => {
     await harness.dispose();
   });
 
+  it("leaves the other due automations for the next sweep when the plugin stops during a run start", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const { harness } = await bootAutomationsPlugin();
+    const runAt = Date.parse("2026-01-01T00:01:00.000Z");
+    const first = await createAgentAutomation(harness, {
+      name: "First",
+      trigger: { triggerType: "once", runAt },
+    });
+    const second = await createAgentAutomation(harness, {
+      name: "Second",
+      trigger: { triggerType: "once", runAt: runAt + 1_000 },
+    });
+    let finishSpawn: () => void = () => undefined;
+    const spawnHeld = new Promise<void>((resolve) => {
+      finishSpawn = resolve;
+    });
+    harness.sdk.stub("threads.spawn", async () => {
+      await spawnHeld;
+      return makeThreadResponse({ id: "thr_first", projectId: PROJECT_ID });
+    });
+
+    vi.setSystemTime(new Date("2026-01-01T00:01:05.000Z"));
+    const stopped = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(1),
+    );
+    stopped.controller.abort();
+    finishSpawn();
+    await stopped.done;
+
+    const runs = [
+      ...(await listRuns(harness, first.id)),
+      ...(await listRuns(harness, second.id)),
+    ];
+    expect(runs).toEqual([
+      expect.objectContaining({ status: "running", threadId: "thr_first" }),
+    ]);
+
+    harness.sdk.stub("threads.spawn", async () =>
+      makeThreadResponse({ id: "thr_second", projectId: PROJECT_ID }),
+    );
+    const restarted = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(2),
+    );
+    restarted.controller.abort();
+    await restarted.done;
+    expect(
+      [
+        ...(await listRuns(harness, first.id)),
+        ...(await listRuns(harness, second.id)),
+      ].map((run) => run.threadId),
+    ).toEqual(["thr_first", "thr_second"]);
+    await harness.dispose();
+  });
+
+  it("keeps a one-time automation due when the plugin stops during the target thread read", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const { harness } = await bootAutomationsPlugin();
+    harness.sdk.stub("threads.get", async () =>
+      makeThreadResponse({ id: THREAD_ID, projectId: PROJECT_ID }),
+    );
+    const automation = await createAgentAutomation(harness, {
+      trigger: {
+        triggerType: "once",
+        runAt: Date.parse("2026-01-01T00:01:00.000Z"),
+      },
+      targetThreadId: THREAD_ID,
+    });
+    const readsBefore = harness.sdk.callsTo("threads.get").length;
+    let abortRead: () => void = () => undefined;
+    const readAborted = new Promise<void>((resolve) => {
+      abortRead = resolve;
+    });
+    harness.sdk.stub("threads.get", async () => {
+      await readAborted;
+      throw new DOMException("This operation was aborted", "AbortError");
+    });
+
+    vi.setSystemTime(new Date("2026-01-01T00:01:05.000Z"));
+    const stopped = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.get").length).toBeGreaterThan(
+        readsBefore,
+      ),
+    );
+    stopped.controller.abort();
+    abortRead();
+    await stopped.done;
+    expect(await listRuns(harness, automation.id)).toEqual([]);
+
+    harness.sdk.stub("threads.get", async () =>
+      makeThreadResponse({ id: THREAD_ID, projectId: PROJECT_ID }),
+    );
+    harness.sdk.stub("threads.send", async () => ({ ok: true }));
+    const restarted = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.send")).toHaveLength(1),
+    );
+    restarted.controller.abort();
+    await restarted.done;
+    expect(await listRuns(harness, automation.id)).toEqual([
+      expect.objectContaining({ status: "running", threadId: THREAD_ID }),
+    ]);
+    await harness.dispose();
+  });
+
+  it("links a manual run to the thread that the server created during a reload", async () => {
+    const { harness } = await bootAutomationsPlugin();
+    const automation = await createAgentAutomation(harness);
+    let finishSpawn: () => void = () => undefined;
+    const spawnHeld = new Promise<void>((resolve) => {
+      finishSpawn = resolve;
+    });
+    harness.sdk.stub("threads.spawn", async () => {
+      await spawnHeld;
+      return makeThreadResponse({ id: "thr_manual", projectId: PROJECT_ID });
+    });
+    await harness.callRpc("automations_run", {
+      projectId: PROJECT_ID,
+      automationId: automation.id,
+    });
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(1),
+    );
+
+    const reloading = harness.reload(async (bb) => {
+      await startPlugin(entry, { bb });
+    });
+    setTimeout(finishSpawn, 50);
+    const reloaded = await reloading;
+
+    expect(await listRuns(reloaded.harness, automation.id)).toEqual([
+      expect.objectContaining({ status: "running", threadId: "thr_manual" }),
+    ]);
+    await reloaded.harness.dispose();
+  });
+
   const SETTLED_RUNS: Record<
     ThreadSettledEvent["outcome"],
     {
@@ -2196,12 +2339,15 @@ describe("automations server plugin harness", () => {
     await harness.dispose();
   });
 
-  async function failScheduledRun(harness: FakePluginHost["harness"]) {
+  async function failScheduledRun(
+    harness: FakePluginHost["harness"],
+    cron = "0 * * * *",
+  ) {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     const automation = await createAgentAutomation(harness, {
       name: "Morning brief",
-      trigger: { triggerType: "schedule", cron: "0 * * * *", timezone: "UTC" },
+      trigger: { triggerType: "schedule", cron, timezone: "UTC" },
     });
     vi.setSystemTime(new Date("2026-01-01T01:00:05.000Z"));
     const sweep = harness.runService("automation-sweep");
@@ -2430,6 +2576,147 @@ describe("automations server plugin harness", () => {
         );
         expect(after.nextRunAt).toBe(Date.parse("2026-01-01T02:00:00.000Z"));
       }
+      await harness.dispose();
+    },
+  );
+
+  it.each([
+    {
+      name: "runs its next occurrence after a retry of the failed turn ran",
+      cron: "* * * * *",
+      sweepAt: "2026-01-01T01:01:00.000Z",
+      status: "idle",
+      requests: [["creq_retry", FAILED_REQUEST_ID], [FAILED_REQUEST_ID]],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "runs its next occurrence while a retry of the failed turn is queued",
+      cron: "* * * * *",
+      sweepAt: "2026-01-01T01:01:00.000Z",
+      status: "error",
+      requests: [[FAILED_REQUEST_ID]],
+      queued: FAILED_REQUEST_ID,
+      reRuns: true,
+    },
+    {
+      name: "runs an occurrence that a late sweep takes together with the quick retry",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T02:00:05.000Z",
+      status: "idle",
+      requests: [["creq_retry", FAILED_REQUEST_ID], [FAILED_REQUEST_ID]],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "ignores a queued retry of another turn",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [["creq_other"], [FAILED_REQUEST_ID]],
+      queued: "creq_other",
+      reRuns: true,
+    },
+    {
+      name: "ignores a finished retry of another turn",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [
+        ["creq_other_retry", "creq_other"],
+        ["creq_other"],
+        [FAILED_REQUEST_ID],
+      ],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "finds its own retry behind a newer message",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [
+        ["creq_other"],
+        ["creq_retry", FAILED_REQUEST_ID],
+        [FAILED_REQUEST_ID],
+      ],
+      queued: null,
+      reRuns: false,
+    },
+    {
+      name: "does not take the failed retry itself for a newer one",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "idle",
+      requests: [
+        ["creq_other"],
+        [FAILED_REQUEST_ID, "creq_first"],
+        ["creq_first"],
+      ],
+      queued: null,
+      reRuns: true,
+    },
+    {
+      name: "follows the chain when a retry was the turn that failed",
+      cron: "0 * * * *",
+      sweepAt: "2026-01-01T01:00:40.000Z",
+      status: "error",
+      requests: [[FAILED_REQUEST_ID, "creq_first"], ["creq_first"]],
+      queued: "creq_first",
+      reRuns: false,
+    },
+  ] as const)(
+    "gives a retry only its own quick retry: $name",
+    async ({ cron, sweepAt: at, status, requests, queued, reRuns }) => {
+      const { harness } = await bootAutomationsPlugin();
+      const automation = await failScheduledRun(harness, cron);
+      await harness.emitThreadEvent(
+        "turn.failed",
+        makeTurnFailedEvent({
+          threadId: "thr_spawned",
+          requestId: FAILED_REQUEST_ID,
+        }),
+      );
+      stubFailedThread(harness, {
+        status,
+        queuedRetryReason: null,
+        latestRequest: {},
+        providerRetry: "absent",
+      });
+      harness.sdk.stub(
+        "threads.events.list",
+        async () =>
+          requests.map(([requestId, retryOfRequestId]) => ({
+            type: "client/turn/requested",
+            data: {
+              requestId,
+              ...(retryOfRequestId && { retryOfRequestId, retryAttempt: 2 }),
+            },
+          })) as never,
+      );
+      if (queued !== null)
+        harness.sdk.stub(
+          "threads.queue.list",
+          async () =>
+            [
+              {
+                payload: {
+                  kind: "retry",
+                  retryOfTurnRequestId: queued,
+                  attempt: 2,
+                  reason: "Provider unavailable",
+                },
+              },
+            ] as never,
+        );
+
+      await sweepAt(harness, at, async () => {
+        expect(await listRuns(harness, automation.id)).toHaveLength(2);
+      });
+      expect(
+        (await listRuns(harness, automation.id)).map((run) => run.status),
+      ).toEqual([reRuns ? "running" : "skipped", "failed"]);
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(reRuns ? 2 : 1);
       await harness.dispose();
     },
   );

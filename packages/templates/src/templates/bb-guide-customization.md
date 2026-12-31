@@ -150,6 +150,13 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
 - `providerOrder` (default `[]`) is a JSON array of provider ids, and
   `defaultProviderId` (default `null`) names the default provider; `null`
   clears it.
+- `mutedMcpSignIns` (default `[]`) is a JSON array of
+  `{"providerId","server"}`. bb drops the notice that an agent's MCP server
+  needs you to sign in again for each entry, for example
+  `bb settings general mutedMcpSignIns '[{"providerId":"codex","server":"linear"}]'`.
+  The value replaces the whole list, so read it with `bb settings show` first;
+  `'[]'` clears it. The notice's Don't remind me again adds an entry, and
+  Settings → Providers → Muted sign-in notices removes one.
 - `idleProviderSessionTimeoutMinutes` (default `30`; Settings → Providers → Configuration → Release idle agent sessions) sets how long an agent can sit idle after its last turn before every machine stops its provider process. Allowed values are `0` (ASAP), `5`, `10`, `30`, and `60`, for example `bb settings general idleProviderSessionTimeoutMinutes 5`. Machines check every five minutes, so release can take up to five minutes beyond the timeout. Changes apply live and on reconnect. Only restorable sessions without active or pending work are eligible; threads keep their history and resume on the next message. `bb thread stop` still releases a runtime manually. This is not a limit on loaded processes or memory. Read the value with `bb settings show`; SDK callers use `system.config()` and `system.updateGeneralSettings({ ...config.generalSettings, idleProviderSessionTimeoutMinutes: 5 })`.
 - `telemetryEnabled`: see Telemetry below.
 
@@ -184,6 +191,13 @@ default. `bb settings completed-turns <provider-id> <collapse|flat>` overrides
 it for that provider, and `default` removes the override. It applies to
 existing threads too, including `bb thread log`. Settings → Providers has the
 same per-provider switch.
+
+Reasoning: the model picker shows a slider for models whose reasoning levels
+are ordered. Click the level name for the full list. A separate mode button
+(such as ∞ for Persistent) selects that level instead of the slider value; click
+again to restore the previous effort. Models with other custom levels show only
+the list. From the CLI, pass `--reasoning-level`; see
+`bb guide thread-messaging`.
 
 App links: explicit Markdown links to apps such as Linear and Reflect open on
 the viewing device, with confirmation unless that scheme was previously
@@ -223,6 +237,13 @@ Experiments: `bb settings experiment <key> <true|false>` toggles a default-off
 experiment (Settings → Experiments). Experiments that
 gate a feature are documented with it: `serverMove` in `bb guide machines`,
 `performanceDiagnostics` under Server performance diagnostics below.
+`connectWebSockets` (Connect WebSockets) routes plugin RPCs from the owner's
+browser and machine event batches over WebSockets on bb connect. This is
+off even for early adopters. Use `bb settings experiment connectWebSockets true`
+or `system.updateExperiments({ connectWebSockets: true })` for this server.
+Set it to false to return new calls to HTTP. Older clients and unsupported
+requests keep using HTTP. Check the result of an interrupted write before
+retrying it.
 `compactExpiredCache` offers a Compact chip in the composer when an idle
 thread's prompt cache has expired and its context holds at least 100k tokens;
 see `bb guide thread-messaging` for `--compact-first`.
@@ -232,12 +253,6 @@ connect over the first one that answers, and adds Settings → Devices, where
 sign in with a pairing code; see Server access and Sign in other devices in
 `bb guide machines`. It defaults on for early adopters. Turning it off, or on
 again, also turns Require sign-in off.
-`reasoningSlider` shows a stepped control in the model picker for ordered
-reasoning levels. Click the level name for the full list. A separate mode
-button (such as ∞ for Persistent) selects that level instead of the slider
-value; click again to restore the previous effort. Try it with
-`bb settings experiment reasoningSlider on` or
-`system.updateExperiments({ reasoningSlider: true })` in the SDK.
 `pluginUpdates` lists plugin updates on Settings → Updates with Update and
 Update all, and counts them in the sidebar updates badge; see `bb guide plugins`.
 `inlineVisEmbedAssets` embeds the images, media, scripts and stylesheets an
@@ -252,15 +267,26 @@ bb server and reaches machines only through its tools, so a thread needs no
 project and no machine. It defaults on for early adopters. While it is off, the
 bb harness plugin registers nothing and its threads can be read but not
 continued.
-`mcpGateway` turns on the MCP connections plugin: connect an MCP server to bb
-once with `bb mcp-gateway add <url>` and call its tools from any thread. While
-it is off the plugin registers nothing and stored connections are kept. The
-`mcp-gateway` skill has the commands. It defaults on for early adopters.
+`bb settings experiment dots true` enables the built-in Dots plugin. Connect
+ChatGPT and add individual conversations in Settings → Plugins → Dots. Turning
+it off stops sync without deleting imported threads.
+
+`bots` adds Bot to the model picker for personal threads with memory, goals and
+scheduled check-ins. It requires `bbHarness` and a single-user bb. Enable it
+with `bb settings experiment bots true`. Turning it off stops new check-ins
+but keeps existing threads and schedules.
+`sharing` lets you invite other people to this bb and choose what each may see and
+do; it needs Require sign-in. See `bb guide people`. While it is off, only the owner
+can use the bb, and the people and their roles are kept.
+`storedTimeline` keeps each thread's timeline ready to show instead of
+rebuilding it from the thread's history. It defaults on for early adopters.
+Turning it off with `bb settings experiment storedTimeline off` goes back to
+rebuilding and removes the kept rows.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
-`replyToThreads`, `bbHarness`, and `mcpGateway`; an experiment you set yourself keeps your
-value.
+`replyToThreads`, `bbHarness`, `sidebarPagination`, and `storedTimeline`; an
+experiment you set yourself keeps your value.
 
 Launcher settings
 
@@ -391,12 +417,14 @@ Every surface only one plugin can draw follows the same rule, bb's own
 plugins included: your pick wins while its plugin is enabled, otherwise
 Automatic uses the first plugin you installed (by plugin id), then bb's own
 (bundled or from bb's official marketplace), then bb's built-in view. Besides the thread list, navigation and composer
-keys, the picks are `diff.provider`, `sourceCode.provider`, `terminal.provider` and
-`threadHeader.titleProvider` (each also takes `__builtin__` for bb's own), and
+keys, the picks are `terminal.provider`, `diff.provider`, `sourceCode.provider` and
+`threadHeader.titleProvider` (the last three also take `__builtin__` for bb's own), and
 the JSON maps `fileOpener.byExtension`, `fileOpener.byFilename` (for files
 an opener claims by whole name, such as `dockerfile` or `.env`),
-`codeFence.byLanguage` and `messageDirective.byName`, where a missing key
-means Automatic. A message
+`codeFence.byLanguage`, `messageDirective.byName` and `pluginPart.byName` (parts
+and UI services of plugins), where a missing key means Automatic. For a UI
+service, Automatic is the plugin it is named after;
+`{"tasks/view":"team-tasks/tasks/view"}` uses another one. A message
 directive several plugins claim has no automatic winner: it shows a plugin
 picker in the message until you pick one there or, for example, with
 `bb settings ui set messageDirective.byName '{"task":"tasks/task"}'`. Each
@@ -453,8 +481,8 @@ action, edits the footer.
 
 The command palette's thread search has its own Active/Archived filter, which
 is browser-local: it is not a server setting or a CLI/SDK option. The sidebar
-thread list's Active/Archived filter is the Thread list plugin's
-`threadLifecycles` preference.
+lists archived threads in the Archived section at its end, which the Thread
+list plugin's `showArchived` preference opens and closes.
 
 Sidebar width and open state are per window and stay local to the browser.
 

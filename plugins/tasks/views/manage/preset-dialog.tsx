@@ -1,9 +1,6 @@
 import { useState } from "react";
-import {
-  PermissionModePicker,
-  ProviderModelPicker,
-  type ProviderModelPickerValue,
-} from "@get-bb/plugin/experimental-ui";
+import { Composer } from "@get-bb/plugin";
+import { type ProviderModelPickerValue } from "@get-bb/plugin/ui";
 import type { Preset, PresetPermissionMode } from "../../shared/contract.js";
 import { PRESET_ENVIRONMENT_KINDS } from "../../shared/contract.js";
 import { errorMessage } from "../../shared/errors.js";
@@ -196,7 +193,7 @@ export function PresetDialog({
             />
           </Field>
           <Field label="Provider, model, and reasoning">
-            <ProviderModelPicker
+            <Composer.ProviderModelPicker
               value={pickerValue}
               onChange={(value) =>
                 setDraft((current) => ({
@@ -215,7 +212,7 @@ export function PresetDialog({
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Permissions">
-              <PermissionModePicker
+              <Composer.PermissionModePicker
                 providerId={draft.providerId}
                 value={draft.permissionMode}
                 onChange={(value) => set("permissionMode", value)}

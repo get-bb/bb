@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
-  experimental_formatConformanceReport as formatConformanceReport,
-  experimental_runBridgeConformance as runBridgeConformance,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+  formatConformanceReport,
+  runBridgeConformance,
+} from "@get-bb/plugin/provider-bridge/testing";
 import { handleLine } from "./bridge.js";
 import { type FakePiBridgeHarness, startFakePiBridge } from "./test-support.js";
 
@@ -29,6 +29,7 @@ it("passes the canonical protocol suite against a scripted pi rpc child", async 
       cwd: harness.workspaceDir,
       promptInput: [{ type: "text", text: "say hello", mentions: [] }],
       interruptiblePromptInput: [{ type: "text", text: "/hold", mentions: [] }],
+      turnSetupOptions: { envVars: { CONFORMANCE_SETTING: "changed" } },
     },
     timeoutMs: CONFORMANCE_WAIT_TIMEOUT_MS,
   });
@@ -56,6 +57,7 @@ it("passes the canonical protocol suite against a scripted pi rpc child", async 
     "session/fork-identity-announced": "pass",
     "session/threads-independent": "pass",
     "stop/interrupt-settles-before-result": "pass",
+    "stop/nothing-after-result": "pass",
   });
   expect(
     report.results

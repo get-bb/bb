@@ -6,16 +6,13 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { Ui, ComposerView, ThreadsView } from "@get-bb/plugin";
 import {
-  PluginIcon,
-  PromptMentionIcon,
-  ThreadTitleText as ThreadTitle,
-  useThreadTitleDisplayText,
   type ComposerCommandSuggestion,
   type ComposerCommandSuggestionGroup,
   type ComposerCommandTrigger,
   type ComposerThreadRelation,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
@@ -154,7 +151,7 @@ function getCommandIcon(
 ): ReactNode {
   if (item.pluginId !== undefined) {
     return (
-      <PluginIcon
+      <Ui.PluginIcon
         pluginId={item.pluginId}
         icon={null}
         className={ROW_ICON_CLASS}
@@ -162,7 +159,7 @@ function getCommandIcon(
     );
   }
   return (
-    <PromptMentionIcon
+    <ComposerView.PromptMentionIcon
       mention={commandMentionTarget(item, trigger)}
       className={ROW_ICON_CLASS}
     />
@@ -253,11 +250,16 @@ function ThreadSuggestionRow({
   item: ThreadMentionSuggestion;
 }) {
   const threadTitle = item.title || "Untitled thread";
-  const displayTitle = useThreadTitleDisplayText(threadTitle);
+  const displayTitle = ThreadsView.useTitleText(threadTitle);
   return (
     <SuggestionRow
       {...rowProps}
-      primary={<ThreadTitle title={threadTitle} className="text-foreground" />}
+      primary={
+        <ThreadsView.ThreadTitleText
+          title={threadTitle}
+          className="text-foreground"
+        />
+      }
       title={getMentionTitle({ ...item, title: displayTitle })}
     />
   );
@@ -404,7 +406,7 @@ function MentionResults({
                   index,
                   selectedIndex,
                   icon: (
-                    <PromptMentionIcon
+                    <ComposerView.PromptMentionIcon
                       mention={item.mention}
                       className={ROW_ICON_CLASS}
                     />

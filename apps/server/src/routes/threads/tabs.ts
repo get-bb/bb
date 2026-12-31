@@ -1,4 +1,8 @@
-import { getStoredThreadTabs, replaceStoredThreadTabs } from "@bb/db";
+import {
+  getStoredThreadTabs,
+  replaceMemberThreadTabs,
+  replaceStoredThreadTabs,
+} from "@bb/db";
 import {
   publicApiRoutes,
   threadTabsSchema,
@@ -10,6 +14,7 @@ import {
 } from "@bb/server-contract";
 import type { Hono } from "hono";
 import { ApiError } from "../../errors.js";
+import { memberOf, viewDeps } from "../../services/access/access-check.js";
 import { requirePublicThread } from "../../services/lib/entity-lookup.js";
 import type { AppDeps } from "../../types.js";
 
@@ -62,17 +67,24 @@ export function registerThreadTabRoutes(app: Hono, deps: AppDeps): void {
   get(routes.tabs, (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     return context.json(
-      toWireThreadTabsResponse(readThreadTabs(deps, thread.id)),
+      toWireThreadTabsResponse(
+        readThreadTabs(viewDeps(context, deps), thread.id),
+      ),
     );
   });
 
   put(routes.updateTabs, (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
-    const result = replaceStoredThreadTabs(deps.db, {
+    const userId = memberOf(context, deps.db);
+    const change = {
       expectedRevision: payload.expectedRevision,
       tabsJson: JSON.stringify(payload.tabs),
       threadId: thread.id,
-    });
+    };
+    const result =
+      userId === null
+        ? replaceStoredThreadTabs(deps.db, change)
+        : replaceMemberThreadTabs(deps.db, { userId, ...change });
     if (result.outcome === "conflict") {
       throw new ApiError(
         409,
@@ -81,7 +93,8 @@ export function registerThreadTabRoutes(app: Hono, deps: AppDeps): void {
         { details: { currentRevision: result.revision } },
       );
     }
-    deps.hub.notifyThread(thread.id, ["tabs-changed"]);
+    if (userId === null) deps.hub.notifyThread(thread.id, ["tabs-changed"]);
+    else deps.hub.notifyPersonOfThread(userId, thread.id, ["tabs-changed"]);
     return context.json(
       toWireThreadTabsResponse({
         revision: result.revision,

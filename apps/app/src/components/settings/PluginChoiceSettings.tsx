@@ -1,4 +1,4 @@
-import { useAtom, type WritableAtom } from "jotai";
+import { useAtom, useAtomValue, type WritableAtom } from "jotai";
 import type { SetStateAction } from "react";
 import {
   diffRendererProviderAtom,
@@ -31,6 +31,15 @@ import {
   type ExclusiveRule,
 } from "@/lib/plugin-replacement-preference";
 import { getPluginDisplayName } from "@/lib/plugin-logos";
+import {
+  uiServiceChoicesAtom,
+  uiServiceProviderKey,
+  type UiServiceChoice,
+} from "@/lib/plugin-ui-service-choices";
+import {
+  ChoiceDropdownSetting,
+  type ChoiceDropdownOption,
+} from "@bb/shared-ui/settings-choice-dropdown";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import {
   ReplacementProviderSetting,
@@ -114,7 +123,7 @@ export function usePluginChoices(): PluginChoices {
 
   const parts = appSlots.flatMap((part): SlotChoice[] => {
     if (part.kind !== "outlet" || part.replaceable === undefined) return [];
-    const target = `${part.pluginId}:${part.id}`;
+    const target = `${part.owner ?? part.pluginId}:${part.id}`;
     const owner = getPluginDisplayName(part.pluginId);
     const { title, description } = part.replaceable;
     return [
@@ -196,11 +205,8 @@ export function usePluginChoices(): PluginChoices {
       description: "The inside of each terminal: its text, colors and search.",
       claimants: terminalRenderers,
       atom: terminalRendererProviderAtom,
-      rule: REPLACEMENT_RULE,
-      builtIn: {
-        title: BB_BUILT_IN,
-        description: "bb's own terminal.",
-      },
+      rule: PLUGIN_ONLY_RULE,
+      builtIn: null,
     },
     {
       kind: "slot",
@@ -325,9 +331,51 @@ export function hasKeyedChoices(choice: KeyedChoice): boolean {
 
 export function PluginSlotChoiceRows() {
   const { slots } = usePluginChoices();
-  return slots.map((choice) => (
-    <SlotChoiceRow key={choice.label} choice={choice} />
-  ));
+  const services = useAtomValue(uiServiceChoicesAtom);
+  return (
+    <>
+      {slots.map((choice) => (
+        <SlotChoiceRow key={choice.label} choice={choice} />
+      ))}
+      {services.map((choice) => (
+        <UiServiceChoiceRow key={choice.service} choice={choice} />
+      ))}
+    </>
+  );
+}
+
+function UiServiceChoiceRow({
+  choice: { service, owner, providers },
+}: {
+  choice: UiServiceChoice;
+}) {
+  const [value, setValue] = useAtom(pluginPartPickAtom(service));
+  const automatic: ChoiceDropdownOption = {
+    key: AUTOMATIC_REPLACEMENT_PROVIDER,
+    title: "Automatic",
+    description: providers.includes(owner)
+      ? `Uses ${getPluginDisplayName(owner)}.`
+      : "Not chosen yet. What needs it waits.",
+  };
+  const options = [
+    automatic,
+    ...providers.map((pluginId) => ({
+      key: uiServiceProviderKey(pluginId, service),
+      title: getPluginDisplayName(pluginId),
+      description: `From the ${pluginId} plugin.`,
+    })),
+  ];
+  const label = `${getPluginDisplayName(owner)}: ${service}`;
+  return (
+    <ChoiceDropdownSetting
+      label={label}
+      description={`Which plugin provides the UI service ${service}.`}
+      triggerAriaLabel={label}
+      options={options}
+      selected={options.find(({ key }) => key === value) ?? automatic}
+      onSelect={setValue}
+    />
+  );
 }
 
 export function FileOpenerChoicesSection() {

@@ -27,10 +27,13 @@ describe("loadPluginReferences", () => {
       collections: [],
     }));
     const references = await loadPluginReferences(
-      { plugins: { list, catalog: { search } } } as never,
+      { list, catalog: { search } } as never,
       new AbortController().signal,
     );
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ query: "" }));
+    expect(search).toHaveBeenCalledWith(
+      "",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect([...references.keys()].sort()).toEqual(["docs", "github", "tasks"]);
     expect(references.get("github")).toEqual({
       id: "github",
@@ -44,23 +47,21 @@ describe("loadPluginReferences", () => {
   it("treats a failing source as empty instead of dropping the whole map", async () => {
     const references = await loadPluginReferences(
       {
-        plugins: {
-          list: async () => {
-            throw new Error("offline");
-          },
-          catalog: {
-            search: async () => ({
-              results: [
-                {
-                  pluginId: "tasks",
-                  icon: null,
-                  iconUrl: null,
-                  iconTinted: false,
-                },
-              ],
-              collections: [],
-            }),
-          },
+        list: async () => {
+          throw new Error("offline");
+        },
+        catalog: {
+          search: async () => ({
+            results: [
+              {
+                pluginId: "tasks",
+                icon: null,
+                iconUrl: null,
+                iconTinted: false,
+              },
+            ],
+            collections: [],
+          }),
         },
       } as never,
       new AbortController().signal,

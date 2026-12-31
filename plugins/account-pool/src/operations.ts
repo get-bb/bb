@@ -276,14 +276,14 @@ export class PoolOperations {
     this.onAccountsChanged();
   }
 
-  async refreshUsage(id: string): Promise<AccountSummary | null> {
-    if ((await this.accounts.get(id)) === null) return null;
-    await this.hub.refreshUsage(id, true);
+  async refreshUsage(id: string) {
+    const outcome = await this.hub.refreshUsageForAccount(id, true);
+    if (outcome === null) return null;
     this.onAccountsChanged();
-    return (
-      (await this.status()).accounts.find((account) => account.id === id) ??
-      null
+    const account = (await this.status()).accounts.find(
+      (account) => account.id === id,
     );
+    return account === undefined ? null : { account, outcome };
   }
 
   async setRouting(provider: PoolProvider, enabled: boolean): Promise<void> {

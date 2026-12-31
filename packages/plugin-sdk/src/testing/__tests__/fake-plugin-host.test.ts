@@ -1887,7 +1887,9 @@ describe("providers.register", () => {
     ).toThrow(/composerActions entry "plan" is duplicated/);
     expect(() =>
       register(agentDeclaration({ experimental_visibility: "sometimes" })),
-    ).toThrow(/experimental_visibility must be "always" or "installed"/);
+    ).toThrow(
+      /experimental_visibility must be "always", "installed" or "linked"/,
+    );
     expect(() =>
       register(
         agentDeclaration({

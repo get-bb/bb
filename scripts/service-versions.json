@@ -1,39 +1,176 @@
 {
-  "bb--git": {
+  "account-pool/route": {
     "version": "1.0",
     "members": {
-      "branches": "state 3e0ef57cd7c3",
-      "clearViewed": "method 82f1f8a0305b",
-      "diff": "state 697a28f5a1b4",
-      "fetchRemoteBranches": "method fc6fec62a871",
-      "fileSide": "method 91f9c79f13f2",
-      "files": "state 95f50f544ddf",
-      "markViewed": "method 8800b6aeffa8",
+      "route": "method caf7c1a155c9"
+    }
+  },
+  "bb-account": {
+    "version": "1.0",
+    "members": {
+      "fetch": "method 6417c64ccf66",
+      "status": "method fb77c57a43f7",
+      "waitForStatusChange": "method 848100e20956"
+    }
+  },
+  "bb-account/setup": {
+    "version": "1.0",
+    "members": {
+      "adoptConnectCredential": "method 6ae2aa8cc16f",
+      "cancelLogin": "method 3f13190f737d",
+      "changed": "event 330c477f18b4",
+      "confirmRefusedCredential": "method adb24a300bed",
+      "connectCredential": "method 152236236f4f",
+      "pollLogin": "method 8029ce642e9f",
+      "redeemCode": "method b31333507812",
+      "signOut": "method 4a26556241e8",
+      "startLogin": "method 98d04d464c22"
+    }
+  },
+  "bb--harness/agents": {
+    "version": "1.1",
+    "members": {
+      "createBridge": "local 38576924f34f",
+      "runProgram": "local 38576924f34f"
+    }
+  },
+  "browser-automation": {
+    "version": "1.1",
+    "members": {
+      "close": "method 13e2f5ba25bf",
+      "list": "method 966825aa3491",
+      "open": "method 6d98663cecbc",
+      "pages": "method 7e391dbe0d70",
+      "preview": "method df4191e8cfd0",
+      "run": "method d5eba0fc0f90",
+      "screenshot": "method 2da58c830610",
+      "stop": "method 13e2f5ba25bf"
+    }
+  },
+  "browser-automation/host": {
+    "version": "1.1",
+    "members": {
+      "close": "method 1cdc45b90dc3",
+      "open": "method 2cb49352e7eb",
+      "prepare": "method f187dd3a35d0",
+      "preview": "method 90f048f6f00c",
+      "run": "method e2fb2f2f4cde"
+    }
+  },
+  "connect": {
+    "version": "1.0",
+    "members": {
+      "changed": "event b183adea2e7f",
+      "createDesktopSession": "method 4249e812b6c3",
+      "createMachineCode": "method 2981b1f2e88d",
+      "expose": "method 48aa008dd6d8",
+      "listAccountServers": "method 6d8a69e4cdde",
+      "listShares": "method 11fe0bc27fb6",
+      "lookupMachineCode": "method cfa97028261f",
+      "revokeMachine": "method 435e01c4ee65",
+      "setRemoteAccess": "method 9632de1f6437",
+      "status": "method b183adea2e7f",
+      "unexpose": "method d1f6001db421",
+      "unexposeAll": "method f667e93a877a"
+    }
+  },
+  "bb--git/host": {
+    "version": "1.0",
+    "members": {
+      "branches": "method 69f29625ff6f",
+      "diff": "method ece0b0376471",
+      "fetchRemoteBranches": "method f2e3d125dfc2",
+      "files": "method 381a902c4d3f",
+      "patches": "method 3a90d0d43b87",
+      "snapshot": "method 67f3776abf71",
+      "status": "method 5ef3b318a690"
+    }
+  },
+  "bb--git/diff": {
+    "version": "1.0",
+    "members": {
+      "actions": "slot 38576924f34f"
+    }
+  },
+  "bb--git": {
+    "version": "2.0",
+    "members": {
+      "branches": "state 9cd452602ec0",
+      "clearViewed": "method c2d0ec2be843",
+      "diff": "state 4db307f91e60",
+      "fetchRemoteBranches": "method 0d79029bd18d",
+      "fileSide": "method afdaedc09938",
+      "files": "state c4f382d0870d",
+      "markViewed": "method 6f33ef332248",
       "otherRepoChanges": "state 0877cd883d22",
       "patches": "state b3bfa5825883",
-      "refresh": "method fc6fec62a871",
-      "repos": "state ac0821265f28",
-      "setMergeBase": "method 720e01d562fb",
+      "refresh": "method 0d79029bd18d",
+      "repos": "state b26ce2f2e606",
+      "setMergeBase": "method f28b5fa193fd",
       "status": "state 7389881380e1",
-      "viewed": "state 3afa76292a37",
-      "workspaceStatus": "state f31068232d1f"
+      "viewed": "state 52433bd747df",
+      "workspaceStatus": "state daf44cb7d328"
     }
   },
   "bb--github-pr-status": {
+    "version": "2.0",
+    "members": {
+      "markDraft": "method 715aa72a818a",
+      "markReady": "method 715aa72a818a",
+      "merge": "method d53f4e945abc",
+      "pullRequests": "state 17b84e6c6cbc",
+      "refresh": "method 0d79029bd18d"
+    }
+  },
+  "bb--github-pr-status/host": {
     "version": "1.0",
     "members": {
-      "markDraft": "method eb3a9a7f2222",
-      "markReady": "method eb3a9a7f2222",
-      "merge": "method 18e414de4e5c",
-      "pullRequests": "state 17b84e6c6cbc",
-      "refresh": "method fc6fec62a871"
+      "act": "method 96900da2b006",
+      "upstream": "method 8461fa03a6c1",
+      "views": "method 263071f7229d"
+    }
+  },
+  "bb--mcp": {
+    "version": "1.0",
+    "members": {
+      "connection": "method dd566f38af55"
     }
   },
   "provider-retry": {
+    "version": "1.1",
+    "members": {
+      "availability": "hook 4ed4a8b3f4d4",
+      "decision": "method e1ff68644fe9"
+    }
+  },
+  "bb--provider-usage": {
     "version": "1.0",
     "members": {
-      "availability": "hook 8dce09414a61",
-      "decision": "method 98b8431366ba"
+      "list": "hook c9812d3028dc",
+      "read": "hook a76bfbff48d7"
+    }
+  },
+  "bb--provider-usage/usage": {
+    "version": "1.0",
+    "members": {
+      "getUsage": "method a200a8d73a5d"
+    }
+  },
+  "bb--skills": {
+    "version": "1.0",
+    "members": {
+      "marketplace": "state c948c0743847"
+    }
+  },
+  "bb--skills/view": {
+    "version": "1.1",
+    "members": {
+      "CreateButton": "component f64d1d730c1d",
+      "DetailView": "component f64d1d730c1d",
+      "browse": "slot 38576924f34f",
+      "openRegistrySkill": "local 38576924f34f",
+      "openSkill": "local 38576924f34f",
+      "useSkillFile": "reactHook f64d1d730c1d"
     }
   },
   "bb--task-dependencies": {
@@ -46,14 +183,25 @@
     }
   },
   "tasks": {
-    "version": "1.0",
+    "version": "1.1",
     "members": {
       "byKey": "state e36d7b6b9347",
+      "canEdit": "state 4bc1d6e5912e",
       "changed": "event 2f4cff4fcc95",
       "create": "method 9e329fd72d5b",
       "get": "state e36d7b6b9347",
+      "labels": "state 2dbd303d349f",
       "list": "state 3d109a59dd13",
+      "projects": "state 756dd092f6fd",
       "update": "method 2fdb81a8be72"
+    }
+  },
+  "tasks/view": {
+    "version": "1.0",
+    "members": {
+      "detailSection": "slot 38576924f34f",
+      "openTask": "local 38576924f34f",
+      "rowBadge": "slot 38576924f34f"
     }
   },
   "workflows": {

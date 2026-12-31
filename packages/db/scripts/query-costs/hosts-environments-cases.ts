@@ -498,12 +498,15 @@ const ENVIRONMENT_CASES: readonly Case[] = [
     name: `${ENVIRONMENTS}#listProviderLifecycleEnvironments`,
     growsWith: {
       history:
-        "Returns every lifecycle environment of the provider, and the seed grows them",
+        "Returns every unused environment without a retire time, and the seed grows them",
     },
     run: (db) =>
-      listProviderLifecycleEnvironments(db, "git-worktree", {
+      listProviderLifecycleEnvironments(db, {
+        providerId: "git-worktree",
         pluginId: "environment-git-worktree",
-        teardownMessage: HOSTS_ENVIRONMENTS_BLOCKED_TEARDOWN_MESSAGE,
+        blockedTeardownMessage: HOSTS_ENVIRONMENTS_BLOCKED_TEARDOWN_MESSAGE,
+        retireGraceMs: 300_000,
+        now: Date.now(),
       }),
   },
   {

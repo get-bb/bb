@@ -1,5 +1,4 @@
-import { Background } from "@get-bb/plugin";
-import { Lifecycle, ServerAccess } from "@get-bb/plugin/experimental";
+import { Background, Lifecycle, ServerAccess } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import { createLocalNetwork } from "./network.js";
 

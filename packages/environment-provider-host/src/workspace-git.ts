@@ -15,6 +15,7 @@ import {
   type DefaultBranchRelation,
   type WorkspaceResolutionFailure,
 } from "./git-types.js";
+import { withProcessLocalQueuedLocks } from "./process-local-lock.js";
 
 const DEFAULT_BUFFER_BYTES = 16 * 1024 * 1024;
 
@@ -805,16 +806,43 @@ export function createGitQueries(run: GitQueryRunner) {
     cwd: string,
     options: GitProcessOptions,
   ): Promise<string> {
-    const status = await run(
-      [
-        "--no-optional-locks",
-        "status",
-        "--porcelain=v1",
-        "--untracked-files=normal",
-      ],
-      { cwd, ...options },
-    );
-    return status.stdout;
+    const args = [
+      "--no-optional-locks",
+      "status",
+      "--porcelain=v1",
+      "--untracked-files=normal",
+    ];
+    if (options.signal?.aborted) {
+      throw createGitCommandCancelledError(args, options.signal.reason);
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const cancel = () =>
+      controller.abort(
+        createGitCommandCancelledError(args, options.signal?.reason),
+      );
+    options.signal?.addEventListener("abort", cancel, { once: true });
+    const timeoutMs = WORKSPACE_STATUS_GIT_TIMEOUT_MS;
+    const timer = setTimeout(() => {
+      controller.abort(createGitCommandTimedOutError(args, timeoutMs));
+    }, timeoutMs);
+    try {
+      const interrupted = new Promise<never>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      });
+      const status = withProcessLocalQueuedLocks({
+        locks: [{ key: `git-status:${path.resolve(cwd)}` }],
+        signal,
+        work: () => run(args, { cwd, ...options, signal }),
+      });
+      return (await Promise.race([status, interrupted])).stdout;
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", cancel);
+    }
   }
 
   async function hasUncommittedChanges(

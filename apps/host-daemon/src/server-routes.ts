@@ -66,6 +66,10 @@ const healthResponseSchema = z
   .object({ ok: z.literal(true), serverId: z.string().min(1).optional() })
   .passthrough();
 
+function usesConnect(target: ServerRouteTarget): boolean {
+  return Boolean(target.headers[CONNECT_MACHINE_HEADER]?.trim());
+}
+
 function routeKey(url: string): string {
   const parsed = new URL(url);
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/u, "")}`;
@@ -128,7 +132,18 @@ export class ServerRouteResolver {
     return { url: active.url, headers: active.headers, route: active.route };
   }
 
-  async select(): Promise<ServerRouteTarget> {
+  async selectDirect(): Promise<"none" | "unreachable" | "selected"> {
+    const direct = this.rankedCandidates().filter(
+      (candidate) => !usesConnect(candidate),
+    );
+    if (direct.length === 0) return "none";
+    const winner = await this.race(direct);
+    if (winner === null) return "unreachable";
+    this.setActive(winner);
+    return "selected";
+  }
+
+  async select(onConnectProbeFailed?: () => void): Promise<ServerRouteTarget> {
     const candidates = this.rankedCandidates();
     if (candidates.length === 1) {
       this.setActive(candidates[0] ?? this.anchor);
@@ -136,6 +151,9 @@ export class ServerRouteResolver {
     }
     const winner = await this.race(candidates);
     if (winner === null) {
+      if (!this.activeUsesConnect() && candidates.some(usesConnect)) {
+        onConnectProbeFailed?.();
+      }
       this.options.logger.info(
         { routes: candidates.map((candidate) => candidate.url) },
         "No server route answered; retrying the current route",
@@ -191,6 +209,10 @@ export class ServerRouteResolver {
       };
     }
     return active.route?.kind === "local-network" ? active : null;
+  }
+
+  activeUsesConnect(): boolean {
+    return usesConnect(this.active());
   }
 
   connectGate(): ConnectGateTarget | null {
@@ -285,7 +307,7 @@ export class ServerRouteResolver {
 
   private race(candidates: readonly Candidate[]): Promise<Candidate | null> {
     const controller = new AbortController();
-    const startedAt = Date.now();
+    const startedAt = performance.now();
     return new Promise((resolve) => {
       let unanswered = candidates.length;
       let settled = false;
@@ -306,7 +328,8 @@ export class ServerRouteResolver {
             if (unanswered === 0) finish(null);
             return;
           }
-          const wait = rank * ROUTE_HEAD_START_MS - (Date.now() - startedAt);
+          const wait =
+            rank * ROUTE_HEAD_START_MS - (performance.now() - startedAt);
           if (wait <= 0) {
             finish(candidate);
             return;

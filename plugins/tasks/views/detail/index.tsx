@@ -464,11 +464,13 @@ function TaskDetail({ task }: { task: Task }) {
             onCreate={createSubtask}
           />
 
-          <Outlet
-            of={TasksView}
-            slot="detailSection"
-            props={{ taskId: task.id }}
-          />
+          <div className="[&>*>*]:mt-6">
+            <Outlet
+              of={TasksView}
+              slot="detailSection"
+              props={{ taskId: task.id }}
+            />
+          </div>
 
           {(threads.data ?? []).length > 0 ? (
             <div className="mt-6">

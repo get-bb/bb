@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { startHost } from "@get-bb/plugin/testing/host";
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -29,6 +29,7 @@ import { createHostRuntime } from "./host-runtime.js";
 import type { HostRuntime } from "./host-runtime.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./launch.js";
 import type { MachineInfo } from "./launch.js";
+import { HostProcessTransport } from "./transport.js";
 import type { StdioHost } from "./transport.js";
 import { StdioHost as StdioHostService } from "./contract.js";
 
@@ -72,7 +73,12 @@ async function until(check: () => boolean, ms = 8_000): Promise<void> {
 }
 
 function createRig(
-  options: { idleMs?: number; askLaunch?: (rig: Rig) => AskLaunch } = {},
+  options: {
+    idleMs?: number;
+    maxPerMachine?: () => number;
+    failing?: Set<"start" | "stop">;
+    askLaunch?: (rig: Rig) => AskLaunch;
+  } = {},
 ): Rig {
   const plugin = createFakePluginHost({ pluginId: "bb--mcp-gateway" });
   cleanups.push(() => plugin.harness.lifecycle.dispose());
@@ -101,10 +107,16 @@ function createRig(
   const machine = worker.service(StdioHostService);
   const host: StdioHost = {
     resolve: (_hostId, ...args) => machine.resolve(...args),
-    start: (_hostId, ...args) => machine.start(...args),
+    start: async (_hostId, ...args) => {
+      if (options.failing?.has("start")) throw new Error("the host is away");
+      return machine.start(...args);
+    },
     write: (_hostId, ...args) => machine.write(...args),
     read: (_hostId, ...args) => machine.read(...args),
-    stop: (_hostId, ...args) => machine.stop(...args),
+    stop: async (_hostId, ...args) => {
+      if (options.failing?.has("stop")) throw new Error("the host is away");
+      return machine.stop(...args);
+    },
   };
   const machines = new Map<string, MachineInfo>([
     [HOST_ID, { id: HOST_ID, name: "bee", online: true, permission: "full" }],
@@ -114,6 +126,7 @@ function createRig(
     host,
     machine: async (hostId) => machines.get(hostId) ?? null,
     log: () => undefined,
+    maxPerMachine: options.maxPerMachine ?? (() => 16),
     readWaitMs: 200,
     ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
   });
@@ -226,7 +239,7 @@ describe("local-command connections", () => {
     expect(probe).toMatchObject({
       ok: true,
       serverName: "fake-stdio",
-      toolCount: 5,
+      toolCount: 6,
     });
     await until(() => rig.runtime.sessions().length === 0);
     const logs = rig.service.logs("files").join("\n");
@@ -523,6 +536,169 @@ describe("local-command connections", () => {
       });
     },
   );
+
+  describe("at the limit of processes per machine", { timeout: 30_000 }, () => {
+    async function commands(rig: Rig, slugs: string[]): Promise<void> {
+      for (const slug of slugs) {
+        const command = spec([SERVER, slug]);
+        await rig.service.addCommand(
+          { name: slug, slug, command },
+          { digest: launchDigest(command), approvedBy: "user:settings" },
+        );
+      }
+      await until(() => running(rig) === 0);
+    }
+    async function echo(rig: Rig, slug: string): Promise<string> {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return text(await rig.call(`${slug}__echo`, { text: slug }));
+    }
+    const runs = (rig: Rig, slugs: string[]): string[] =>
+      slugs.filter((slug) => rig.service.get(slug).launch?.running === 1);
+
+    it("stops the one idle longest to start another", async () => {
+      const rig = createRig({ maxPerMachine: () => 2 });
+      const slugs = ["one", "two", "three"];
+      await commands(rig, slugs);
+      expect(await echo(rig, "one")).toBe("echo: one");
+      expect(await echo(rig, "two")).toBe("echo: two");
+      expect(await echo(rig, "one")).toBe("echo: one");
+
+      expect(await echo(rig, "three")).toBe("echo: three");
+      expect(runs(rig, slugs)).toEqual(["one", "three"]);
+      expect(running(rig)).toBe(2);
+      expect(rig.service.logs("two").join("\n")).toContain(
+        "the machine is at its process limit",
+      );
+
+      expect(await echo(rig, "two")).toBe("echo: two");
+      expect(runs(rig, slugs)).toEqual(["two", "three"]);
+    });
+
+    it("refuses only while every process is busy, and names the setting", async () => {
+      const rig = createRig({ maxPerMachine: () => 1 });
+      await commands(rig, ["one", "two"]);
+      await echo(rig, "one");
+      const waiting = rig.call("one__wait", { ms: 1_000 });
+      expect(await echo(rig, "two")).toMatch(
+        /^bee already runs 1 local MCP processes \(limit 1\).*make room for two\..*"Local processes per machine" \(maxProcesses\)/u,
+      );
+      expect(text(await waiting)).toBe("waited");
+      expect(await echo(rig, "two")).toBe("echo: two");
+      expect(running(rig)).toBe(1);
+    });
+
+    it("never stops a process that a call is about to use", async () => {
+      const rig = createRig({ maxPerMachine: () => 1 });
+      await commands(rig, ["one", "two"]);
+      for (let round = 0; round < 6; round += 1) {
+        const answers = await Promise.all(
+          ["one", "two"].map(async (slug) =>
+            text(await rig.call(`${slug}__echo`, { text: slug })),
+          ),
+        );
+        for (const answer of answers)
+          expect(answer).toMatch(/^echo: |limit 1/u);
+        expect(answers.join()).toContain("echo: ");
+      }
+    });
+
+    it("gives a place back when a start fails, or when stopping the idle one does", async () => {
+      const failing = new Set<"start" | "stop">();
+      const rig = createRig({ maxPerMachine: () => 1, failing });
+      await commands(rig, ["one", "two"]);
+
+      failing.add("start").add("stop");
+      for (const slug of ["one", "two", "one"])
+        expect(await echo(rig, slug)).toContain("the host is away");
+      failing.clear();
+      expect(await echo(rig, "one")).toBe("echo: one");
+
+      failing.add("stop");
+      expect(await echo(rig, "two")).toBe("echo: two");
+      failing.clear();
+      expect(await echo(rig, "one")).toBe("echo: one");
+      expect(runs(rig, ["one", "two"])).toEqual(["one"]);
+    });
+
+    it("gives a place back and stops the process even when its client fails to close", async () => {
+      const calls: string[] = [];
+      const host: StdioHost = {
+        resolve: () => Promise.reject(new Error("unused")),
+        start: () => Promise.resolve({ pid: 1 }),
+        write: () => Promise.resolve({ written: 1 }),
+        read: () => new Promise(() => undefined),
+        stop: async () => {
+          calls.push("stop");
+          return { stopped: true };
+        },
+      };
+      const { hostId, ...launch } = spec();
+      const transport = new HostProcessTransport(host, {
+        hostId,
+        session: "session_1",
+        launch,
+        digest: launchDigest(spec()),
+        env: {},
+        events: {
+          started: () => undefined,
+          stderr: () => undefined,
+          activity: () => undefined,
+          exited: () => calls.push("exited"),
+        },
+      });
+      transport.onclose = () => {
+        throw new Error("the client failed to close");
+      };
+      await transport.start();
+      await expect(transport.close()).rejects.toThrow("failed to close");
+      expect(calls).toEqual(["stop", "exited"]);
+    });
+
+    it("stays within it when several start at once", async () => {
+      const rig = createRig({ maxPerMachine: () => 2 });
+      const slugs = ["one", "two", "three", "four"];
+      await commands(rig, slugs);
+      await Promise.all(slugs.map((slug) => echo(rig, slug)));
+      expect(running(rig)).toBeLessThanOrEqual(2);
+    });
+
+    it("applies a lower limit when the next process starts", async () => {
+      let limit = 3;
+      const rig = createRig({ maxPerMachine: () => limit });
+      const slugs = ["one", "two", "three", "four"];
+      await commands(rig, slugs);
+      for (const slug of ["one", "two", "three"]) await echo(rig, slug);
+      limit = 1;
+      expect(await echo(rig, "one")).toBe("echo: one");
+      expect(running(rig)).toBe(3);
+
+      const waiting = rig.call("three__wait", { ms: 1_000 });
+      expect(await echo(rig, "four")).toContain("limit 1");
+      expect(running(rig)).toBe(3);
+      await waiting;
+      expect(await echo(rig, "four")).toBe("echo: four");
+      expect(runs(rig, slugs)).toEqual(["four"]);
+      expect(running(rig)).toBe(1);
+    });
+  });
+
+  it("leaves a stopped modern server stopped, though bb listened to its changes", async () => {
+    const rig = createRig({ idleMs: 300 });
+    const command = spec([SERVER, "--modern"]);
+    await rig.service.addCommand(
+      { name: "Files", slug: "files", command },
+      { digest: launchDigest(command), approvedBy: "user:settings" },
+    );
+    expect(text(await rig.call("files__echo", { text: "x" }))).toBe("echo: x");
+    await until(() => running(rig) === 0);
+    const starts = (): number =>
+      rig.service.logs("files").filter((line) => line.includes("[bb] started"))
+        .length;
+    const before = starts();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(starts()).toBe(before);
+    expect(running(rig)).toBe(0);
+  });
 
   it(
     "stops the process when idle, disabled or removed",

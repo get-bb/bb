@@ -23,7 +23,7 @@ export interface ThreadEventWithMeta {
 type TurnCompletedEvent = Extract<ThreadEvent, { type: "turn/completed" }>;
 type TurnStartedEvent = Extract<ThreadEvent, { type: "turn/started" }>;
 
-interface ProjectionTurnDraft {
+export interface ProjectionTurnDraft {
   completionSequence: number | null;
   messages: EventProjectionMessage[];
   startedSequence: number;
@@ -90,7 +90,7 @@ function toEventProjectionTurnStatus(
   }
 }
 
-function createProjectionTurn(
+export function createProjectionTurn(
   event: TurnStartedEvent,
   meta: EventMeta,
 ): ProjectionTurnDraft {
@@ -116,7 +116,7 @@ function createProjectionTurn(
   };
 }
 
-function updateProjectionTurnBounds(
+export function updateProjectionTurnBounds(
   draft: ProjectionTurnDraft,
   update: ProjectionTurnBoundsUpdate,
 ): void {
@@ -132,7 +132,7 @@ function updateProjectionTurnBounds(
   draft.turn.createdAt = Math.max(draft.turn.createdAt, update.createdAt);
 }
 
-function updateProjectionTurnCompletion(
+export function updateProjectionTurnCompletion(
   draft: ProjectionTurnDraft,
   event: TurnCompletedEvent,
   meta: EventMeta,
@@ -161,7 +161,9 @@ function addProjectionTurnMessage(
   });
 }
 
-function canGroupThreadMessageInTurn(message: EventProjectionMessage): boolean {
+export function canGroupThreadMessageInTurn(
+  message: EventProjectionMessage,
+): boolean {
   switch (message.kind) {
     case "operation":
       return (
@@ -218,7 +220,9 @@ function findRootTurnsRunningAtThreadMessages(
   return runningTurns;
 }
 
-function isVisibleRootUserMessage(message: EventProjectionMessage): boolean {
+export function isVisibleRootUserMessage(
+  message: EventProjectionMessage,
+): boolean {
   return (
     message.kind === "user" &&
     !message.parentToolCallId &&

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/experimental-ui";
-import { loadPluginApp } from "@get-bb/plugin/testing/app";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
+import { loadPluginApp } from "@get-bb/plugin/bb-only/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
 import {
   addressLabel,
@@ -2457,7 +2457,6 @@ describe.each([
   function threadWorld(
     entries: () => ReturnType<typeof threadEntry>[],
     extra: Record<string, (input: unknown) => unknown> = {},
-    experiments: string[] = ["mcpGateway"],
   ) {
     const props = {
       threadId: "thr_one",
@@ -2466,7 +2465,6 @@ describe.each([
     };
     const options = {
       context: { threadId: "thr_one", projectId: "proj_bb" },
-      experiments,
       rpc: gatewayRpc({
         accessThread: (input: unknown) => ({
           threadId: (input as { threadId: string }).threadId,
@@ -2595,7 +2593,7 @@ describe.each([
     );
   });
 
-  it("is hidden when the thread has no connections, or the experiment is off", async () => {
+  it("is hidden when the thread has no connections", async () => {
     const empty = threadWorld(() => []);
     await waitFor(() =>
       expect(
@@ -2605,12 +2603,6 @@ describe.each([
       ).toBe(true),
     );
     expect(empty.queryByRole("region")).toBeNull();
-    cleanup();
-
-    const off = threadWorld(() => [threadEntry(linear, true)], {}, []);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(off.queryByRole("region")).toBeNull();
-    expect(off.rpcCalls).toEqual([]);
   });
 });
 

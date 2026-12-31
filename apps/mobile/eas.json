@@ -21,6 +21,10 @@
     "preview": {
       "pnpm": "12.26.0",
       "distribution": "internal",
+      "env": {
+        "EAS_GRADLE_CACHE": "1",
+        "EAS_USE_CACHE": "1"
+      },
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a",

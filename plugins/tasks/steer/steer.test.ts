@@ -1,8 +1,6 @@
 import { withServices } from "../test-services";
-import {
-  createFakePluginHost,
-  makeThreadResponse,
-} from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import { createTasksStore } from "../db";
 import { deliverCommentToLatestAgent } from ".";

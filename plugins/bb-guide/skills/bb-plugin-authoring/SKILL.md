@@ -11,25 +11,39 @@ its SDK types rather than from memory.
 
 ## Which API
 
-| The plugin                                 | Do this                                                                |
-| ------------------------------------------ | ---------------------------------------------------------------------- |
-| is new                                     | `bb plugin new <name>`, on `@get-bb/plugin` (`ctx.*`), the current API |
-| uses `bb.*` from `@get-bb/plugin-sdk` (V1) | Keep a small fix on V1. To move it, run `bb plugin migrate --api`      |
-| uses the `@get-bb/plugin-sdk/next` preview | Keep a small fix there                                                 |
+| The plugin                                                  | Do this                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| is new                                                      | `bb plugin new <name>`, on `@get-bb/plugin-sdk` (`bb.*`, called V1 here) |
+| uses `@get-bb/plugin-sdk`                                   | Stay on it. It is supported and needs no migration                       |
+| uses `@get-bb/plugin` (`ctx.*`), the preview of the new API | Stay on it, and check names in its installed types                       |
+
+`@get-bb/plugin` still changes from release to release. Use it for a new plugin,
+or move a plugin to it, only when the user asks for the new API:
+`bb plugin new <name> --preview-api`, or `bb plugin migrate --api`.
 
 The scaffold includes frontend files. For a plugin without UI, remove them and
 `bb.app`.
 
-Behavior is the same in V1 and the current API, so the references below serve
-both. Names map across: `bb.sdk.threads` is `ctx.threads`, `bb.storage` is
-`ctx.storage`, `bb.cli` is `ctx.cli`, and `app.slots.navPanel(…)` is
-`ctx.shell.navPanel.add(…)`.
+The references use the V1 names. Behavior is the same in the preview, but many
+names differ. For a plugin on `@get-bb/plugin`, look up each call in
+[references/renamed-api-index.md](references/renamed-api-index.md) and do not
+guess. For example, `bb.agents.registerTool` is `ctx.agents.tool` there, and
+`app.slots.experimental_tab` is `ctx.shell.tab.add`.
 
 ## Work
 
-1. Read the plugin and the current SDK types. For `@get-bb/plugin`, read
-   [references/plugin-api.md](references/plugin-api.md) first: entries,
-   services, state, events, hooks, slots, host code, and tests.
+1. Read the plugin and the current SDK types. For a new plugin, read
+   [references/quickstart.md](references/quickstart.md) first. Only for
+   `@get-bb/plugin`, read [references/plugin-api.md](references/plugin-api.md)
+   and copy from [references/common-jobs.md](references/common-jobs.md). To draw
+   the composer, thread list or navigation yourself, read
+   [references/replace-parts.md](references/replace-parts.md).
+   To ask other plugins with a hook, read
+   [references/ask-plugins.md](references/ask-plugins.md). To share components
+   and React hooks with other plugins, read
+   [references/ui-parts.md](references/ui-parts.md).
+   Who else than the owner may use it:
+   [references/several-people.md](references/several-people.md).
 2. Find where the app can be extended in the Plugin Guide, in bb or at
    https://getbb.app/plugin-guide. Then read only the references for the parts
    you change.
@@ -51,9 +65,8 @@ both. Names map across: `bb.sdk.threads` is `ctx.threads`, `bb.storage` is
   removed API can throw. Keep `experimental_` names as they are.
 - Document the plugin's commands, settings, and limits in its own `skills/`
   directory.
-- Inside the bb repository, a new bb service goes in
-  `@get-bb/plugin/experimental` until its shape is settled. Add an entry in
-  `docs/api_to_audit.md`, a Plugin Guide card, and the API inventory in the same
+- Inside the bb repository, a new bb service that is not settled yet goes in
+  `@get-bb/plugin/bb-only`. Add an entry in `docs/api_to_audit.md`, a Plugin Guide card, and the API inventory in the same
   change.
 
 ## References: start, test, release
@@ -80,21 +93,11 @@ both. Names map across: `bb.sdk.threads` is `ctx.threads`, `bb.storage` is
 The provider contract itself is in `docs/provider-plugin-api.md` and
 `docs/provider-bridge-protocol.md` in the bb repository.
 
-Only for a plugin on the `/next` preview:
-
-- [references/backend-context.md](references/backend-context.md): server and
-  host Context, thread methods, event streams, workers, schedules, services, and
-  remote namespaces.
-- [references/resources.md](references/resources.md): injected machine and
-  folder resources.
-- [references/client-context.md](references/client-context.md): React Context
-  hooks, app services, live snapshots, and invalidation.
-
 ## References: frontend
 
 | Task                                                                                                                             | Read                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `definePluginApp`, `definePlugin`, plugin-owned slots, thread header and Browser toolbar controls                                | [references/frontend-registration.md](references/frontend-registration.md)                     |
+| `definePluginApp`, thread header and Browser toolbar controls                                                                    | [references/frontend-registration.md](references/frontend-registration.md)                     |
 | Homepage, settings, navigation, thread panels, provider inputs, sidebar actions, file openers, content scripts, the tab API move | [references/frontend-core-slots.md](references/frontend-core-slots.md)                         |
 | ThreadChat, provider controls, source and diff viewers, links, the new-thread composer, icons                                    | [references/frontend-components.md](references/frontend-components.md)                         |
 | Hooks, composer customization, vendored components, crash isolation, styling                                                     | [references/frontend-hooks-and-ui.md](references/frontend-hooks-and-ui.md)                     |
@@ -115,6 +118,8 @@ Only for a plugin on the `/next` preview:
 
 These generated files list every public export:
 
+- [references/renamed-api-index.md](references/renamed-api-index.md): the
+  name of each V1 call, hook and export in the `@get-bb/plugin` preview.
 - [references/backend-api-index.md](references/backend-api-index.md): backend,
   host, AI services, and tests.
 - [references/frontend-api-index.md](references/frontend-api-index.md): frontend

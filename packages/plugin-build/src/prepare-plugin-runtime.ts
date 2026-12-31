@@ -13,7 +13,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { withFileLock } from "@bb/config/file-lock";
 import { renameIntoPlace } from "./rename-into-place.js";
-import { isPluginOwnedIconPath, pluginPackageJsonSchema } from "@bb/domain";
+import {
+  isPluginOwnedIconPath,
+  pluginManifestIcons,
+  pluginPackageJsonSchema,
+} from "@bb/domain";
 import { buildPluginApp } from "./build-plugin-app.js";
 import { buildPluginServer } from "./build-plugin-server.js";
 import { buildPluginHost } from "./build-plugin-host.js";
@@ -91,7 +95,7 @@ async function writePluginRuntime(args: {
     ? packageJson.bb.branding.icon
     : undefined;
   const declaredIcons = Object.values(
-    packageJson.bb.branding.experimental_icons ?? {},
+    pluginManifestIcons(packageJson.bb).icons,
   );
   for (const asset of [
     compactIcon,

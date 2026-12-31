@@ -10,7 +10,9 @@ import {
 } from "./contracts.js";
 import { CLAUDE_WINDOWS, modelFamily, parseReset } from "./quota.js";
 
-const numberValueSchema = z.union([z.number(), z.string()]);
+const numberValueSchema = z
+  .union([z.number(), z.string().trim().min(1).transform(Number)])
+  .pipe(z.number().nonnegative());
 
 const usageBucketSchema = z
   .object({
@@ -65,29 +67,20 @@ const usagePayloadSchema = z
 
 type UsageBucket = z.infer<typeof usageBucketSchema>;
 
-function percentage(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed / 100 : null;
-}
-
 function normalizeBucket(bucket: UsageBucket, now: number): FamilyQuota | null {
-  const utilization = percentage(
-    bucket.used_percentage ??
-      bucket.utilization ??
-      bucket.usedPercentage ??
-      null,
-  );
+  const percent =
+    bucket.used_percentage ?? bucket.utilization ?? bucket.usedPercentage;
+  const utilization = percent == null ? null : percent / 100;
   const resetAt = parseReset(
     bucket.resets_at ?? bucket.reset_at ?? bucket.resetAt ?? null,
   );
-  if (utilization === null && resetAt === null && bucket.status == null)
-    return null;
+  const status = bucket.status?.trim() || null;
+  if (utilization === null && resetAt === null && status === null) return null;
   return {
     utilization,
     resetAt,
     status:
-      bucket.status ??
+      status ??
       (utilization === null ? null : utilization >= 1 ? "rejected" : "allowed"),
     observedAt: now,
     source: "usage",
@@ -96,9 +89,8 @@ function normalizeBucket(bucket: UsageBucket, now: number): FamilyQuota | null {
 
 function stronger(
   current: FamilyQuota | null,
-  candidate: FamilyQuota | null,
-): FamilyQuota | null {
-  if (candidate === null) return current;
+  candidate: FamilyQuota,
+): FamilyQuota {
   if (current === null) return candidate;
   return (candidate.utilization ?? -1) > (current.utilization ?? -1)
     ? candidate
@@ -106,7 +98,7 @@ function stronger(
 }
 
 function limitBucket(
-  percent: string | number | null | undefined,
+  percent: number | null | undefined,
   reset: string | number | null | undefined,
   status: string | null | undefined,
   now: number,
@@ -157,6 +149,13 @@ export function quotaFromUsage(
       ? { ...previous.familyWeekly }
       : { ...EMPTY_FAMILY_WEEKLY };
   for (const limit of data.limits ?? []) {
+    const normalized = limitBucket(
+      limit.percent,
+      limit.resets_at,
+      limit.status,
+      now,
+    );
+    if (normalized === null) return null;
     if (
       limit.kind !== "weekly_scoped" &&
       !(limit.group === "weekly" && limit.scope?.model?.display_name != null)
@@ -165,10 +164,7 @@ export function quotaFromUsage(
     const displayName = limit.scope?.model?.display_name;
     if (displayName == null) continue;
     const family = modelFamily(displayName);
-    familyWeekly[family] = stronger(
-      familyWeekly[family],
-      limitBucket(limit.percent, limit.resets_at, limit.status, now),
-    );
+    familyWeekly[family] = stronger(familyWeekly[family], normalized);
   }
   const slots: Array<[ModelFamily, UsageBucket | null | undefined]> = [
     ["fable", data.seven_day_fable],
@@ -179,15 +175,17 @@ export function quotaFromUsage(
   for (const [family, bucket] of slots) {
     if (bucket == null) continue;
     const normalized = normalizeBucket(bucket, now);
-    if (normalized !== null) familyWeekly[family] = normalized;
+    if (normalized === null) return null;
+    familyWeekly[family] = normalized;
   }
-  const limitWindows =
-    data.five_hour === undefined && data.seven_day === undefined
-      ? previous.limitWindows
-      : [
-          usageWindow("primary", data.five_hour, now),
-          usageWindow("secondary", data.seven_day, now),
-        ].filter((window): window is LimitWindow => window !== null);
+  let limitWindows = previous.limitWindows;
+  if (data.five_hour !== undefined || data.seven_day !== undefined) {
+    const primary = usageWindow("primary", data.five_hour, now);
+    const secondary = usageWindow("secondary", data.seven_day, now);
+    if (data.five_hour != null && primary === null) return null;
+    if (data.seven_day != null && secondary === null) return null;
+    limitWindows = [primary, secondary].filter((window) => window !== null);
+  }
   return {
     ...previous,
     accountId,

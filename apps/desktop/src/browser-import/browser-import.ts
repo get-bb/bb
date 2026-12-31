@@ -17,11 +17,11 @@ import type { listBrowserStorageNames } from "./browser-applications.js";
 import { readSafariCookies, safariAccessDenied } from "./safari-cookies.js";
 import {
   findBrowserImportSource,
-  isSourceInstalled,
   isSourceRunning,
   listSourceProfiles,
   resolveCookieDatabase,
   resolveInstalledAppPath,
+  sourceInstallationIssue,
   BROWSER_IMPORT_SOURCES,
   type BrowserImportPathContext,
   type BrowserImportSourceDefinition,
@@ -55,7 +55,8 @@ async function unavailableReason(
 ): Promise<DesktopBrowserImportUnavailableReason | undefined> {
   if (!definition.platforms.includes(context.platform))
     return "unsupportedPlatform";
-  if (!(await isSourceInstalled(definition, context))) return "notInstalled";
+  const issue = await sourceInstallationIssue(definition, context);
+  if (issue) return issue;
   if (await isSourceRunning(definition, context)) return "browserRunning";
   if (definition.engine === "safari") {
     const jar = await resolveCookieDatabase(definition, context, ".");

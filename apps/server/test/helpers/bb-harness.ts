@@ -174,6 +174,7 @@ export interface EchoAsked {
 export interface EchoReply {
   text?: string;
   error?: string;
+  toolCall?: { name: string; arguments: Record<string, unknown> };
 }
 
 export interface TestSeam {
@@ -269,7 +270,10 @@ export function connectMachine(
         }
         return { ok: true, result: { disposed: true } } as never;
       }
-      if (command.type === "environment.hook.run") {
+      if (
+        command.type === "environment.hook.run" ||
+        command.type === "environment.retire"
+      ) {
         return { ok: true, result: {} } as never;
       }
       if (command.type === "environment.attach") {

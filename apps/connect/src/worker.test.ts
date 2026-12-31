@@ -136,6 +136,11 @@ vi.mock("./desktop-session.js", async (importOriginal) => ({
   verifyDesktopSessionCookie: vi.fn(),
 }));
 
+vi.mock("./members.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./members.js")>()),
+  isServerMember: vi.fn(async () => false),
+}));
+
 vi.mock("./machine-label.js", () => ({
   handleAssignMachineLabel: vi.fn(),
 }));
@@ -238,6 +243,7 @@ function resolvedServer(
       credentialHash: "abc",
       revokedAt: null,
       lastSeenAt: over.lastSeenAt ?? null,
+      acceptsJoins: false,
     },
   };
 }
@@ -1532,6 +1538,37 @@ describe("gate worker share hosts", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("only grants a short RPC lease to the same-origin owner, replacing visitor headers", async () => {
+    const { env, ctx, captured } = makeEnv(() => new Response("accepted"));
+    const request = () =>
+      visitorRequest("sawyer.getbb.app", "/ws/plugin-rpc-v1", {
+        headers: {
+          upgrade: "websocket",
+          origin: "https://sawyer.getbb.app",
+          "x-bb-gate-rpc-until": "9999999999999",
+        },
+      });
+    const before = Date.now();
+    await worker.fetch(request(), env as never, ctx);
+    const until = Number(captured[0]?.headers.get("x-bb-gate-rpc-until"));
+    expect(until).toBeGreaterThanOrEqual(before + 30_000);
+    expect(until).toBeLessThanOrEqual(Date.now() + 30_000);
+    expect(mockVerifySessionDetails.mock.calls.at(-1)?.[3]).toBe(true);
+    const missingOrigin = request();
+    missingOrigin.headers.delete("origin");
+    expect((await worker.fetch(missingOrigin, env as never, ctx)).status).toBe(
+      403,
+    );
+    const wrongOrigin = request();
+    wrongOrigin.headers.set("origin", "https://example.org");
+    expect((await worker.fetch(wrongOrigin, env as never, ctx)).status).toBe(
+      403,
+    );
+    mockVerifySessionDetails.mockResolvedValue(sessionDetails(OWNER, true));
+    expect((await worker.fetch(request(), env as never, ctx)).status).toBe(403);
+    expect(captured).toHaveLength(1);
   });
 
   it.each([false, true])(

@@ -10,6 +10,7 @@ import {
   handleAppLinkAssociationRequest,
   parseVisitorHost,
   sha256Hex,
+  type ConnectDb,
 } from "@bb/connect-db";
 import { openGateDb } from "./connect-db.js";
 import {
@@ -43,6 +44,13 @@ import {
   verifyDesktopSessionCookie,
 } from "./desktop-session.js";
 import { serveWithCache } from "./cache.js";
+import { isFromForeignPage } from "./foreign-page.js";
+import {
+  accountName,
+  admitServerMember,
+  handleSetServerMembers,
+  isServerMember,
+} from "./members.js";
 import {
   withGateDeadline,
   type GateDelay,
@@ -58,7 +66,11 @@ import {
   stripCloudDevHeader,
 } from "./cloud-dev.js";
 import {
+  GATE_ACCOUNT_ID_HEADER,
+  GATE_ACCOUNT_NAME_HEADER,
   GATE_AUTH_HEADER,
+  GATE_HEADER_PREFIX,
+  GATE_JOINED_HEADER,
   GATE_MACHINE_ID_HEADER,
   GATE_OWNER_HEADER,
   MACHINE_CREDENTIAL_HEADER,
@@ -252,12 +264,48 @@ export function wantsHtml(request: Request): boolean {
   return (request.headers.get("accept") ?? "").includes("text/html");
 }
 
+const JOIN_PATH = "/join";
+/** The app's join page reads the invite from here after signing in. */
+const JOIN_STORAGE_KEY = "bb.join-invite";
+const JOIN_API_REQUESTS = new Set([
+  "GET /api/v1/access/session",
+  "POST /api/v1/people/join",
+  "POST /api/v1/people/join/preview",
+]);
+
+/** What an account without access may ask for while there is an open invite. */
+export function isJoinRequest(request: Request, pathname: string): boolean {
+  if (JOIN_API_REQUESTS.has(`${request.method} ${pathname}`)) return true;
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (/^\/(?:api|ws|internal)(?:\/|$)/iu.test(pathname)) return false;
+  return pathname === JOIN_PATH || !wantsHtml(request);
+}
+
+function noAccessPage(label: string, appUrl: string): Response {
+  return gatePage(
+    `<h1>You can't open this bb</h1>
+     <p><code>${escapeHtmlText(label)}</code>'s bb isn't shared with the bb account you are signed in with. Ask its owner for an invite link.</p>
+     <a class="btn" href="${escapeHtmlText(new URL("/dashboard", appUrl).toString())}">Open your dashboard</a>`,
+    403,
+  );
+}
+
 function signInPage(label: string, appUrl: string, returnTo: string): Response {
   const host = new URL(appUrl).host;
   const signInUrl = dashboardSignInUrl(appUrl, returnTo);
+  if (new URL(returnTo).pathname === JOIN_PATH) {
+    // The invite is behind the #, which only the browser has. It stays there.
+    return gatePage(
+      `<h1>You are invited to <code>${escapeHtmlText(label)}</code>'s bb</h1>
+       <p>Sign in with a bb account, or make one, and then join.</p>
+       <a class="btn primary" href="${signInUrl}">Sign in at ${escapeHtmlText(host)}</a>
+       <script>if(location.hash.length>1)sessionStorage.setItem("${JOIN_STORAGE_KEY}",location.hash.slice(1))</script>`,
+      401,
+    );
+  }
   return gatePage(
     `<h1>This is <code>${escapeHtmlText(label)}</code>'s bb</h1>
-     <p>Sign in with the account that owns this server to open it.</p>
+     <p>Sign in to your bb account to open it.</p>
      <a class="btn primary" href="${signInUrl}">Sign in at ${escapeHtmlText(host)}</a>`,
     401,
   );
@@ -360,23 +408,27 @@ async function fetchTunnelDo(
   }
 }
 
+/** Somebody else's account. The owner is "session", which every bb knows. */
+export interface GateAccount {
+  id: string;
+  name: string | null;
+}
+
 export function requestForTunnelDo(
   request: Request,
   target: string | null,
-  authKind?: "machine" | "session" | typeof GATE_OAUTH_AUTH_KIND,
+  authKind?: "machine" | "session" | "account" | typeof GATE_OAUTH_AUTH_KIND,
   machineId?: string,
   oauth?: McpForwardAuth,
+  account?: GateAccount,
 ): Request {
   const headers = new Headers(request.headers);
   stripPlatformCookies(headers);
-  headers.delete(GATE_OAUTH_SCOPE_HEADER);
-  headers.delete(GATE_OAUTH_GRANT_HEADER);
-  headers.delete(GATE_OAUTH_CLIENT_HEADER);
+  for (const name of [...headers.keys()]) {
+    if (name.toLowerCase().startsWith(GATE_HEADER_PREFIX)) headers.delete(name);
+  }
   headers.delete(TUNNEL_TARGET_HEADER);
   headers.delete(MACHINE_CREDENTIAL_HEADER);
-  headers.delete(GATE_AUTH_HEADER);
-  headers.delete(GATE_MACHINE_ID_HEADER);
-  headers.delete(GATE_OWNER_HEADER);
   headers.delete(RELAY_HEADER);
   headers.delete(RELAY_METHOD_HEADER);
   headers.delete(RELAY_HAS_BODY_HEADER);
@@ -390,6 +442,12 @@ export function requestForTunnelDo(
   }
   if (machineId !== undefined) {
     headers.set(GATE_MACHINE_ID_HEADER, machineId);
+  }
+  if (account !== undefined) {
+    headers.set(GATE_ACCOUNT_ID_HEADER, account.id);
+    if (account.name !== null) {
+      headers.set(GATE_ACCOUNT_NAME_HEADER, encodeURIComponent(account.name));
+    }
   }
   if (oauth !== undefined) {
     headers.delete("authorization");
@@ -435,6 +493,23 @@ function isHostManagementMutation(request: Request, pathname: string): boolean {
   );
 }
 
+async function firstMember(
+  db: ConnectDb,
+  serverId: string,
+  accounts: readonly string[],
+): Promise<string | undefined> {
+  for (const userId of accounts) {
+    if (await isServerMember(db, serverId, userId)) return userId;
+  }
+  return undefined;
+}
+
+/** Someone may open an invite right after it was made, so ask again. */
+async function acceptsJoins(label: string, db: ConnectDb): Promise<boolean> {
+  const resolved = await resolveLabel(label, db, { fresh: true });
+  return resolved?.kind === "server" && resolved.server.acceptsJoins;
+}
+
 export function cacheNamespace(
   routingKey: string,
   target: string | null,
@@ -477,6 +552,9 @@ const gate = {
       if (url.pathname === "/api/connect/servers") {
         return handleListAccountServers(request, env);
       }
+      if (url.pathname === "/api/connect/members") {
+        return handleSetServerMembers(request, env);
+      }
       if (url.pathname === "/api/connect/disconnect") {
         return handleDisconnectServer(request, env);
       }
@@ -504,11 +582,15 @@ const gate = {
     }
 
     const { db } = openGateDb(env);
+    const rpcSocket =
+      target === null &&
+      url.pathname === "/ws/plugin-rpc-v1" &&
+      request.headers.get("upgrade")?.toLowerCase() === "websocket";
     const isTunnelDial = url.pathname === "/__tunnel";
     const resolved = await resolveLabel(
       label,
       db,
-      isTunnelDial ? { fresh: true } : undefined,
+      isTunnelDial || rpcSocket ? { fresh: true } : undefined,
     );
     if (!resolved) {
       return text(
@@ -653,7 +735,15 @@ const gate = {
         presentedMachineCredential,
         db,
       );
-      if (verified == null || verified.userId !== resolved.userId) {
+      const machineOfMember =
+        verified != null &&
+        verified.userId !== resolved.userId &&
+        resolved.kind === "server" &&
+        (await isServerMember(db, resolved.server.id, verified.userId));
+      if (
+        verified == null ||
+        (verified.userId !== resolved.userId && !machineOfMember)
+      ) {
         return text("bb connect: machine not authorized\n", 403);
       }
       if (isHostManagementMutation(request, url.pathname)) {
@@ -662,7 +752,14 @@ const gate = {
       ctx.waitUntil(markMachineSeen(verified, db));
       return responseForVisitor(
         await tunnelDo(
-          requestForTunnelDo(request, null, "machine", verified.machineId),
+          requestForTunnelDo(
+            request,
+            null,
+            "machine",
+            verified.machineId,
+            undefined,
+            machineOfMember ? { id: verified.userId, name: null } : undefined,
+          ),
         ),
         null,
         [],
@@ -681,8 +778,14 @@ const gate = {
     const appUrl = runtime.accountAppUrl;
     if (!cookie && !desktopCookie)
       return signInPage(label, appUrl, url.toString());
+    const checkedAt = Date.now();
     const verifiedSession = cookie
-      ? await verifySessionCookieDetails(cookie, env.BETTER_AUTH_SECRET, db)
+      ? await verifySessionCookieDetails(
+          cookie,
+          env.BETTER_AUTH_SECRET,
+          db,
+          rpcSocket,
+        )
       : null;
     const sessionUserId = verifiedSession?.userId ?? null;
     const verifiedDesktop = desktopCookie
@@ -700,28 +803,105 @@ const gate = {
       return signInPage(label, appUrl, url.toString());
     }
     if (
+      await isFromForeignPage(request, {
+        ownOrigin: url.origin,
+        ownerUserId: resolved.userId,
+        baseDomain: env.BASE_DOMAIN,
+        db,
+      })
+    ) {
+      return text("bb connect: request from another server's page\n", 403);
+    }
+    let visitorUserId = resolved.userId;
+    let visitorName: string | null = null;
+    if (
       sessionUserId !== resolved.userId &&
       desktopUserId !== resolved.userId
     ) {
-      return text("bb connect: not your server\n", 403);
+      // A port of a machine, or a machine's own address, is its owner's alone.
+      const sharedServer =
+        resolved.kind === "server" && target === null ? resolved.server : null;
+      const accounts = [...new Set([sessionUserId, desktopUserId])].filter(
+        (userId) => userId !== null,
+      );
+      const member =
+        sharedServer === null
+          ? undefined
+          : await firstMember(db, sharedServer.id, accounts);
+      if (member !== undefined) {
+        visitorUserId = member;
+      } else if (
+        sharedServer !== null &&
+        isJoinRequest(request, url.pathname) &&
+        (sharedServer.acceptsJoins || (await acceptsJoins(label, db)))
+      ) {
+        visitorUserId = accounts[0]!;
+        if (url.pathname.startsWith("/api/")) {
+          visitorName = await accountName(db, visitorUserId);
+        }
+      } else {
+        return wantsHtml(request)
+          ? noAccessPage(label, appUrl)
+          : text("bb connect: not your server\n", 403);
+      }
     }
+    const isOwner = visitorUserId === resolved.userId;
 
-    const doRequest = requestForTunnelDo(request, target, "session");
+    const doRequest = isOwner
+      ? requestForTunnelDo(request, target, "session")
+      : requestForTunnelDo(request, target, "account", undefined, undefined, {
+          id: visitorUserId,
+          name: visitorName,
+        });
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      if (rpcSocket) {
+        if (
+          resolved.kind !== "server" ||
+          !isOwner ||
+          verifiedSession?.userId !== resolved.userId ||
+          verifiedSession.needsRefresh ||
+          request.headers.get("origin") !== url.origin
+        ) {
+          return text(
+            "bb connect: plugin calls require a current owner session",
+            403,
+          );
+        }
+        doRequest.headers.set(
+          "x-bb-gate-rpc-until",
+          String(checkedAt + 30_000),
+        );
+      }
       return responseForVisitor(await tunnelDo(doRequest), null, []);
     }
-    const cached = await serveWithCache(
-      request,
-      cacheNamespace(routingKey, target),
-      ctx,
-      (init) => {
-        if (init === undefined) return tunnelDo(doRequest);
-        const headers = new Headers(doRequest.headers);
-        headers.set("if-none-match", init.ifNoneMatch);
-        return tunnelDo(new Request(doRequest, { headers }));
-      },
-    );
+    // What others get from the API is never taken from the owner's cache.
+    const cached =
+      !isOwner && url.pathname.startsWith("/api/")
+        ? { cacheable: false, response: await tunnelDo(doRequest) }
+        : await serveWithCache(
+            request,
+            cacheNamespace(routingKey, target),
+            ctx,
+            (init) => {
+              if (init === undefined) return tunnelDo(doRequest);
+              const headers = new Headers(doRequest.headers);
+              headers.set("if-none-match", init.ifNoneMatch);
+              return tunnelDo(new Request(doRequest, { headers }));
+            },
+          );
     let response = cached.response;
+    if (
+      !isOwner &&
+      resolved.kind === "server" &&
+      url.pathname === "/api/v1/people/join" &&
+      response.ok &&
+      response.headers.get(GATE_JOINED_HEADER) === "1"
+    ) {
+      await admitServerMember(db, {
+        serverId: resolved.server.id,
+        userId: visitorUserId,
+      });
+    }
     if (
       response.status === 503 &&
       response.headers.get(TUNNEL_OFFLINE_HEADER) === "1" &&
@@ -739,7 +919,7 @@ const gate = {
 
     const setCookies: string[] = [];
     const desktopRefreshGrant = verifiedDesktop?.refreshGrant ?? null;
-    if (desktopUserId === resolved.userId && desktopRefreshGrant !== null) {
+    if (desktopUserId === visitorUserId && desktopRefreshGrant !== null) {
       const renewed = await issueDesktopSessionCookie(
         { userId: desktopUserId, grant: desktopRefreshGrant },
         {
@@ -754,7 +934,7 @@ const gate = {
     }
     if (
       cookie !== null &&
-      sessionUserId === resolved.userId &&
+      sessionUserId === visitorUserId &&
       verifiedSession?.needsRefresh === true
     ) {
       invalidateSessionCookie(cookie);

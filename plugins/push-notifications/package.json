@@ -6,14 +6,14 @@
   "description": "Notifications for threads that need attention on mobile, web, and desktop",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Push notifications",
     "description": "Notifications for threads that need attention on mobile, web, and desktop",
     "branding": {
       "icon": "BellDot",
-      "experimental_icons": {
+      "icons": {
         "ringing": "./icons/ringing.svg",
         "off": "./icons/off.svg"
       }

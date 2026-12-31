@@ -1,9 +1,6 @@
-import {
-  copyToClipboard,
-  ThreadContextCardRow,
-  type ThreadContextCardProps,
-} from "@get-bb/plugin/experimental-ui";
-import { useSettings } from "@get-bb/plugin/ui";
+import { useService } from "@get-bb/plugin/app";
+import { Device, ThreadsView, Shell } from "@get-bb/plugin";
+import { type ThreadContextCardProps } from "@get-bb/plugin/ui";
 import { useRef, useState } from "react";
 import {
   getThreadContextCardMenuOffsets,
@@ -151,7 +148,7 @@ export function PullRequestContextCardRowView({
   handlers: PullRequestRowHandlers;
 }) {
   return (
-    <ThreadContextCardRow
+    <ThreadsView.ThreadContextCardRow
       leading={
         <GithubFaviconIcon
           status={getPullRequestGithubCheckStatus(pullRequest)}
@@ -180,12 +177,13 @@ export function usePullRequestRowHandlers(
   environmentId: string,
   pullRequest: PullRequest,
 ): PullRequestRowHandlers {
+  const device = useService(Device);
   const onOpen = useOpenPullRequest(pullRequest.url);
   const actions = usePullRequestActions(environmentId);
   return {
     isPending: actions.isPending,
     onOpen,
-    onCopyLink: () => void copyToClipboard({ text: pullRequest.url }),
+    onCopyLink: () => void device.copyToClipboard({ text: pullRequest.url }),
     onMarkReady: () => void actions.markReady(),
     onMarkDraft: () => void actions.markDraft(),
     onMerge: (method) => void actions.merge(method),
@@ -211,7 +209,8 @@ export function PullRequestContextCardRow({
   threadId,
   environment,
 }: ThreadContextCardProps) {
-  const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
+  const enabled =
+    Shell.useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   const entries = useThreadPullRequests({ threadId, environment }, { enabled });
   if (entries.length > 1) return null;
   return entries.map(({ environmentId, pullRequest }) => (

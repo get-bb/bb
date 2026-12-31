@@ -1,3 +1,4 @@
+import { withPlainNames } from "@get-bb/plugin-sdk/internal/plain-names";
 import type { ThreadListEntry } from "@bb/domain";
 import type {
   PluginSidebarThread,
@@ -57,7 +58,7 @@ export function toPluginSidebarThread(
     rowStatus: null,
   });
 
-  return {
+  return withPlainNames({
     ...statusThread,
     id: entry.id,
     projectId: entry.projectId,
@@ -99,10 +100,11 @@ export function toPluginSidebarThread(
             workspaceDisplayKind: entry.environmentWorkspaceDisplayKind,
           },
     experimental_workEnvironmentIds: entry.workEnvironmentIds,
+    experimental_model: entry.model,
     host:
       entry.environmentHostId === null
         ? null
-        : {
+        : withPlainNames({
             id: entry.environmentHostId,
             name:
               hostsById.get(entry.environmentHostId)?.name ??
@@ -110,11 +112,11 @@ export function toPluginSidebarThread(
             experimental_icon:
               hostsById.get(entry.environmentHostId)?.icon ??
               persistentHostIconName(null),
-          },
+          }),
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
     lastReadAt: entry.lastReadAt,
     latestAttentionAt: entry.latestAttentionAt,
     experimental_statusChangedAt: entry.statusChangedAt,
-  };
+  });
 }

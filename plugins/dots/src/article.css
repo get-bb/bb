@@ -1,0 +1,112 @@
+.dots-reader {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-width: 48rem;
+  margin: auto;
+  padding: clamp(16px, 4%, 32px);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.dots-reader > * + * {
+  margin-top: 18px;
+}
+.dots-reader > a {
+  display: inline-block;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+}
+.dots-reader > img {
+  display: block;
+  width: 100%;
+  border-radius: 16px;
+}
+.dots-illustration {
+  background: #fff4ce;
+  padding: 10px;
+  max-height: 55vh;
+  object-fit: contain;
+}
+.dots-checklist,
+.dots-product,
+.dots-bars {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.dots-checklist label,
+.dots-checklist div,
+.dots-product label span,
+.dots-product output,
+.dots-product div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dots-checklist label,
+.dots-reader input {
+  cursor: pointer;
+}
+.dots-checklist input:checked + span {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+.dots-checklist div {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.dots-checklist progress {
+  min-width: 0;
+  flex: 1;
+}
+.dots-product label span,
+.dots-product output {
+  justify-content: space-between;
+}
+.dots-product input {
+  width: 100%;
+}
+.dots-product output {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 16px;
+}
+.dots-product strong {
+  font-weight: 600;
+}
+.dots-product button {
+  flex: 1;
+  color: var(--foreground);
+  border-radius: 10px;
+  padding: 8px;
+  cursor: pointer;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+.dots-product button:hover {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+.dots-bars figcaption {
+  font-weight: 600;
+}
+.dots-bars div {
+  display: grid;
+  grid-template-columns: 30% minmax(0, 1fr) 15%;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.dots-bars i {
+  display: block;
+  background: var(--timeline-accent, #3180c7);
+  height: 14px;
+  border-radius: 4px;
+}
+.dots-bars strong {
+  font-weight: 500;
+  text-align: end;
+}

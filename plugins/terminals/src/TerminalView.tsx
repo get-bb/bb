@@ -27,11 +27,11 @@ import {
 import type {
   TerminalConnection,
   TerminalRendererProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { useMediaQuery } from "@/components/ui/hooks/use-media-query";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { toast } from "sonner";
-import { copyText } from "./copy-text";
+import { useCopyText } from "./copy-text";
 import {
   anchorPointFromMouseEvent,
   selectionAnchorFromPointerRelease,
@@ -754,12 +754,13 @@ export function TerminalView(props: TerminalRendererProps) {
     isFindOpenRef.current = isFindOpen;
   });
 
+  const copyText = useCopyText();
   const copySelectedText = useMemo(
     () =>
       createTerminalSelectionClipboardHandler((text) => {
         void copyText(text, "Selection copied", "Failed to copy selection");
       }),
-    [],
+    [copyText],
   );
 
   const reportTerminalSelection = useCallback(
@@ -836,7 +837,7 @@ export function TerminalView(props: TerminalRendererProps) {
     (text: string, successMessage: string) => {
       void copyText(text, successMessage, "Failed to copy");
     },
-    [],
+    [copyText],
   );
 
   const pasteFromClipboard = useCallback(() => {

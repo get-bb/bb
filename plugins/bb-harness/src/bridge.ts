@@ -4,7 +4,9 @@ import type {
   CompactionResult,
   Conversation,
   ConversationId,
+  ConversationCreateOptions,
   ConversationView,
+  EntryId,
   Extension,
   Harness,
   HarnessInspection,
@@ -15,21 +17,23 @@ import type {
   SubmissionId,
   TaskId,
 } from "@earendil-works/pi-durable";
-import type {
-  ServerBridge,
-  ServerBridgeHost,
-} from "@get-bb/plugin/experimental";
+import type { ServerBridge, ServerBridgeHost } from "@get-bb/plugin";
 import {
   isStandaloneBuiltinCompactCommand,
   type ThreadDelta,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import {
   ECHO_CONTEXT_WINDOW,
   ECHO_MODEL_ID,
   ECHO_PROVIDER,
 } from "./echo-model.js";
-import type { MessageOf } from "./attachments.js";
-import { PI_CONTEXT, type ServerHarness } from "./harness.js";
+import { promptText, type MessageOf } from "./attachments.js";
+import type { AgentProfile } from "../contract.js";
+import {
+  ConversationThreadDoc,
+  PI_CONTEXT,
+  type ServerHarness,
+} from "./harness.js";
 import {
   estimateTokens,
   isIdleCompaction,
@@ -48,6 +52,7 @@ import {
 } from "./script-jobs.js";
 import type { ScriptOutputs } from "./script-outputs.js";
 import {
+  AGENT_ONLY_ENTRY_KIND,
   COMPACTION_ENTRY_KIND,
   compactionClosed,
   compactionOpened,
@@ -66,6 +71,7 @@ const WHOLE_WINDOW = 1_000_000_000;
 const STEER_ATTEMPTS = 3;
 const NOTICE_ATTEMPTS = 5;
 const NOTICE_RETRY_MS = 200;
+const CHECKPOINT_LOOKAHEAD = 8;
 
 function pauseFor(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -98,6 +104,7 @@ export interface PiBridge extends ServerBridge {
 }
 
 export interface PiBridgeArgs {
+  delivery?: AgentProfile["delivery"];
   harness: ServerHarness;
   host: ServerBridgeHost;
   log: (message: string, detail?: unknown) => void;
@@ -152,6 +159,14 @@ export function providerThreadIdFor(conversationId: ConversationId): string {
   return `pi-conversation:${conversationId}`;
 }
 
+function conversationIdOf(
+  providerThreadId: string,
+): ConversationId | undefined {
+  const match = /^pi-conversation:(\d+)$/u.exec(providerThreadId);
+  const id = Number(match?.[1]);
+  return Number.isSafeInteger(id) ? (id as ConversationId) : undefined;
+}
+
 export function modelRefFor(model: string | null | undefined): ModelRef {
   return {
     provider: ECHO_PROVIDER,
@@ -161,10 +176,6 @@ export function modelRefFor(model: string | null | undefined): ModelRef {
 
 function contextWindowFor(model: ModelRef): number | null {
   return model.provider === ECHO_PROVIDER ? ECHO_CONTEXT_WINDOW : null;
-}
-
-function promptText(input: TurnStartParams["input"]): string {
-  return input.map((item) => (item.type === "text" ? item.text : "")).join("");
 }
 
 function toRunView(view: ConversationView): RunView {
@@ -203,7 +214,10 @@ function outcomeOf(
   view: RunView,
 ): RunOutcome {
   if (settled.status === "done") {
-    return { status: "completed" };
+    return {
+      status: "completed",
+      answer: settled.type === "input" ? settled.answer : undefined,
+    };
   }
   if (settled.reason === "aborted") {
     return { status: "interrupted" };
@@ -362,7 +376,11 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       compactionClosed("completed"),
       { kind: "context.compacted" },
       ...(await contextAfterCompaction(conversation, "open")),
-      { kind: "turn.boundary", status: "completed" },
+      {
+        kind: "turn.boundary",
+        status: "completed",
+        providerCheckpointId: String(placed.entry),
+      },
     ];
   }
 
@@ -588,6 +606,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       conversationId: conversation.id,
       submissionId: record.id,
       translator: new RunTranslator({
+        delivery: args.delivery,
         clientRequestId: record.requestId?.startsWith(NOTICE_REQUEST_PREFIX)
           ? null
           : (record.requestId ?? clientRequestId),
@@ -656,6 +675,84 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     }
     const { messages } = await conversation.context(PI_CONTEXT);
     return messages.length === 0 ? undefined : endConversation(threadId);
+  }
+
+  async function entryBefore(
+    source: Conversation,
+    entryId: EntryId,
+  ): Promise<EntryId | undefined> {
+    const {
+      items: [entry, previous],
+    } = await source.entries(
+      { maxEntryId: entryId, order: "descending" },
+      2,
+      undefined,
+      PI_CONTEXT,
+    );
+    if (entry?.id !== entryId) {
+      throw new Error("The message has no entry in the harness history");
+    }
+    return previous?.id;
+  }
+
+  async function newestEntry(
+    source: Conversation,
+  ): Promise<EntryId | undefined> {
+    const { items } = await source.entries(
+      { order: "descending" },
+      1,
+      undefined,
+      PI_CONTEXT,
+    );
+    return items[0]?.id;
+  }
+
+  async function forkEntry(
+    source: Conversation,
+    params: { sourceThreadId: string; providerCheckpointId?: string },
+  ): Promise<EntryId | undefined> {
+    if (params.providerCheckpointId === undefined) {
+      const run = runs.get(params.sourceThreadId);
+      return run !== undefined &&
+        run.conversationId === source.id &&
+        !run.translator.finished
+        ? entryBefore(source, run.startEntryId as EntryId)
+        : newestEntry(source);
+    }
+    const checkpoint = Number(params.providerCheckpointId) as EntryId;
+    const { items } = await source.entries(
+      { minEntryId: checkpoint, order: "ascending" },
+      CHECKPOINT_LOOKAHEAD,
+      undefined,
+      PI_CONTEXT,
+    );
+    if (items[0]?.id !== checkpoint) {
+      throw new Error("That point is not in the harness history");
+    }
+    const onlyCompacted =
+      items.length < CHECKPOINT_LOOKAHEAD &&
+      items.slice(1).every((entry) => entry.kind === COMPACTION_ENTRY_KIND);
+    return onlyCompacted ? items.at(-1)?.id : checkpoint;
+  }
+
+  async function prepareCopy(
+    harness: Harness,
+    source: Conversation,
+    through: EntryId | undefined,
+    threadId: string,
+  ): Promise<{ providerThreadId: string }> {
+    const options: ConversationCreateOptions = {
+      ownership: { kind: "ownerless" },
+      init: async (tx, conversationId) => {
+        (await tx.doc(ConversationThreadDoc, conversationId)).threadId =
+          threadId;
+      },
+    };
+    const prepared =
+      through === undefined
+        ? await harness.createConversation(options, PI_CONTEXT)
+        : await source.fork(through, options, PI_CONTEXT);
+    return { providerThreadId: providerThreadIdFor(prepared.id) };
   }
 
   async function abortUnfollowedWork(harness: Harness): Promise<void> {
@@ -839,6 +936,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         conversationId: conversation.id,
         submissionId: record.id,
         translator: new RunTranslator({
+          delivery: args.delivery,
           clientRequestId: null,
           contextWindow:
             agent.model === undefined ? null : windowOf(agent.model),
@@ -924,14 +1022,66 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       return { providerThreadId: providerThreadIdFor(conversation.id) };
     },
 
-    async threadResume(params) {
-      const conversation = await server.conversationOf(params.threadId);
-      if (conversation === undefined) {
+    async prepareMessageEdit({ threadId, providerThreadId, clientRequestId }) {
+      const harness = await server.current();
+      const id = conversationIdOf(providerThreadId);
+      const source =
+        id === undefined
+          ? undefined
+          : await harness.conversation(id, PI_CONTEXT);
+      const record = await source?.commit(
+        (tx) => tx.submissionByRequest(source.id, clientRequestId),
+        PI_CONTEXT,
+      );
+      if (!source || record?.type !== "input" || record.entry === undefined) {
+        throw new Error("The original message is not in the harness history");
+      }
+      return prepareCopy(
+        harness,
+        source,
+        await entryBefore(source, record.entry),
+        threadId,
+      );
+    },
+
+    async threadFork(params) {
+      const harness = await server.current();
+      const id = conversationIdOf(params.sourceProviderThreadId);
+      const source =
+        id === undefined
+          ? undefined
+          : await harness.conversation(id, PI_CONTEXT);
+      if (source === undefined) {
         throw new Error(
-          `The conversation of thread ${params.threadId} is not in this server's storage`,
+          `The conversation of thread ${params.sourceThreadId} is not in this server's storage`,
         );
       }
-      return { providerThreadId: providerThreadIdFor(conversation.id) };
+      return prepareCopy(
+        harness,
+        source,
+        await forkEntry(source, params),
+        params.threadId,
+      );
+    },
+
+    async threadResume({ threadId, providerThreadId }) {
+      const conversation = await server.conversationOf(threadId);
+      const id = conversationIdOf(providerThreadId);
+      if (id === undefined || conversation?.id !== id) {
+        const harness = await server.current();
+        if (
+          id === undefined ||
+          (await harness.snapshot(ConversationThreadDoc, id, PI_CONTEXT))
+            ?.threadId !== threadId
+        ) {
+          throw new Error(
+            `The conversation of thread ${threadId} is not in this server's storage`,
+          );
+        }
+        await endConversation(threadId);
+        await server.activatePrepared(threadId, id);
+      }
+      return { providerThreadId };
     },
 
     async turnStart(params) {
@@ -970,6 +1120,11 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       const submission = await conversation.submit(
         {
           ...message.input,
+          ...(args.delivery &&
+          params.input.length > 0 &&
+          params.input.every((part) => part.visibility === "agent-only")
+            ? { entry: { kind: AGENT_ONLY_ENTRY_KIND } }
+            : {}),
           whenBusy: "reject",
         },
         PI_CONTEXT,
@@ -984,6 +1139,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         conversationId: conversation.id,
         submissionId: record.id,
         translator: new RunTranslator({
+          delivery: args.delivery,
           clientRequestId: params.clientRequestId,
           contextWindow: windowOf(model),
           presenterFor: presentersOf(conversation.id),
@@ -1060,7 +1216,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }
     },
 
-    async experimental_backgroundScriptStop(params) {
+    async backgroundScriptStop(params) {
       const conversation = await server.conversationOf(params.threadId);
       if (conversation === undefined || args.jobs === undefined) {
         return { stopped: false };

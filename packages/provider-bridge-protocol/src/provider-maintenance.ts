@@ -46,11 +46,14 @@ export const providerHealthSchema = z
     canUpdate: z.boolean(),
     loginCommand: z.string().min(1).nullable(),
     localLoginCommand: z.string().min(1).nullable().optional(),
-    internal_DO_NOT_USE_setupGuidePlanLabel: z
+    setupPlanLabel: z
       .string()
       .min(1)
       .nullable()
-      .optional(),
+      .optional()
+      .describe(
+        "The plan as bb's first-run setup shows it. Other views use planLabel.",
+      ),
   })
   .passthrough();
 

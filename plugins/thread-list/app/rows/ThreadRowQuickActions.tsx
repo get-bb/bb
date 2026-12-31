@@ -1,8 +1,5 @@
 import { useState } from "react";
-import {
-  Icon as RegisteredIcon,
-  type useThreadActions,
-} from "@get-bb/plugin/experimental-ui";
+import { Ui, ThreadsView } from "@get-bb/plugin";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +18,9 @@ import {
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { cn } from "@/lib/utils";
 
-export type ThreadActionEntry = ReturnType<typeof useThreadActions>[number];
+export type ThreadActionEntry = ReturnType<
+  typeof ThreadsView.useActions
+>[number];
 
 function ThreadQuickActionButton({
   entry,
@@ -50,7 +49,7 @@ function ThreadQuickActionButton({
             void action.run().finally(() => setIsRunning(false));
           }}
         >
-          <RegisteredIcon
+          <Ui.Icon
             name={action.icon}
             className={COARSE_POINTER_ICON_SIZE_CLASS}
           />
@@ -98,7 +97,7 @@ function ThreadQuickActionChoices({
                 event.stopPropagation();
               }}
             >
-              <RegisteredIcon
+              <Ui.Icon
                 name={action.icon}
                 className={COARSE_POINTER_ICON_SIZE_CLASS}
               />
@@ -129,7 +128,7 @@ function ThreadQuickActionChoices({
             }}
           >
             {choice.icon !== undefined ? (
-              <RegisteredIcon name={choice.icon} aria-hidden="true" />
+              <Ui.Icon name={choice.icon} aria-hidden="true" />
             ) : null}
             <span className="min-w-0 flex-1 truncate">{choice.label}</span>
             {choice.selected ? (

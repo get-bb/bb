@@ -20,8 +20,15 @@ With any other agent, such as Antigravity:
   next prompt in the same turn.
 - **A person's steer** (the composer, or `bb thread tell --mode steer`) cancels
   the running prompt and becomes the next one. The cancel waits for running tool
-  calls to finish. If the prompt ends first, nothing is cancelled. An agent
-  waiting on an approval or question is cancelled at once.
+  calls to finish, except Antigravity's `schedule` timer, which only waits. If
+  the prompt ends first, nothing is cancelled. An agent waiting on an approval
+  or question is cancelled at once. A follow-up prompt gets two seconds to start
+  before a steer may cancel it.
+
+A cancel only ever hits the prompt that was running when the steer was sent.
+Messages waiting for the next prompt are sent together as one prompt, in order.
+A message with other settings, or one that starts with a slash command, gets its
+own prompt and waits for the ones before it to finish.
 
 A steer that changes the model, reasoning level, permission mode, or another
 setting always cancels and resends, because a running prompt can't switch.

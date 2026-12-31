@@ -1,7 +1,7 @@
 import type { Credential, Usage } from "@earendil-works/pi-ai";
 import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import { experimental_webSearchPresentation as webSearchPresentation } from "@get-bb/plugin-sdk/provider-bridge";
+import { webSearchPresentation } from "@get-bb/plugin/provider-bridge";
 import type { AgentTool } from "./tools.js";
 import {
   ACCOUNT_POOL_PROVIDER,
@@ -18,6 +18,7 @@ const EXA_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa";
 const MAX_RESULTS = 6;
 const MAX_QUERY = 1_000;
 const MAX_PAGES_TEXT = 12_000;
+const CLAUDE_MAX_TOKENS = 8_000;
 export const SEARCH_TIMEOUT_MS = 60_000;
 
 export const CODEX_SEARCH_MODEL = "gpt-6-luna";
@@ -43,6 +44,7 @@ export interface WebSearchArgs {
   fetch?: Send;
   keyless?: boolean;
   timeoutMs?: number;
+  now?: () => Date;
 }
 
 type OAuthCredential = Extract<Credential, { type: "oauth" }>;
@@ -72,6 +74,7 @@ interface Subscription {
     send: Send,
     credential: OAuthCredential,
     endpoint: Endpoint,
+    instructions: string,
   ) => Route;
 }
 
@@ -85,6 +88,12 @@ const throughPool =
   };
 
 const INSTRUCTIONS = `You are a search step for another assistant. Using the web search results you are given, answer the question with the specific facts found: names, numbers, dates, short quotes. Say when the sources disagree or are old. Do not give advice, do not ask questions, and do not add what the results do not say. If the results do not answer the question, say that plainly.`;
+
+const CUT_OFF = "the answer was cut off before it was complete";
+
+function instructionsOn(now: Date): string {
+  return `${INSTRUCTIONS} Today's date is ${now.toISOString().slice(0, 10)} (UTC).`;
+}
 
 const usageOf = (input: number, output: number, cost: number): Usage => ({
   input,
@@ -158,6 +167,7 @@ function codexRoute(
   send: Send,
   credential: OAuthCredential,
   endpoint: Endpoint,
+  instructions: string,
 ): Route {
   return {
     name: endpoint.name,
@@ -174,7 +184,7 @@ function codexRoute(
         },
         body: JSON.stringify({
           model: CODEX_SEARCH_MODEL,
-          instructions: INSTRUCTIONS,
+          instructions,
           input: [
             { role: "user", content: [{ type: "input_text", text: query }] },
           ],
@@ -209,6 +219,8 @@ function codexRoute(
         } else if (event.type === "error" || event.type === "response.failed") {
           const error = event.error ?? event.response?.error;
           throw new Error(error?.message ?? "the search failed");
+        } else if (event.type === "response.incomplete") {
+          throw new Error(CUT_OFF);
         } else if (event.type === "response.output_item.done") {
           for (const source of event.item?.action?.sources ?? []) {
             if (source.url !== undefined) {
@@ -247,14 +259,22 @@ interface ClaudeReply {
     text?: string;
     citations?: { url?: string; title?: string }[];
   }[];
+  stop_reason?: string | null;
   usage?: { input_tokens?: number; output_tokens?: number };
   error?: { message?: string };
 }
+
+const CLAUDE_CUT_OFF: ReadonlySet<string> = new Set([
+  "max_tokens",
+  "model_context_window_exceeded",
+  "pause_turn",
+]);
 
 function claudeRoute(
   send: Send,
   credential: OAuthCredential,
   endpoint: Endpoint,
+  instructions: string,
 ): Route {
   return {
     name: endpoint.name,
@@ -271,10 +291,10 @@ function claudeRoute(
         },
         body: JSON.stringify({
           model: CLAUDE_SEARCH_MODEL,
-          max_tokens: 2_000,
+          max_tokens: CLAUDE_MAX_TOKENS,
           system: [
             { type: "text", text: CLAUDE_CODE_IDENTITY },
-            { type: "text", text: INSTRUCTIONS },
+            { type: "text", text: instructions },
           ],
           tools: [
             { type: "web_search_20250305", name: "web_search", max_uses: 3 },
@@ -286,6 +306,9 @@ function claudeRoute(
       const body = (await response.json().catch(() => ({}))) as ClaudeReply;
       if (!response.ok) {
         await failure(response, body.error?.message);
+      }
+      if (CLAUDE_CUT_OFF.has(body.stop_reason ?? "")) {
+        throw new Error(CUT_OFF);
       }
       let text = "";
       const sources = new Map<string, string>();
@@ -312,6 +335,7 @@ function claudeRoute(
 
 interface Completion {
   choices?: {
+    finish_reason?: string | null;
     message?: {
       content?: string | null;
       annotations?: {
@@ -324,7 +348,11 @@ interface Completion {
   error?: { message?: string };
 }
 
-function openrouterRoute(send: Send, apiKey: string): Route {
+function openrouterRoute(
+  send: Send,
+  apiKey: string,
+  instructions: string,
+): Route {
   return {
     name: "OpenRouter",
     run: async (query, signal) => {
@@ -340,7 +368,7 @@ function openrouterRoute(send: Send, apiKey: string): Route {
           plugins: [{ id: "web", max_results: MAX_RESULTS }],
           usage: { include: true },
           messages: [
-            { role: "system", content: INSTRUCTIONS },
+            { role: "system", content: instructions },
             { role: "user", content: query },
           ],
         }),
@@ -350,7 +378,11 @@ function openrouterRoute(send: Send, apiKey: string): Route {
       if (!response.ok || body.error !== undefined) {
         await failure(response, body.error?.message ?? "no reason given");
       }
-      const message = body.choices?.[0]?.message;
+      const choice = body.choices?.[0];
+      if (choice?.finish_reason === "length") {
+        throw new Error(CUT_OFF);
+      }
+      const message = choice?.message;
       const sources = new Map<string, string>();
       for (const annotation of message?.annotations ?? []) {
         const url = annotation.url_citation?.url;
@@ -518,6 +550,7 @@ export function createWebSearchTool(args: WebSearchArgs): AgentTool {
 
   async function routes(signal?: AbortSignal): Promise<Route[]> {
     const found: Route[] = [];
+    const instructions = instructionsOn(args.now?.() ?? new Date());
     const signedIn = (providerId: string) =>
       args.signIn(providerId, signal).catch(() => undefined);
     const subscription = async (providerId: string) => {
@@ -529,12 +562,12 @@ export function createWebSearchTool(args: WebSearchArgs): AgentTool {
       const endpoint =
         credential === undefined ? undefined : entry.endpoint(credential);
       if (credential !== undefined && endpoint !== undefined) {
-        found.push(entry.route(send, credential, endpoint));
+        found.push(entry.route(send, credential, endpoint, instructions));
       }
     }
     const openrouter = keyOf(await signedIn("openrouter"));
     if (openrouter !== undefined) {
-      found.push(openrouterRoute(send, openrouter));
+      found.push(openrouterRoute(send, openrouter, instructions));
     }
     if (args.keyless !== false) {
       found.push(exaRoute(send));

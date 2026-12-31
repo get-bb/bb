@@ -11,18 +11,17 @@ import {
 } from "@/lib/plugin-slots";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { FullPage } from "@/views/SettingsView.stories";
-import { SETTINGS_SEARCH_INDEX } from "./settings-search";
 import {
-  SETTINGS_NAV_SECTIONS,
   type SettingsNavSection,
-  getSettingsTargetPath,
-} from "./settings-sections";
+  getSettingsSectionPath,
+} from "@/lib/settings-sections";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 
 const LOCAL_URL = "http://localhost:3000/";
 const REMOTE_URL = "http://192.168.1.20:3000/";
 
-const sectionsWithSettings = SETTINGS_NAV_SECTIONS.filter(
-  (section) => SETTINGS_SEARCH_INDEX[section.id].settings.length > 0,
+const sectionsWithSettings = CORE_SETTINGS_SECTIONS.filter(
+  (section) => section.search.settings.length > 0,
 );
 
 function registerReplacementPlugin() {
@@ -80,9 +79,7 @@ function registerReplacementPlugin() {
 
 function renderSection(section: SettingsNavSection) {
   render(
-    <MemoryRouter
-      initialEntries={[getSettingsTargetPath({ section: section.id })]}
-    >
+    <MemoryRouter initialEntries={[getSettingsSectionPath(section.id)]}>
       <TooltipProvider>
         <FullPage />
       </TooltipProvider>
@@ -114,9 +111,7 @@ describe("settings search index", () => {
       registerReplacementPlugin();
       renderSection(section);
 
-      const titles = SETTINGS_SEARCH_INDEX[section.id].settings.map(
-        (setting) => setting.title,
-      );
+      const titles = section.search.settings.map((setting) => setting.title);
       await waitFor(() => {
         expect(missingAnchors(titles)).toEqual([]);
       });

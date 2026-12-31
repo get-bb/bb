@@ -207,9 +207,11 @@ export const uiPreferenceDefinitions = {
     `Plugin that renders source files: a plugin key, __builtin__ for bb's own viewer, or __automatic__ for the first source code renderer from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's built-in one. ${EXCLUSIVE_PICK_RULE}`,
   ),
   "terminal.provider": defineUiPreference(
-    uiPreferenceStringSchema,
+    uiPreferenceStringSchema.transform((value) =>
+      value === "__builtin__" ? "bb--terminals/terminal" : value,
+    ),
     "__automatic__",
-    `Plugin that draws terminals: a plugin key, __builtin__ for bb's own terminal, or __automatic__ for the first terminal from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's built-in one. ${EXCLUSIVE_PICK_RULE}`,
+    `Plugin that draws terminals: a plugin key, or __automatic__ for the first terminal from a plugin you installed (by plugin id), then the one from bb's bundled Terminals plugin. Legacy __builtin__ resolves to bb--terminals/terminal. ${EXCLUSIVE_PICK_RULE}`,
   ),
   "threadHeader.titleProvider": defineUiPreference(
     uiPreferenceStringSchema,
@@ -244,7 +246,7 @@ export const uiPreferenceDefinitions = {
   "pluginPart.byName": defineUiPreference(
     pickMapSchema,
     {},
-    `Which plugin draws each replaceable part of another plugin's UI, as JSON such as {"tasks:view_header":"team-tasks/header"}: a plugin key or __builtin__ for the owner's own part. A part that is not listed uses Automatic: the first replacement from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then the owner's part. ${EXCLUSIVE_PICK_RULE}`,
+    `Which plugin draws each replaceable part of another plugin's UI, as JSON such as {"tasks:view_header":"team-tasks/header"}: a plugin key or __builtin__ for the owner's own part. A part that is not listed uses Automatic: the first replacement from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then the owner's part. A UI service is listed by its id, such as {"tasks/view":"team-tasks/tasks/view"}: <pluginId>/<service id>. A service that is not listed comes from the plugin it is named after. ${EXCLUSIVE_PICK_RULE}`,
   ),
   "threadContextCard.pinned": defineUiPreference(
     z.boolean(),

@@ -26,6 +26,13 @@ import {
 } from "@bb/shared-ui/tooltip";
 import { formatHomePathForDisplay } from "@bb/shared-ui/lib/utils";
 import { Icon } from "@bb/shared-ui/icon";
+import { Button } from "@bb/shared-ui/button";
+import {
+  formatPluginCrash,
+  getPluginCrashes,
+  subscribePluginCrashes,
+  type PluginCrash,
+} from "@/lib/plugin-crash-log";
 import { useNavigate } from "react-router-dom";
 import { pluginHasUpdateSurfaces } from "@bb/server-contract";
 import { reviewableRangeUpgrade } from "@/components/plugin/management/plugin-status";
@@ -84,7 +91,7 @@ import {
 } from "@/lib/plugin-frontend";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { copyToClipboardWithToast, useClipboardCopy } from "@/lib/clipboard";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 import {
   isOfficialPlugin,
   OFFICIAL_PLUGIN_MARKETPLACE,
@@ -410,6 +417,21 @@ export function pluginFrontendDiagnosticRequiresFailureBanner(
   return diagnostic?.status === "failed";
 }
 
+function CopyPluginCrashButton({ crash }: { crash: PluginCrash }) {
+  const { copied, copy } = useClipboardCopy({ text: formatPluginCrash(crash) });
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-7 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
+      onClick={() => void copy()}
+    >
+      {copied ? "Copied" : "Copy details"}
+    </Button>
+  );
+}
+
 export function PluginDetailBanners({
   plugin,
   configurationPath,
@@ -429,6 +451,11 @@ export function PluginDetailBanners({
     getPluginFrontendDiagnostics,
   );
   const frontendDiagnostic = frontendDiagnostics.get(plugin.id);
+  const crash = useSyncExternalStore(
+    subscribePluginCrashes,
+    getPluginCrashes,
+    getPluginCrashes,
+  ).find((candidate) => candidate.pluginId === plugin.id);
   const banner = pluginHealthBannerState(plugin, frontendDiagnostic);
   const publishedListing = catalogEntries.find(
     (entry) =>
@@ -447,6 +474,23 @@ export function PluginDetailBanners({
           plugin={banner.plugin}
           configurationPath={configurationPath}
           runtimeStatus={pluginRuntimeStatusPresentation(banner.plugin)}
+        />
+      )}
+      {frontendDiagnostic?.status !== "waiting" ||
+      (plugin.status === "degraded" &&
+        plugin.context?.state === "waiting") ? null : (
+        <PluginBannerBar
+          tone="muted"
+          icon="Info"
+          title={`Its UI is off. ${frontendDiagnostic.detail}`}
+        />
+      )}
+      {crash === undefined ? null : (
+        <PluginBannerBar
+          tone="warning"
+          icon="AlertTriangle"
+          title={`Part of its UI crashed on ${new Date(crash.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
+          action={<CopyPluginCrashButton crash={crash} />}
         />
       )}
       {otherListings.length === 0 ? null : (

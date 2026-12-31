@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import type { ModelRef } from "@earendil-works/pi-durable";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import {
@@ -13,7 +13,9 @@ import {
   ECHO_PROVIDER,
 } from "./echo-model.js";
 import { createServerHarness } from "./harness.js";
+import { createAgentModels } from "./models.js";
 import { accountEmail, accountProvider } from "./sign-ins/accounts.js";
+import { createSignIns } from "./sign-ins/service.js";
 
 const THREAD = "thr_accounts";
 
@@ -81,6 +83,44 @@ describe("an account of a provider other than its first", () => {
     ).toBe("chatgpt@example.com");
     expect(accountEmail(oauth("not-a-jwt"))).toBeUndefined();
     expect(accountEmail({ type: "api_key", key: "sk" })).toBeUndefined();
+  });
+});
+
+describe("the credential of one account", () => {
+  it("is that account's own, also for the first account when another one is the default", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "bb-pi-credentials-"));
+    try {
+      const signIns = createSignIns({
+        directory,
+        agentName: "bb",
+        log: () => {},
+      });
+      const agentModels = createAgentModels({
+        echo: createEchoModels().models,
+        offerEcho: () => false,
+        providers: signIns.providers,
+        store: signIns.store,
+      });
+      await signIns.store.put("openrouter", { type: "api_key", key: "first" });
+      const second = signIns.store.newAccountId("openrouter");
+      await signIns.store.put(second, { type: "api_key", key: "second" });
+      await signIns.store.setDefault(second);
+
+      expect(await agentModels.credentialFor("openrouter")).toMatchObject({
+        key: "second",
+      });
+      expect(await agentModels.credentialOfAccount("openrouter")).toMatchObject(
+        {
+          key: "first",
+        },
+      );
+      expect(await agentModels.credentialOfAccount(second)).toMatchObject({
+        key: "second",
+      });
+      signIns.dispose();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 

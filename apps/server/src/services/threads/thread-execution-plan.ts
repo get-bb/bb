@@ -62,6 +62,7 @@ interface ResolveExistingThreadExecutionPlanArgs {
   executionSource: ThreadExecutionSource;
   hostId?: string | null;
   input: ExistingThreadExecutionInput;
+  senderUserId?: string | null;
   threadId: string;
 }
 
@@ -70,6 +71,7 @@ interface ResolveThreadPermissionModeArgs {
   hostId: string | null;
   lastExecution: RecordedThreadExecutionOptions | null;
   requested?: PermissionMode;
+  senderUserId?: string | null;
   thread: Thread;
 }
 
@@ -117,6 +119,8 @@ function resolveThreadPermissionMode(
         ? normalizeRecordedPermissionMode(args.lastExecution.permissionMode)
         : args.defaults.permissionMode),
     providerId: args.thread.providerId,
+    senderUserId: args.senderUserId,
+    threadId: args.thread.id,
   });
   validateProviderPermissionMode(
     deps.providerRegistry,
@@ -312,6 +316,13 @@ export async function resolveExistingThreadExecutionPlan(
   deps: Pick<AppDeps, "db" | "providerRegistry">,
   args: ResolveExistingThreadExecutionPlanArgs,
 ): Promise<ExistingThreadExecutionPlan> {
+  return resolveExistingThreadExecutionPlanSync(deps, args);
+}
+
+export function resolveExistingThreadExecutionPlanSync(
+  deps: Pick<AppDeps, "db" | "providerRegistry">,
+  args: ResolveExistingThreadExecutionPlanArgs,
+): ExistingThreadExecutionPlan {
   const thread = requireThread(deps, args.threadId);
   const lastExecution = getStoredThreadExecutionOptions(deps, thread);
   const defaults = loadThreadExecutionDefaults(deps, thread);
@@ -335,6 +346,7 @@ export async function resolveExistingThreadExecutionPlan(
     ...(args.input.permissionMode !== undefined
       ? { requested: args.input.permissionMode.value }
       : {}),
+    senderUserId: args.senderUserId,
     thread,
   });
 

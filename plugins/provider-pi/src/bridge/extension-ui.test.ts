@@ -165,15 +165,22 @@ it("cancels a pending dialog when the thread is stopped mid-prompt", async () =>
   vi.unstubAllEnvs();
 }, 90_000);
 
-it("drops fire-and-forget extension ui requests without a runtime round trip", async () => {
+it("surfaces notifications during a turn without opening a dialog", async () => {
   const threadId = "thr_ui_notify";
   const providerThreadId = await startThread(threadId);
   turnStart(
     threadId,
     providerThreadId,
-    '/ui {"method":"notify","title":"Ignored"}',
+    '/ui {"method":"notify","message":"Cache rebuilt","notifyType":"info"}',
   );
   await harness.waitForTurnBoundary(threadId);
+  expect(harness.deltasOf(threadId)).toContainEqual({
+    kind: "provider.warning",
+    category: "general",
+    summary: "Pi info: Cache rebuilt",
+    details: "Cache rebuilt",
+    vouchedTurn: false,
+  });
   expect(
     harness.messages.some(
       (message) =>

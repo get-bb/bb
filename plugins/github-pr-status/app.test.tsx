@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { SidebarThread } from "@get-bb/plugin/ui";
 import { fakeService } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -87,8 +87,8 @@ function thread(
     updatedAt: 1,
     lastReadAt: 1,
     latestAttentionAt: 1,
-    experimental_statusChangedAt: 0,
-    experimental_workEnvironmentIds: workEnvironmentIds,
+    statusChangedAt: 0,
+    workEnvironmentIds: workEnvironmentIds,
   };
 }
 

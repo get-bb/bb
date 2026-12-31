@@ -3,13 +3,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { defineService, method } from "@get-bb/plugin";
 import {
-  experimental_filterResolvedNativeRoots,
-  experimental_nativeRootsResolveInputSchema,
-  experimental_nativeRootsResolveOutputSchema,
-  experimental_resolveVendorPluginRoots,
-  type ExperimentalNativeRootsResolveAnswer,
-  type ExperimentalVendorPlugin,
-} from "@get-bb/plugin-sdk/host";
+  filterResolvedNativeRoots,
+  nativeRootsResolveInputSchema,
+  nativeRootsResolveOutputSchema,
+  resolveVendorPluginRoots,
+  type NativeRootsResolveAnswer,
+  type VendorPlugin,
+} from "@get-bb/plugin/host";
 import { z } from "zod";
 import { resolveCodexHome } from "./codex-home.js";
 import type { ProviderDeclaration } from "@get-bb/plugin/server";
@@ -18,8 +18,8 @@ export const CodexNativeRoots = defineService(
   "provider-codex/native-roots",
   {
     resolveNativeRoots: method({
-      input: experimental_nativeRootsResolveInputSchema,
-      output: experimental_nativeRootsResolveOutputSchema,
+      input: nativeRootsResolveInputSchema,
+      output: nativeRootsResolveOutputSchema,
       alias: "resolveNativeRoots",
     }),
   },
@@ -38,7 +38,7 @@ export const CODEX_NATIVE_ROOTS_DECLARATION: Pick<
 };
 
 export type CodexResolvedSkillRoot = NonNullable<
-  ExperimentalNativeRootsResolveAnswer["skills"]
+  NativeRootsResolveAnswer["skills"]
 >[number];
 
 export interface ResolveCodexNativeRootsArgs {
@@ -67,7 +67,7 @@ interface PluginCacheCandidate {
 
 export async function resolveCodexNativeRoots(
   args: ResolveCodexNativeRootsArgs,
-): Promise<ExperimentalNativeRootsResolveAnswer> {
+): Promise<NativeRootsResolveAnswer> {
   const codexHome = resolveCodexHome(args.homeDir, args.env);
   const skillsRootPath = path.join(codexHome, "skills");
   const skills: CodexResolvedSkillRoot[] = [
@@ -80,10 +80,8 @@ export async function resolveCodexNativeRoots(
     ...(await resolveCodexPluginSkillRoots(codexHome)),
   ];
   return {
-    skills: experimental_filterResolvedNativeRoots(
-      { skills },
-      { warn: console.warn },
-    ).answer.skills,
+    skills: filterResolvedNativeRoots({ skills }, { warn: console.warn }).answer
+      .skills,
   };
 }
 
@@ -262,10 +260,10 @@ async function readDirectoryEntries(directoryPath: string): Promise<Dirent[]> {
 
 async function resolveEnabledCodexPlugins(
   codexHome: string,
-): Promise<ExperimentalVendorPlugin[]> {
+): Promise<VendorPlugin[]> {
   const enabledPlugins = await readCodexEnabledPluginSettings(codexHome);
   const cacheRootPath = path.join(codexHome, "plugins", "cache");
-  const plugins: ExperimentalVendorPlugin[] = [];
+  const plugins: VendorPlugin[] = [];
 
   for (const marketplaceEntry of await readDirectoryEntries(cacheRootPath)) {
     const marketplacePath = path.join(cacheRootPath, marketplaceEntry.name);
@@ -298,7 +296,7 @@ async function resolveEnabledCodexPlugins(
 async function resolveCodexPluginSkillRoots(
   codexHome: string,
 ): Promise<CodexResolvedSkillRoot[]> {
-  const roots = await experimental_resolveVendorPluginRoots({
+  const roots = await resolveVendorPluginRoots({
     plugins: await resolveEnabledCodexPlugins(codexHome),
     layout: "claude",
   });

@@ -4,25 +4,30 @@ import {
   Background,
   defineService,
   event,
+  Hosts,
+  Projects,
+  Server,
   hook,
   local,
   method,
   state,
   Storage,
+  System,
   Threads,
 } from "../index.js";
+import {
+  Access,
+  Plugins,
+  ServerMove,
+  Skills,
+  Theme,
+  ThreadSections,
+} from "../services.js";
 import { definePlugin as defineHost } from "../host.js";
 import { definePlugin } from "../server.js";
-import {
-  experimental_createHostEntryHarness,
-  startHost,
-} from "../testing/host.js";
-import {
-  createFakePluginHost,
-  fakeService,
-  makeThreadResponse,
-  startPlugin,
-} from "../testing/index.js";
+import { startHost } from "../testing/host.js";
+import { createFakePluginHost, startPlugin } from "../bb-only/testing/index.js";
+import { fakeService, makeThreadResponse } from "../testing/index.js";
 
 const Tasks = defineService("tasks", {
   blockers: state({ id: z.string(), output: z.array(z.string()) }),
@@ -407,6 +412,163 @@ describe("a consumer", () => {
     expect(await ask!({ id: "1" })).toEqual({ allow: true });
   });
 
+  it("answers a hook one by one, all at once, or around each other", async () => {
+    const Gate = defineService("gate", {
+      find: hook({ input: z.string(), output: z.string().nullable() }),
+      render: hook({
+        waterfall: true,
+        input: z.string(),
+        output: z.string(),
+      }),
+    });
+    const gate = fakeService(Gate, {});
+    const asked: string[] = [];
+    const add = (
+      pluginId: string,
+      find: (input: string) => string | null,
+      render: (next: () => Promise<string>) => Promise<string>,
+    ) =>
+      startPlugin(
+        definePlugin({
+          inject: [Gate],
+          apply(ctx) {
+            ctx.on("gate/find", (input) => {
+              asked.push(pluginId);
+              return find(input);
+            });
+            ctx.on("gate/render", (_input, next) => render(next));
+          },
+        }),
+        { bb: createFakePluginHost({ pluginId }).bb, services: [gate] },
+      );
+    await add(
+      "a",
+      () => null,
+      async (next) => `a(${await next()})`,
+    );
+    const b = await add(
+      "b",
+      (input) => input + "!",
+      async (next) => `b(${await next()})`,
+    );
+    await add(
+      "c",
+      () => {
+        throw new Error("broken");
+      },
+      (next) => next(),
+    );
+    expect(await gate.serial("find", "x")).toBe("x!");
+    expect(asked).toEqual(["a", "b"]);
+    await expect(gate.parallel("find", "x")).rejects.toMatchObject({
+      message: '1 of 3 listeners of "gate/find" failed',
+      errors: [expect.objectContaining({ message: "broken" })],
+    });
+    expect(asked).toHaveLength(5);
+    expect(await gate.waterfall("render", "x", () => "page")).toBe(
+      "a(b(page))",
+    );
+    await b.stop();
+    expect(await gate.waterfall("render", "x", () => "page")).toBe("a(page)");
+    const twice = await add(
+      "d",
+      () => "d",
+      async (next) => (await next()) + (await next()),
+    );
+    await expect(gate.waterfall("render", "x", () => "page")).rejects.toThrow(
+      "next() ran twice",
+    );
+    await twice.stop();
+    expect(() => Reflect.apply(gate.listeners, gate, ["render"])).toThrow(
+      "ask it with waterfall()",
+    );
+    await expect(
+      Reflect.apply(gate.waterfall, gate, ["find", "x", () => null]),
+    ).rejects.toThrow("is not a waterfall");
+  });
+
+  it("gives every answer in install order, and undefined when nobody has one", async () => {
+    const Gate = defineService("gate", {
+      find: hook({ input: z.number(), output: z.number().nullable() }),
+    });
+    const gate = fakeService(Gate, {});
+    expect(await gate.serial("find", 1)).toBeUndefined();
+    expect(await gate.parallel("find", 1)).toEqual([]);
+    for (const [pluginId, answer] of [
+      ["a", null],
+      ["b", 0],
+      ["c", 2],
+    ] as const)
+      await startPlugin(
+        definePlugin({
+          inject: [Gate],
+          apply: (ctx) => void ctx.on("gate/find", () => answer),
+        }),
+        { bb: createFakePluginHost({ pluginId }).bb, services: [gate] },
+      );
+    expect(await gate.parallel("find", 1)).toEqual([null, 0, 2]);
+    expect(await gate.serial("find", 1)).toBe(0);
+  });
+
+  it("hears an event once, and says when bb's connection came back", async () => {
+    const fake = fakeTasks();
+    const heard: unknown[] = [];
+    let connection: ((event: object) => void) | undefined;
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        subscribe: ({
+          event,
+          callback,
+        }: {
+          event: string;
+          callback: never;
+        }) => {
+          if (event === "realtime:connection") connection = callback;
+          return () => {};
+        },
+      } as never,
+    });
+    const plugin = await startPlugin(
+      definePlugin({
+        inject: [System, Tasks],
+        apply(ctx) {
+          ctx.once("tasks/closed", ({ id }) => void heard.push(id));
+          const stop = ctx.once("tasks/closed", () => void heard.push("no"));
+          stop();
+          ctx.on("system/connectionChanged", ({ state, reconnected }) => {
+            heard.push([state, reconnected]);
+          });
+        },
+      }),
+      { bb, services: [fake.service] },
+    );
+    await startPlugin(
+      definePlugin({
+        optional: [Tasks],
+        apply(ctx) {
+          ctx.inject([Tasks], (child) => {
+            child.once("tasks/closed", ({ id }) => void heard.push("in " + id));
+          });
+        },
+      }),
+      {
+        bb: createFakePluginHost({ pluginId: "later" }).bb,
+        services: [fake.service],
+      },
+    );
+    await fake.service.emit("closed", { id: "1" });
+    await fake.service.emit("closed", { id: "2" });
+    expect(heard).toEqual(["in 1", "1"]);
+    connection!({
+      state: "connected",
+      reconnected: true,
+      reconnectDelayMs: null,
+    });
+    expect(heard.at(-1)).toEqual(["connected", true]);
+    await plugin.stop();
+  });
+
   it("explains a missing service, a missing grant and an unfilled fake", async () => {
     const { bb } = createFakePluginHost({ pluginId: "links" });
     await expect(
@@ -516,6 +678,198 @@ describe("the fake bb", () => {
     await loop.done;
   });
 
+  it("answers about bb itself, its machines and its sidebar", async () => {
+    const calls: unknown[] = [];
+    const record =
+      (name: string) =>
+      async (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return name as never;
+      };
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        hosts: { pickFolder: record("pick") },
+        projects: { sidebarBootstrap: record("sidebar") },
+        status: { get: record("status") },
+        system: {
+          acknowledgeAppUpdate: record("seen"),
+          deleteMachineEnvironmentVariable: record("forget"),
+          reloadConfig: record("reload"),
+        },
+        threads: { sidebarPage: record("page") },
+      },
+    });
+    let marker: unknown;
+    await startPlugin(
+      definePlugin({
+        inject: [Hosts, Projects, Server, System, Threads],
+        async apply(ctx) {
+          await ctx.hosts.pickFolder("h1", { clientHostId: "h2" });
+          await ctx.projects.sidebarBootstrap();
+          await ctx.system.status({ threadId: "t1" });
+          await ctx.system.updates.acknowledge({ version: "2" } as never);
+          await ctx.system.machineEnvironment.delete({ name: "A" });
+          await ctx.system.settings.reload();
+          await ctx.threads.sidebarPage({ cursor: "c" } as never);
+          marker = ctx.server.tunnelMarker;
+        },
+      }),
+      { bb },
+    );
+    const signal = expect.any(AbortSignal);
+    expect(calls).toEqual([
+      ["pick", { hostId: "h1", clientHostId: "h2", signal }],
+      ["sidebar", { signal }],
+      ["status", { threadId: "t1" }],
+      ["seen", { version: "2" }],
+      ["forget", { name: "A" }],
+      ["reload"],
+      ["page", { cursor: "c", signal }],
+    ]);
+    expect(marker).toEqual(bb.server.experimental_tunnelMarker);
+  });
+
+  it("takes the ID first, and leaves the old names behind", async () => {
+    const calls: unknown[] = [];
+    const record = (name: string) => async (input: unknown) => {
+      calls.push([name, input]);
+      return name as never;
+    };
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        experimental_access: { revokeCredential: record("revoke") },
+        plugins: {
+          callRpc: record("call") as never,
+          catalog: { search: record("search") },
+          chooseService: record("choose"),
+          experimental_startUpdate: record("update"),
+          experimental_updateJobs: { get: record("job") },
+          marketplaces: { setEnabled: record("market") },
+          updateSettings: async (input) => {
+            calls.push(["settings", input]);
+            return {
+              schema: {
+                notes: {
+                  type: "string",
+                  label: "Notes",
+                  experimental_multiline: true,
+                },
+              },
+            } as never;
+          },
+        },
+        skills: {
+          getContent: record("content"),
+          registry: { entries: record("entries") },
+        },
+        theme: { resolve: record("theme") },
+        threadSections: { update: record("section") },
+      },
+    });
+    await startPlugin(
+      definePlugin({
+        inject: [Access, Plugins, Skills, Theme, ThreadSections],
+        async apply({ access, plugins, skills, theme, threadSections }) {
+          await access.revokeCredential("c1");
+          await plugins.callRpc("p1", {
+            method: "read",
+            outputSchema: { parse: String },
+          });
+          await plugins.catalog.search("tasks");
+          await plugins.chooseService("terminals", { pluginId: null });
+          await plugins.startUpdate("p1");
+          await plugins.updateJobs.get("j1");
+          await plugins.marketplaces.setEnabled("m1", { enabled: false });
+          const { schema } = await plugins.updateSettings("p1", {
+            values: { a: 1 },
+          });
+          expect(schema["notes"]).toMatchObject({ multiline: true });
+          await skills.getContent("s1", {
+            projectId: "pr1",
+            environmentId: null,
+            path: "SKILL.md",
+          });
+          await skills.registry.entries(["a", "b"]);
+          await theme.resolve("dark");
+          await threadSections.update("t1", { name: "Later" });
+          await expect(plugins.enable("")).rejects.toThrow("resource id");
+        },
+      }),
+      { bb },
+    );
+    expect(calls).toEqual([
+      ["revoke", { id: "c1" }],
+      [
+        "call",
+        { pluginId: "p1", method: "read", outputSchema: { parse: String } },
+      ],
+      ["search", { query: "tasks" }],
+      ["choose", { service: "terminals", pluginId: null }],
+      ["update", { pluginId: "p1" }],
+      ["job", { jobId: "j1" }],
+      ["market", { name: "m1", enabled: false }],
+      ["settings", { pluginId: "p1", values: { a: 1 } }],
+      [
+        "content",
+        {
+          skillId: "s1",
+          projectId: "pr1",
+          environmentId: null,
+          path: "SKILL.md",
+        },
+      ],
+      ["entries", { registrySkillIds: ["a", "b"] }],
+      ["theme", { themeId: "dark" }],
+      ["section", { id: "t1", name: "Later" }],
+    ]);
+  });
+
+  it("reads the guide, and deletes what a moved server left behind", async () => {
+    const deleted = vi.fn(async () => ({ deleted: true }) as never);
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      sdk: {
+        guide: {
+          render: ({ chapter }: { chapter?: string } = {}) => ({
+            content: chapter ?? "All",
+          }),
+        },
+        hosts: {
+          createJoinCode: async () => ({ joinCode: "abc" }) as never,
+          experimental_deleteOldServerCopy: deleted,
+        },
+        system: { experimental_recordTelemetryEvent: deleted },
+      },
+    });
+    const seen: unknown[] = [];
+    await startPlugin(
+      definePlugin({
+        inject: [Hosts, ServerMove, System],
+        async apply(ctx) {
+          seen.push(
+            await ctx.system.guide(),
+            await ctx.system.guide("threads"),
+            await ctx.hosts.createJoinCode(),
+          );
+          await ctx.serverMove.deleteOldCopy("h1");
+          await ctx.system.recordTelemetryEvent({ event: "e" } as never);
+        },
+      }),
+      { bb },
+    );
+    expect(seen).toEqual([
+      { content: "All" },
+      { content: "threads" },
+      { joinCode: "abc" },
+    ]);
+    expect(deleted.mock.calls).toEqual([
+      [{ hostId: "h1" }],
+      [{ event: "e" }, undefined],
+    ]);
+  });
+
   it("replaces a stored setting that its schema rejects, unless told to keep it", async () => {
     const list = {
       type: "string",
@@ -582,6 +936,38 @@ describe("the fake bb", () => {
   });
 });
 
+it("cuts off a running call when it stops, and still answers its cleanup", async () => {
+  const seen: string[] = [];
+  const { bb, harness } = createFakePluginHost({ pluginId: "ends" });
+  harness.sdk.stub("hosts.list", async () => []);
+  let hosts!: { list(): Promise<unknown> };
+  let running: AbortSignal | undefined;
+  harness.sdk.stub("hosts.get", async ({ signal }) => {
+    running = signal;
+    return new Promise(() => {});
+  });
+  const plugin = await startPlugin(
+    definePlugin({
+      inject: [Hosts],
+      apply(ctx) {
+        hosts = ctx.hosts;
+        ctx.effect(() => {
+          void ctx.hosts.get("h1");
+          return async () => {
+            seen.push("cut off: " + running?.aborted);
+            seen.push("hosts: " + (await ctx.hosts.list()).length);
+          };
+        });
+      },
+    }),
+    { bb },
+  );
+  await vi.waitFor(() => expect(running?.aborted).toBe(false));
+  await plugin.stop();
+  expect(seen).toEqual(["cut off: true", "hosts: 0"]);
+  await expect(hosts.list()).rejects.toThrow(/abort/iu);
+});
+
 it("calls a machine, and hears when its worker dies", async () => {
   const Machine = defineService(
     "links/machine",
@@ -640,15 +1026,17 @@ it("answers a machine method under its V1 name too", async () => {
       apply: (ctx) =>
         ctx.provide(Machine, { scan: (path, { deep }) => `${path} ${deep}` }),
     });
-  expect(entry().contract["scanFolder"]!.experimental_retryable).toBe(true);
+  expect(entry()).toMatchObject({
+    contract: { scanFolder: { experimental_retryable: true } },
+  });
   const worker = startHost(entry());
   expect(await worker.service(Machine).scan("/a", { deep: true })).toBe(
     "/a true",
   );
   await worker.stop();
-  const old = experimental_createHostEntryHarness(entry());
+  const old = startHost(entry());
   await expect(
-    old.experimental_call("scanFolder", { path: "/a", deep: false }),
+    old.call("scanFolder", { path: "/a", deep: false }),
   ).resolves.toBe("/a false");
 });
 
@@ -679,6 +1067,39 @@ it("starts a host entry again for the next worker, but not after a failed start"
   await expect(broken.service(Machine).ping()).rejects.toThrow("no disk");
   await expect(broken.service(Machine).ping()).rejects.toThrow("no disk");
   expect(starts).toBe(3);
+});
+
+it("publishes the same input under a V1 name as V1 did", async () => {
+  const rename = { method: "rename", id: "shelfId", discoverable: true };
+  const Shelves = defineService("shelves", {
+    rename: method({
+      id: z.string(),
+      input: z.strictObject({ name: z.string() }),
+      alias: rename,
+    }),
+    empty: method({ id: z.string(), alias: { ...rename, method: "empty" } }),
+  });
+  const { bb, harness } = createFakePluginHost();
+  const plugin = await startPlugin(
+    definePlugin({
+      provides: [Shelves],
+      apply: (ctx) => void ctx.provide(Shelves, { rename() {}, empty() {} }),
+    }),
+    { bb },
+  );
+  const { $schema, ...rest } = z.toJSONSchema(
+    z.strictObject({ shelfId: z.string(), name: z.string() }),
+  );
+  const published = harness.registrations.experimental_publishedRpcMethods;
+  const input = (name: string) =>
+    published.find((entry) => entry.method === name)?.inputSchema;
+  expect(input("rename")).toEqual({ $schema, ...rest });
+  expect(input("empty")).not.toHaveProperty("additionalProperties");
+  await expect(
+    harness.callRpc("rename", { shelfId: "a", name: "b", extra: 1 }),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+  await harness.callRpc("empty", { shelfId: "a", extra: 1 });
+  await plugin.stop();
 });
 
 it("publishes what a service says about itself", async () => {

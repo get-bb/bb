@@ -43,7 +43,7 @@ export interface ProviderRegistration {
   guidedSignIn: boolean;
   bridgeOptions: Readonly<Record<string, JsonValue>>;
   extensionKinds: ProviderExtensionKindSchemas;
-  visibility: "always" | "installed";
+  visibility: "always" | "installed" | "linked";
   placement: PluginProviderPlacement;
   serverBridge: ServerBridgeRuntime | null;
   pluginId: string;

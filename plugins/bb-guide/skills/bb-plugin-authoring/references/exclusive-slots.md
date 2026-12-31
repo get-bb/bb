@@ -33,7 +33,8 @@ bb's own (bundled or from bb's official marketplace), then bb's built-in view; a
 Automatic. bb's own plugins go through the same rule. While plugins are still
 loading, a surface waits for its picked plugin instead of drawing another one.
 A crashing composer or thread list is replaced by the bundled one, with a
-Reload in the toast; the pick does not change.
+Reload in the toast; the pick does not change. A crashing terminal is replaced by
+the bundled one too.
 
 A message directive claimed by more than one plugin has no automatic winner:
 it shows a plugin picker in the message, with the directive text, until the

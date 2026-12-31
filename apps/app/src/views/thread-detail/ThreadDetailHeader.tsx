@@ -42,6 +42,7 @@ import {
 } from "@/components/commands/AppCommandProvider";
 import { useSidebarRename } from "@/components/sidebar/SidebarInlineRename";
 import { useThreadActions } from "@/components/thread/ThreadActionsProvider";
+import { ProviderThreadHeader } from "@/components/plugin/ProviderIcon";
 import { ThreadTitle } from "@/components/thread/ThreadTitleMentions";
 import {
   PluginThreadHeaderTitle,
@@ -125,7 +126,7 @@ interface ThreadDetailHeaderProps {
   onClosePane?: () => void;
   onToggleSecondaryPanel: () => void;
   pluginActions?: ReactNode;
-  thread: { id: string; projectId: string };
+  thread: { id: string; projectId: string; providerId?: string };
   threadTitle: string;
   workspaceOpenButton?: ReactNode;
 }
@@ -237,6 +238,12 @@ export function ThreadDetailHeader({
 
   const center = (
     <>
+      {thread.providerId && (
+        <ProviderThreadHeader
+          providerId={thread.providerId}
+          threadId={threadId}
+        />
+      )}
       <div
         data-pane-header-focus-tab={
           isSplitPaneHeader && isFocused ? "" : undefined

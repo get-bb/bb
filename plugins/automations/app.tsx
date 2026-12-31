@@ -1,10 +1,10 @@
-import { Composer, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import { Ui, Composer, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import {
   lazy,
   THREAD_INFO_SECTION_GROUPS,
-} from "@get-bb/plugin/experimental-ui";
-import type { NavPanelProps } from "@get-bb/plugin/ui";
+  type NavPanelProps,
+} from "@get-bb/plugin/ui";
 import { composerCustomization as automationMenu } from "./composer";
 import { PANEL_PATH, parseSubPath, useAutomation } from "./automation-route.js";
 import { Automations } from "./src/contract.js";
@@ -35,7 +35,7 @@ function useAutomationsPageTitle({ subPath }: NavPanelProps) {
 }
 
 export default definePlugin({
-  inject: [Automations, Composer, Navigate, Shell, ThreadsView],
+  inject: [Ui, Automations, Composer, Navigate, Shell, ThreadsView],
   apply(ctx) {
     ctx.composer.customization.add(automationMenu);
     ctx.shell.navPanel.add({

@@ -39,6 +39,9 @@ const VALUE_SETTING_CHANGES: {
   onboardingCompletedAt: () => ({
     onboardingCompletedAt: "2026-11-17T00:00:00.000Z",
   }),
+  mutedMcpSignIns: () => ({
+    mutedMcpSignIns: [{ providerId: PROVIDER_ID, server: "linear" }],
+  }),
 };
 
 interface SettingRow {

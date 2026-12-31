@@ -2,14 +2,22 @@ import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import { createEchoModels } from "./echo-model.js";
 import {
   createServerHarness,
   PI_CONTEXT,
   STORAGE_FILE_NAME,
+  type EchoSeam,
   type ServerHarness,
 } from "./harness.js";
 import { createStopLedger, type StopLedger } from "./machine-tools.js";
@@ -18,6 +26,7 @@ import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
 
 interface Seam {
   crashOnClose?: boolean;
+  echo?: EchoSeam;
   opening?: () => void;
   opened?: (harness: { fail(error: unknown): void }) => void;
 }
@@ -37,7 +46,7 @@ interface Server {
   stops: StopLedger;
 }
 
-function startServer(directory: string): Server {
+function startServer(directory: string, quietResponse?: string): Server {
   const deltas = new Map<string, ThreadDelta[]>();
   const logs: string[] = [];
   const leftovers: (Readonly<Record<string, unknown>> | undefined)[] = [];
@@ -49,6 +58,7 @@ function startServer(directory: string): Server {
   const harness = createServerHarness({
     directory,
     extensions: [{ name: "bb.tools", tools: [waitTool.tool] }],
+    compaction: { keepRecentTokens: 1 },
     resolveModels: () => echo.models,
     onReport: reportProblem(log),
     onReopenedLate: () => {
@@ -58,6 +68,7 @@ function startServer(directory: string): Server {
   });
   const bridge = createPiBridge({
     harness,
+    delivery: quietResponse ? { mode: "final", quietResponse } : undefined,
     host: {
       emit: (threadId, batch) => {
         deltas.set(threadId, [...(deltas.get(threadId) ?? []), ...batch]);
@@ -95,13 +106,21 @@ async function say(
   server: Server,
   threadId: string,
   text: string,
+  hidden = false,
 ): Promise<string> {
   nextRequest += 1;
   const clientRequestId = `creq_${nextRequest}`;
   await server.bridge.turnStart({
     threadId,
     providerThreadId: "",
-    input: [{ type: "text", text, mentions: [] }],
+    input: [
+      {
+        type: "text",
+        text,
+        mentions: [],
+        ...(hidden ? { visibility: "agent-only" } : {}),
+      },
+    ],
     clientRequestId,
     options: OPTIONS,
   } as never);
@@ -157,8 +176,8 @@ describe("one pi-durable harness for the whole server", () => {
   let directory: string;
   let servers: Server[];
 
-  function boot(): Server {
-    const server = startServer(directory);
+  function boot(quietResponse?: string): Server {
+    const server = startServer(directory, quietResponse);
     servers.push(server);
     return server;
   }
@@ -175,6 +194,31 @@ describe("one pi-durable harness for the whole server", () => {
       await server.bridge.dispose?.();
     }
     rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("remembers agent-only delivery on replay and never swallows a human answer", async () => {
+    const thread = "thr_hidden";
+    const first = boot("echo: clear");
+    const providerThreadId = await startThread(first, thread);
+    const clientRequestId = await say(first, thread, "clear", true);
+    await until("quiet check", () => boundaries(first, thread).length === 1);
+    expect(boundaries(first, thread)).toMatchObject([{ status: "completed" }]);
+    expect(text(first, thread)).toBe("");
+    expect(kinds(first, thread)).toContain("usage");
+    await first.bridge.dispose?.();
+    const second = boot("echo: clear");
+    expect(
+      await second.bridge.recoverThreads?.({
+        threads: [{ threadId: thread, providerThreadId, clientRequestId }],
+      } as never),
+    ).toEqual({ inFlight: [thread] });
+    await until("quiet replay", () => boundaries(second, thread).length === 1);
+    expect(text(second, thread)).toBe("");
+    await say(second, thread, "alert", true);
+    await until("alert", () => boundaries(second, thread).length === 2);
+    await say(second, thread, "clear");
+    await until("human", () => boundaries(second, thread).length === 3);
+    expect(text(second, thread)).toBe("echo: alertecho: clear");
   });
 
   it("keeps every thread as a conversation in one file, and finds it again after a restart", async () => {
@@ -217,6 +261,154 @@ describe("one pi-durable harness for the whole server", () => {
     await say(second, "thr_a", "again");
     await until("the answer", () => boundaries(second, "thr_a").length === 1);
     expect(text(second, "thr_a")).toBe("echo: again");
+  });
+
+  it("keeps an edit inactive until its own thread resumes it, even after restart", async () => {
+    const first = boot();
+    const threadId = "thr_edit";
+    const providerThreadId = await startThread(first, threadId);
+    const clientRequestId = await say(first, threadId, "original");
+    await until(
+      "the original answer",
+      () => boundaries(first, threadId).length === 1,
+    );
+    const prepared = await first.bridge.prepareMessageEdit!({
+      threadId,
+      providerThreadId,
+      clientRequestId,
+    });
+    expect(prepared.providerThreadId).not.toBe(providerThreadId);
+    const original = await first.harness.conversationOf(threadId);
+    expect(
+      JSON.stringify((await original?.context(PI_CONTEXT))?.messages),
+    ).toContain("original");
+    await first.bridge.dispose?.();
+
+    const second = boot();
+    const resume = (id: string) =>
+      second.bridge.threadResume({
+        threadId: id,
+        providerThreadId: prepared.providerThreadId,
+        providerThreadPrompted: true,
+        dynamicTools: [],
+        instructionMode: "append",
+        options: {
+          permissionMode: "full",
+          permissionScope: "full",
+          permissionEscalation: null,
+          approvalReviewer: null,
+        },
+      });
+    await expect(resume("thr_other")).rejects.toThrow(
+      /not in this server's storage/u,
+    );
+    expect((await second.harness.conversationOf(threadId))?.id).toBe(
+      original?.id,
+    );
+    await expect(resume(threadId)).resolves.toEqual(prepared);
+    const fresh = await second.harness.conversationOf(threadId);
+    expect(
+      (await fresh?.context(PI_CONTEXT))?.messages.filter(
+        (message) => message.role === "user",
+      ),
+    ).toEqual([]);
+    expect(await second.harness.threadOf(original!.id)).toBeUndefined();
+    expect(await second.harness.threadOf(fresh!.id)).toBe(threadId);
+  });
+
+  it("ends a fork at its checkpoint, or at the compaction when nothing else followed it", async () => {
+    seam().echo = {
+      answer: ({ messages }) =>
+        JSON.stringify(messages.at(-1)).includes("apple apple")
+          ? { text: "ok" }
+          : undefined,
+    };
+    onTestFinished(() => {
+      delete seam().echo;
+    });
+    const server = boot();
+    const threadId = "thr_source";
+    const sourceProviderThreadId = await startThread(server, threadId);
+    const answered = async (message: string, turns: number) => {
+      await say(server, threadId, message);
+      await until(
+        "the answer",
+        () => boundaries(server, threadId).length === turns,
+      );
+      const end = boundaries(server, threadId).at(-1);
+      return end?.kind === "turn.boundary" ? end.providerCheckpointId : null;
+    };
+    const fork = async (forkId: string, providerCheckpointId?: string) => {
+      const prepared = await server.bridge.threadFork!({
+        threadId: forkId,
+        sourceThreadId: threadId,
+        sourceProviderThreadId,
+        ...(providerCheckpointId === undefined ? {} : { providerCheckpointId }),
+      });
+      const harness = await server.harness.current();
+      const conversation = await harness.conversation(
+        Number(
+          prepared.providerThreadId.split(":")[1],
+        ) as unknown as ConversationId,
+        PI_CONTEXT,
+      );
+      return JSON.stringify(
+        (await conversation?.context(PI_CONTEXT))?.messages,
+      );
+    };
+    const long = "apple ".repeat(2_000);
+    const first = await answered(long, 1);
+    const second = await answered("pear", 2);
+    expect(first).toMatch(/^\d+$/u);
+    expect(Number(second)).toBeGreaterThan(Number(first));
+
+    const early = await fork("thr_early", first!);
+    expect(early).toContain("apple");
+    expect(early).not.toContain("pear");
+    expect(await fork("thr_late", second!)).toContain("apple apple");
+
+    await server.bridge.turnStart({
+      threadId,
+      providerThreadId: sourceProviderThreadId,
+      input: [
+        {
+          type: "text",
+          text: "/compact",
+          mentions: [
+            {
+              start: 0,
+              end: 8,
+              resource: {
+                kind: "command",
+                trigger: "/",
+                name: "compact",
+                source: "command",
+                origin: "builtin",
+                label: "compact",
+                argumentHint: null,
+              },
+            },
+          ],
+        },
+      ],
+      clientRequestId: "creq_compact",
+      options: OPTIONS,
+    } as never);
+    await until(
+      "the compaction",
+      () => boundaries(server, threadId).length === 3,
+    );
+    expect(kinds(server, threadId)).toContain("context.compacted");
+    const compacted = await fork("thr_compacted", second!);
+    expect(compacted).toContain("pear");
+    expect(compacted.length).toBeLessThan(long.length);
+    expect(await fork("thr_tip")).toBe(compacted);
+    expect(await fork("thr_before", first!)).toContain("apple apple");
+
+    await expect(fork("thr_nowhere", "999999")).rejects.toThrow(
+      /not in the harness history/u,
+    );
+    expect(await server.harness.conversationOf("thr_early")).toBeUndefined();
   });
 
   it("starts a thread over in a new conversation once its conversation has been spoken to, as after a cleared context", async () => {

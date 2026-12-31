@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  experimental_captureBridgeJsonRpcOutput as captureBridgeJsonRpcOutput,
-  experimental_formatConformanceReport as formatConformanceReport,
-  experimental_runBridgeConformance as runBridgeConformance,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
-import type { CapturedBridgeJsonRpcOutput } from "@get-bb/plugin-sdk/provider-bridge/testing";
+  captureBridgeJsonRpcOutput,
+  formatConformanceReport,
+  runBridgeConformance,
+} from "@get-bb/plugin/provider-bridge/testing";
+import type { CapturedBridgeJsonRpcOutput } from "@get-bb/plugin/provider-bridge/testing";
 
 import { handleLine } from "./bridge.js";
 import { stubFakeCodexAppServer } from "./fake-codex-app-server-harness.js";

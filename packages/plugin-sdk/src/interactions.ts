@@ -26,7 +26,15 @@ export function defineInteraction<const D extends Interaction>(
 }
 export type InteractionResult<D extends Interaction> =
   | Extract<PluginInteractionResult, { outcome: "cancelled" }>
-  | { outcome: "submitted"; value: Output<D["output"]> };
+  | {
+      outcome: "submitted";
+      value: Output<D["output"]>;
+      /**
+       * Who answered. When you send the answer on yourself, do it as them with
+       * `ctx.people.actAs`, or it counts as the owner's.
+       */
+      personId?: string;
+    };
 export type InteractionOptions<D extends Interaction> = Omit<
   PluginInteractionRequest,
   "payload" | "rendererId" | "describeSubmission"

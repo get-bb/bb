@@ -7,11 +7,11 @@ import type {
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
-  experimental_captureBridgeJsonRpcOutput as captureBridgeJsonRpcOutput,
-  experimental_formatConformanceReport as formatConformanceReport,
-  experimental_runBridgeConformance as runBridgeConformance,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
-import type { CapturedBridgeJsonRpcOutput } from "@get-bb/plugin-sdk/provider-bridge/testing";
+  captureBridgeJsonRpcOutput,
+  formatConformanceReport,
+  runBridgeConformance,
+} from "@get-bb/plugin/provider-bridge/testing";
+import type { CapturedBridgeJsonRpcOutput } from "@get-bb/plugin/provider-bridge/testing";
 
 const { forkClaudeSessionMock, queryMock } = vi.hoisted(() => ({
   forkClaudeSessionMock: vi.fn(),
@@ -189,6 +189,7 @@ it("passes the canonical protocol suite against the scripted claude session", as
       zeroWorkPromptInput: [
         { type: "text", text: ZERO_WORK_PROMPT_TEXT, mentions: [] },
       ],
+      turnSetupOptions: { envVars: { CONFORMANCE_SETTING: "changed" } },
     },
     timeoutMs: 10_000,
   });
@@ -215,6 +216,7 @@ it("passes the canonical protocol suite against the scripted claude session", as
     "events/schema-valid": "pass",
     "item/opens-before-delta": "pass",
     "stop/release-not-interrupted": "pass",
+    "stop/nothing-after-result": "pass",
     "session/resume-identity": "pass",
     "session/resume-id-uniqueness": "pass",
     "session/fork-identity": "pass",

@@ -624,6 +624,7 @@ function toThreadListEntryResponseFromLatestSession(
     }),
     hasPendingInteraction: args.thread.hasPendingInteraction,
     workEnvironmentIds: args.workEnvironmentIds,
+    model: args.thread.modelOverride ?? args.thread.lastModel,
     runtime: resolveThreadRuntimeStateFromLatestSession({
       environmentHostId: args.thread.environmentHostId,
       failure: args.thread.failureKind,

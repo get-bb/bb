@@ -1,10 +1,18 @@
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@bb/shared-ui/button";
+import { invalidateTerminals } from "@/hooks/cache-owners/terminal-cache-owner";
 import type { MarkdownPreviewLinkHandler } from "@/components/ui/markdown-link";
 import {
   SHORT_LIVED_STATUS_DELAY_MS,
   useSustainedFlag,
 } from "@/hooks/useSustainedFlag";
-import { TerminalHost } from "./TerminalHost";
+import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
+import {
+  TerminalHost,
+  TerminalMissing,
+  TERMINALS_PLUGIN_ID,
+} from "./TerminalHost";
 import type { ThreadTerminalController } from "./useThreadTerminalController";
 
 interface ThreadTerminalContentProps {
@@ -15,6 +23,23 @@ interface ThreadTerminalContentProps {
   onOpenLink?: MarkdownPreviewLinkHandler;
   onRetryStart: () => void;
   onSelectionAddToChat?: (text: string) => void;
+}
+
+function TerminalsFailed() {
+  const isOff = usePluginShellSummary().data?.some(
+    ({ id, enabled }) => id === TERMINALS_PLUGIN_ID && !enabled,
+  );
+  const queryClient = useQueryClient();
+  useEffect(
+    () => (isOff ? () => invalidateTerminals(queryClient) : undefined),
+    [isOff, queryClient],
+  );
+  if (isOff) return <TerminalMissing />;
+  return (
+    <div className="flex h-full items-center justify-center px-4 text-center text-sm text-destructive-text">
+      Failed to load terminals.
+    </div>
+  );
 }
 
 export function ThreadTerminalContent({
@@ -66,11 +91,7 @@ export function ThreadTerminalContent({
   }
 
   if (controller.hasTerminalQueryError) {
-    return (
-      <div className="flex h-full items-center justify-center px-4 text-center text-sm text-destructive-text">
-        Failed to load terminals.
-      </div>
-    );
+    return <TerminalsFailed />;
   }
 
   if (!controller.activeSession) {

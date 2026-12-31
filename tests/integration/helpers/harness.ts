@@ -41,6 +41,7 @@ import {
 import { createTestAiServices } from "../../../apps/server/test/helpers/ai-services.js";
 import { PendingInteractionLifecycle } from "../../../apps/server/src/services/interactions/pending-interactions.js";
 import { createMachineAuthService } from "../../../apps/server/src/services/machine-auth.js";
+import { createStoredTimelines } from "../../../apps/server/src/services/threads/stored-timelines.js";
 import { createThreadTokens } from "../../../apps/server/src/services/threads/thread-tokens.js";
 import {
   createProviderRegistryService,
@@ -70,6 +71,9 @@ import { createProjectSkillIndexCache } from "../../../apps/server/src/services/
 import { createProviderLiveCommandsCache } from "../../../apps/server/src/services/providers/provider-live-commands.js";
 import { createBbAppManagedConfigReloader } from "../../../apps/server/src/services/system/bb-app-managed-config.js";
 import { createNoopTelemetryService } from "../../../apps/server/src/services/system/telemetry.js";
+import { createTestAgentSkills } from "../../../apps/server/test/helpers/agent-skills.js";
+import { createTestPromptHistory } from "../../../apps/server/test/helpers/prompt-history.js";
+import { createTestSkillRegistry } from "../../../apps/server/test/helpers/skill-registry.js";
 import { createTestTerminalSessions } from "../../../apps/server/test/helpers/terminals.js";
 import { TerminalShells } from "../../../apps/server/src/services/terminals/terminal-shells.js";
 import type {
@@ -276,6 +280,7 @@ async function startIntegrationServer(
     logger: testLogger,
   });
   const telemetry = createNoopTelemetryService();
+  const agentSkills = createTestAgentSkills(testLogger);
   const skillTreeRegistry = new SkillTreeRegistry();
   const providerRegistry = createProviderRegistryService({});
   await registerFirstPartyProviders(providerRegistry);
@@ -296,6 +301,7 @@ async function startIntegrationServer(
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -337,6 +343,7 @@ async function startIntegrationServer(
         pendingInteractions,
         pluginHostArtifacts,
         providerRegistry,
+        agentSkills,
         skillTreeRegistry,
         telemetry,
         terminalSessions,
@@ -387,8 +394,18 @@ async function startIntegrationServer(
     threadTokens,
     pendingInteractions,
     sharedPorts,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
+    skillRegistry: createTestSkillRegistry(),
+    promptHistory: createTestPromptHistory(db),
+    storedTimelines: createStoredTimelines({
+      config,
+      db,
+      hub,
+      logger: testLogger,
+      providerRegistry,
+    }),
     terminalSessions,
     terminalShells,
     walCheckpointer,

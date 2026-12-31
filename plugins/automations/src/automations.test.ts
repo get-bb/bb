@@ -16,11 +16,13 @@ import Database from "better-sqlite3";
 import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  experimental_createDescendantPipe,
-  experimental_createProcessLifeline,
-  experimental_trackChildProcesses,
-  makeThreadResponse,
   startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import {
+  createDescendantPipe,
+  createProcessLifeline,
+  trackChildProcesses,
+  makeThreadResponse,
 } from "@get-bb/plugin/testing";
 import { type PluginCliRegistration } from "@get-bb/plugin-sdk";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -967,6 +969,7 @@ describe("automation data access", () => {
           pluginDataDir: "/tmp",
           serverHostId: "host_server",
           scriptRuns: createScriptRunScope(),
+          signal: new AbortController().signal,
           now: 1000,
         },
       );
@@ -2254,7 +2257,7 @@ describe("script process containment", () => {
       const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-worker-"));
       const scriptDir = automationScriptDir(pluginDataDir, "auto_worker");
       const release = join(pluginDataDir, "release");
-      const lifeline = await experimental_createProcessLifeline();
+      const lifeline = await createProcessLifeline();
       try {
         await mkdir(scriptDir, { recursive: true });
         await writeFile(
@@ -2301,8 +2304,8 @@ describe("script process containment", () => {
     skip,
   }) => {
     skip(process.platform === "win32", BASH_SCRIPT_RUNS_ARE_POSIX_ONLY);
-    const lifeline = await experimental_createProcessLifeline();
-    const children = experimental_trackChildProcesses();
+    const lifeline = await createProcessLifeline();
+    const children = trackChildProcesses();
     const host = createFakePluginHost({
       pluginId: "automations",
       sdk: {
@@ -2423,7 +2426,7 @@ describe("script process containment", () => {
     );
     const scriptDir = automationScriptDir(pluginDataDir, "auto_timeout");
     await mkdir(scriptDir, { recursive: true });
-    const descendant = await experimental_createDescendantPipe();
+    const descendant = await createDescendantPipe();
     await writeFile(
       join(scriptDir, "script.sh"),
       `sleep 30 > "${descendant.path}" &\nchild_pid=$!\nwait $child_pid\n`,

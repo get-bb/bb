@@ -11,7 +11,7 @@ bb.events.on("experimental_environment.removed", ({ removal }) => { ... });
 bb.events.on("experimental_host.deleted", ({ host }) => { ... });
 bb.events.on("thread.created", ({ thread }) => { ... });
 bb.events.on("thread.active", ({ thread }) => { ... });
-bb.events.on("thread.idle", ({ thread, lastAssistantText }) => { ... });   // lastAssistantText: final root reply of the latest turn, or null
+bb.events.on("thread.idle", ({ thread, lastAssistantText, quiet }) => { ... });   // lastAssistantText: final root reply of the latest turn, or null; quiet: true for an agent-only turn with no reply. Skip completion alerts for these.
 bb.events.on("thread.failed", ({ thread, error }) => { ... });             // error: string | null
 bb.events.on("thread.archived", ({ thread }) => { ... });
 bb.events.on("thread.unarchived", ({ thread }) => { ... });
@@ -127,7 +127,7 @@ Provider success does not guarantee the path was deleted. Delivery is
 ephemeral, so reconcile external state on startup, reconnect, and
 periodically.
 
-### bb.experimental_hooks — the dispatch checkpoint (Next: see backend-ui-lifecycle.md)
+### bb.experimental_hooks — the dispatch checkpoint
 
 **Hooks are questions core asks.** Core stops, hands your handler a context, and
 acts on what you return. `"thread.delete_finalize"` is in backend-sdk.md; this

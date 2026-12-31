@@ -28,21 +28,21 @@ async function writePlugin(files: Record<string, string>): Promise<string> {
 }
 
 describe("findPluginSdkInstallImports", () => {
-  it("keeps all Next value helpers on a reachable edge and ignores types", async () => {
+  it("names each import once for a file that an entry reaches, and ignores types", async () => {
     const dir = await writePlugin({
       "host.ts": 'export * from "./adapter.js";',
       "adapter.ts": [
-        'import { type Context, defineRemote as remote } from "@get-bb/plugin-sdk/next";',
-        'export { defineHostPlugin } from "@get-bb/plugin-sdk/next";',
+        'import { bridge } from "@get-bb/plugin-sdk/provider-bridge";',
+        'export { other } from "@get-bb/plugin-sdk/provider-bridge";',
       ].join("\n"),
-      "app.tsx": 'import type { AppContext } from "@get-bb/plugin-sdk/next";',
+      "app.tsx":
+        'import type { Bridge } from "@get-bb/plugin-sdk/provider-bridge";',
     });
     expect(await findPluginSdkInstallImports(dir)).toEqual([
       {
         entry: "host",
         file: "adapter.ts",
-        specifier: "@get-bb/plugin-sdk/next",
-        nextHelpers: ["defineHostPlugin", "defineRemote"],
+        specifier: "@get-bb/plugin-sdk/provider-bridge",
       },
     ]);
   });

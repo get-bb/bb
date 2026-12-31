@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { pluginSettingsViewQueryOptions } from "@/hooks/queries/plugin-management-queries";
-import type { PluginSettingsEntry } from "./plugin-settings-entries";
-import type { PluginSettingSearchEntry } from "./settings-search";
+import type { PluginSettingsEntry } from "@/lib/plugin-settings-entries";
+import type { PluginSettingSearchEntry } from "@/settings-frame/settings-search";
 
 interface UsePluginSettingSearchArgs {
   enabled: boolean;

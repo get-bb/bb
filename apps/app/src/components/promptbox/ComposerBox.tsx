@@ -181,6 +181,7 @@ export interface PromptBoxSubmissionConfig extends Omit<
   "enter" | "modifier" | "showModifierInMenu"
 > {
   onModifierSubmit?: (extras?: ComposerSubmitExtras) => void | Promise<void>;
+  canModifierSubmit?: (hasInput: boolean) => boolean;
   queuesDraft?: boolean;
   swapSubmitActions?: boolean;
   showModifierSubmitAction?: boolean;
@@ -488,42 +489,56 @@ function useComposerRendererHostApi({
     }
     previousAttachmentPathsRef.current = paths;
   }, [draftAttachments]);
-  const inputSubmission = composerSubmission(submission, onSubmit);
-  const hostState = useStableComposerHostState(
-    composerHostState({
+  const resolveSubmission = (current: PromptDraftState) => {
+    const hasInput =
+      current.text.trim().length > 0 || current.attachments.length > 0;
+    const { canModifierSubmit, ...config } = submission ?? {};
+    if (canModifierSubmit?.(hasInput) === false) {
+      config.onModifierSubmit = undefined;
+      if (config.swapSubmitActions) config.disabled = true;
+    }
+    const inputSubmission = composerSubmission(config, onSubmit);
+    const state = composerHostState({
       submission: inputSubmission,
       attachments: attachments ?? {},
       voiceState: voice?.state ?? null,
-      hasInput: draft.text.trim().length > 0 || draft.attachments.length > 0,
-    }),
-  );
-  const submitForPlugin =
-    (state: ComposerHostState) =>
-    async ({ mode, ...extras }: ComposerEditorSubmission) => {
-      if (host?.sendsOnEnter !== true) {
-        throw new Error("This composer cannot submit programmatically.");
-      }
-      const current = host.getCurrent();
-      if (
-        current.text.trim().length === 0 &&
-        current.attachments.length === 0
-      ) {
-        throw new Error("Type a message first.");
-      }
-      const onModifierSubmit = submission?.onModifierSubmit;
-      const runsSteer =
-        mode === "steer-if-active"
-          ? onModifierSubmit !== undefined
-          : mode === "enter" && submission?.swapSubmitActions === true;
-      const run = runsSteer ? onModifierSubmit : onSubmit;
-      if (run === undefined || state.isSubmittingBlocked) {
-        throw new Error(
-          state.submittingBlockedReason ??
-            "This composer can't submit right now.",
-        );
-      }
-      await run(extras);
+      hasInput,
+    });
+    return {
+      inputSubmission,
+      state,
+      hasInput,
+      onModifierSubmit: config.onModifierSubmit,
     };
+  };
+  const { inputSubmission, state: renderedState } = resolveSubmission(draft);
+  const hostState = useStableComposerHostState(renderedState);
+  const submitForPlugin = async ({
+    mode,
+    ...extras
+  }: ComposerEditorSubmission) => {
+    if (host?.sendsOnEnter !== true) {
+      throw new Error("This composer cannot submit programmatically.");
+    }
+    const { hasInput, state, onModifierSubmit } = resolveSubmission(
+      host.getCurrent(),
+    );
+    if (!hasInput) {
+      throw new Error("Type a message first.");
+    }
+    const runsSteer =
+      mode === "steer-if-active"
+        ? onModifierSubmit !== undefined
+        : mode === "enter" && submission?.swapSubmitActions === true;
+    const run = runsSteer ? onModifierSubmit : onSubmit;
+    if (run === undefined || state.isSubmittingBlocked) {
+      throw new Error(
+        state.submittingBlockedReason ??
+          "This composer can't submit right now.",
+      );
+    }
+    await run(extras);
+  };
   const boxHost = useMemo<PluginComposerHost>(
     () => ({
       ...(host ?? {
@@ -579,7 +594,7 @@ function useComposerRendererHostApi({
         ...editor,
         state: { ...hostState, layout: editor.state.layout },
         submit: (submission: ComposerEditorSubmission) =>
-          submitForPluginRef.current(hostState)(submission),
+          submitForPluginRef.current(submission),
       };
       publishComposerEditorBridge(key, bridge);
       return () => clearComposerEditorBridge(key, bridge);

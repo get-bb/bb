@@ -1,7 +1,4 @@
-import {
-  resolveHostEnvironment,
-  mergeHostAndProviderEnvironment,
-} from "../hosts/host-environment.js";
+import { mergeHostAndProviderEnvironment } from "../hosts/host-environment.js";
 import { THREAD_TOKEN_ENV_NAME } from "@bb/config/app-surface";
 import { getEnvironment, getHost, getProject } from "@bb/db";
 import { PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS } from "@get-bb/plugin-sdk/internal/host-policy";
@@ -29,8 +26,8 @@ import {
   getPluginSkillRootContributions,
   resolvePluginAgentConfiguration,
   resolvePluginMcpServers,
-  resolvePluginProviderEnv,
 } from "../plugins/plugin-agent-contributions.js";
+import { resolveProviderEnvironment } from "../providers/provider-environment.js";
 import { resolveSkillCatalog } from "../skills/skill-catalog.js";
 import { discoverPluginSkillIds } from "../skills/injected-skills.js";
 import { UPDATE_ENVIRONMENT_DIRECTORY_TOOL } from "./thread-environment-directory.js";
@@ -344,20 +341,14 @@ export async function resolveThreadRuntimeCommandConfig(
   const mcpServers = await resolvePluginMcpServers({ context: pluginContext });
   markTurnTraceSpan("runtimeConfig.pluginConfig");
   const contributedEnv = mergeHostAndProviderEnvironment(
-    mergeHostAndProviderEnvironment(
-      await resolveHostEnvironment(deps, {
-        hostId: host.id,
+    await resolveProviderEnvironment(deps, {
+      providerId: args.thread.providerId,
+      scope: {
+        threadId: args.thread.id,
         projectId: project.id,
-      }),
-      await resolvePluginProviderEnv({
-        providerId: args.thread.providerId,
-        context: {
-          threadId: args.thread.id,
-          projectId: project.id,
-          hostId: host.id,
-        },
-      }),
-    ),
+        hostId: host.id,
+      },
+    }),
     [
       {
         name: THREAD_TOKEN_ENV_NAME,
@@ -371,6 +362,9 @@ export async function resolveThreadRuntimeCommandConfig(
   markTurnTraceSpan("runtimeConfig.env");
   const injectedSkillSources = (
     await resolveSkillCatalog(deps, {
+      threadId: args.thread.id,
+      projectId: args.thread.projectId,
+      providerId: args.thread.providerId,
       projectSkillSources: workspaceAgentContext.projectSkillSources,
       sharedSkillSources: workspaceAgentContext.sharedSkills.runtimeSources,
       pluginSkillSelections: conditionalConfiguration.selectedSkillIdsByPlugin,

@@ -1,5 +1,4 @@
-import { useSettings } from "@get-bb/plugin/ui";
-import { Environments, type Live } from "@get-bb/plugin";
+import { Shell, Environments, type Live } from "@get-bb/plugin";
 import {
   useObserve,
   useObserveKeys,
@@ -13,7 +12,7 @@ import {
   createGitWorkspacesHook,
   type GitStatusKeyedQuery,
 } from "../status-state.js";
-import { Git } from "../rpc-contract.js";
+import { GitService } from "../rpc-contract.js";
 import {
   GIT_SHOW_CHANGES_SETTING,
   GIT_SHOW_COMMIT_BUTTON_SETTING,
@@ -23,7 +22,7 @@ import {
 const NO_KEYS: readonly string[] = [];
 
 const useGitStatusQuery: GitStatusKeyedQuery = ({ keys, enabled }) => {
-  const { status } = useService(Git);
+  const { status } = useService(GitService);
   const { data, error, loading } = useObserveKeys(
     status,
     enabled ? keys : NO_KEYS,
@@ -48,15 +47,16 @@ export function useGitStatusRows(environmentIds: readonly string[]) {
 }
 
 export function useGitOtherRepoChanges(environmentIds: readonly string[]) {
-  return useObserveKeys(useService(Git).otherRepoChanges, environmentIds).data;
+  return useObserveKeys(useService(GitService).otherRepoChanges, environmentIds)
+    .data;
 }
 
 export function useShowGitChanges(): boolean {
-  return useSettings().values?.[GIT_SHOW_CHANGES_SETTING] === true;
+  return Shell.useSettings().values?.[GIT_SHOW_CHANGES_SETTING] === true;
 }
 
 export function useShowCommitButton(): boolean {
-  return useSettings().values?.[GIT_SHOW_COMMIT_BUTTON_SETTING] === true;
+  return Shell.useSettings().values?.[GIT_SHOW_COMMIT_BUTTON_SETTING] === true;
 }
 
 export interface GitEnvironmentDetails {
@@ -104,9 +104,9 @@ export function useGitRead<T>(read: Live<T> | undefined): {
 }
 
 export function useGitRepos(environmentId: string | null, enabled = true) {
-  const { repos } = useService(Git);
+  const { repos } = useService(GitService);
   return useGitRead(
-    enabled && environmentId !== null ? repos({ environmentId }) : undefined,
+    enabled && environmentId !== null ? repos(environmentId) : undefined,
   ).data?.repos;
 }
 
@@ -124,10 +124,10 @@ export function useGitViewed(args: {
   enabled: boolean;
 }) {
   const { environmentId, target, paths, enabled } = args;
-  const { viewed } = useService(Git);
+  const { viewed } = useService(GitService);
   return useGitRead(
     enabled && environmentId !== null && target !== undefined
-      ? viewed({ environmentId, target, paths: [...paths].sort() })
+      ? viewed(environmentId, { target, paths: [...paths].sort() })
       : undefined,
   );
 }
@@ -144,11 +144,10 @@ export function useGitBranches(args: {
     args.query.trim(),
     BRANCH_SEARCH_DEBOUNCE_MS,
   );
-  const git = useService(Git);
+  const git = useService(GitService);
   const branches = useGitRead(
     args.enabled && args.environmentId !== null
-      ? git.branches({
-          environmentId: args.environmentId,
+      ? git.branches(args.environmentId, {
           ...(trimmed === "" ? {} : { query: trimmed }),
           ...(args.selectedBranch === undefined
             ? {}

@@ -4,18 +4,28 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderAlone,
   screen,
 } from "@testing-library/react";
 import type { ThreadQueuedMessage } from "@bb/domain";
 import { makeThreadQueuedMessage } from "@bb/test-helpers/domain-fixtures";
-import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   LazyQueuedMessagesList,
   QueuedMessagesPendingCard,
 } from "./LazyQueuedMessagesList";
 import { settleLazyModules } from "@/test/lazy-modules";
+
+const render = (ui: ReactElement) =>
+  renderAlone(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        {children}
+      </QueryClientProvider>
+    ),
+  });
 
 const mocks = vi.hoisted(() => ({ imported: vi.fn() }));
 

@@ -1,5 +1,8 @@
 import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type Db,

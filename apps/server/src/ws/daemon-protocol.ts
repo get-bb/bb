@@ -1,7 +1,9 @@
 import { reportEnvironmentHookProgress } from "../services/environments/environment-hooks.js";
 import { syncDesktopBrowserTabs } from "../services/desktop-browsers.js";
-import { heartbeatSession, recordSessionRoute } from "@bb/db";
+import { getExperiments, heartbeatSession, recordSessionRoute } from "@bb/db";
 import {
+  DAEMON_EVENT_SOCKET_CONCURRENCY,
+  DAEMON_EVENT_SOCKET_LIMIT,
   HOST_DAEMON_WS_RESUME_REJECTED_CLOSE_CODE,
   HOST_DAEMON_WS_SHUTDOWN_CLOSE_REASON,
   hasHostDaemonWebSocketProtocol,
@@ -57,6 +59,7 @@ interface DaemonSocket {
 interface DaemonSocketMessageArgs {
   hostId: string;
   message: unknown;
+  postBatch?: (requestId: string, groups: string) => Promise<Response>;
   sessionId: string;
   socket: DaemonSocket;
 }
@@ -161,13 +164,35 @@ export function createDaemonSocketEvents(
     "handleHostSignal" | "handleHostWorkerExit" | "handleHostWorkerOutput"
   >,
   serverMove?: Pick<ServerMoveCoordinator, "handleProgress">,
+  postBatch?: (requestId: string, groups: string) => Promise<Response>,
 ): DaemonSocketEvents {
   let channel: DaemonChannel | null = null;
+  let enabled: boolean | undefined;
+  let unsubscribe: (() => void) | undefined;
+  const watchPolicy = (current: DaemonChannel) => {
+    if (!postBatch) return;
+    const refresh = () => {
+      if (deps.hub.getDaemonSessionSocket(target.sessionId) !== current) return;
+      const next = getExperiments(deps.db).connectWebSockets;
+      if (enabled === next) return;
+      enabled = next;
+      current.send(JSON.stringify({ type: "events.policy", enabled }));
+    };
+    refresh();
+    unsubscribe = deps.hub.onChangedMessage((message) => {
+      if (
+        message.entity === "system" &&
+        message.changes.includes("config-changed")
+      )
+        refresh();
+    });
+  };
   return {
     onOpen: (socket) => {
       if (target.kind === "open") {
         channel = new DaemonChannel(socket);
         onDaemonSocketOpen(deps, { ...target, socket: channel });
+        watchPolicy(channel);
         return;
       }
       if (
@@ -188,6 +213,7 @@ export function createDaemonSocketEvents(
       channel = target.channel;
       channel.resume(socket, target.resumeFrom);
       onDaemonSocketResumed(deps, target);
+      watchPolicy(channel);
     },
     onMessage: (socket, raw) => {
       const received = channel?.receive(socket, raw);
@@ -199,6 +225,7 @@ export function createDaemonSocketEvents(
         {
           hostId: target.hostId,
           message: received.message,
+          postBatch: enabled ? postBatch : undefined,
           sessionId: target.sessionId,
           socket: channel,
         },
@@ -207,6 +234,7 @@ export function createDaemonSocketEvents(
       );
     },
     onClose: (socket, reason) => {
+      unsubscribe?.();
       if (channel === null) {
         return;
       }
@@ -234,6 +262,7 @@ const LEASE_RENEWAL_INTERVAL_MS = LEASE_TIMEOUT_MS - 2 * HEARTBEAT_INTERVAL_MS;
 export const SERVER_MOVE_FENCED_DAEMON_MESSAGE_TYPES: ReadonlySet<
   HostDaemonDaemonWsMessage["type"]
 > = new Set([
+  "events.submit",
   "environment-metadata-change",
   "desktop-browser.changed",
   "plugin-host.signal",
@@ -286,6 +315,8 @@ export function onDaemonSocketOpen(
   });
 }
 
+const pendingPosts = new WeakMap<DaemonSocket, number>();
+
 export function onDaemonSocketMessage(
   deps: WorkSessionDeps & Pick<AppDeps, "sharedPorts" | "terminalShells">,
   args: DaemonSocketMessageArgs,
@@ -334,6 +365,58 @@ export function onDaemonSocketMessage(
             session.leaseExpiresAt + 1,
           ),
         );
+      }
+      if (message.type === "events.submit") {
+        const { socket, postBatch } = args;
+        const active = pendingPosts.get(socket) ?? 0;
+        if (deps.hub.getDaemonSessionSocket(session.id) !== socket) {
+          socket.close(1008, "stale-session");
+          return;
+        }
+        const reply = (status: number, body: string) =>
+          socket.send(
+            JSON.stringify({
+              type: "events.result",
+              requestId: message.requestId,
+              status,
+              body,
+            }),
+          );
+        const unavailable = () =>
+          reply(
+            503,
+            JSON.stringify({
+              code: "busy",
+              message: "Event socket unavailable",
+              retryable: true,
+            }),
+          );
+        if (
+          !postBatch ||
+          active >= DAEMON_EVENT_SOCKET_CONCURRENCY ||
+          Buffer.byteLength(message.groups) > DAEMON_EVENT_SOCKET_LIMIT ||
+          isServerMoveSnapshotFenced(deps.db)
+        ) {
+          unavailable();
+          return;
+        }
+        pendingPosts.set(socket, active + 1);
+        void postBatch(message.requestId, message.groups)
+          .then(async (response) => {
+            const body = await response.text();
+            if (
+              body.length > 131_072 ||
+              (response.status !== 200 && response.status < 400)
+            )
+              return unavailable();
+            reply(response.status, body);
+          })
+          .catch(() => unavailable())
+          .catch(() => socket.close(1011, "event-delivery"))
+          .finally(() => {
+            pendingPosts.set(socket, (pendingPosts.get(socket) ?? 1) - 1);
+          });
+        return;
       }
       if (
         isServerMoveSnapshotFenced(deps.db) &&

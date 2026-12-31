@@ -1,4 +1,8 @@
-import type { BbPluginApi, PluginSettingDescriptor } from "@get-bb/plugin-sdk";
+import type {
+  BbPluginApi,
+  PluginInteractionResult,
+  PluginSettingDescriptor,
+} from "@get-bb/plugin-sdk";
 import type {
   Caller,
   Cleanup,
@@ -81,8 +85,16 @@ type Base<
   onSettingsChange(listener: () => void | Promise<void>): () => void;
   /** Listen to an event, or answer a hook, of a service you inject. */
   readonly on: On<D>;
+  /** The same as `on`, but only for the first time. */
+  readonly once: On<D>;
   /** Start work once this version is live, and clean it up when it stops. */
   effect(start: () => Cleanup | void): void;
+  /**
+   * Run something as this plugin itself. What you do during a call has the rights
+   * of whoever called, and so does what you start then, such as a timer. Use this
+   * for work whose result several people share, and check who gets the result.
+   */
+  ownWork<T>(run: () => T): T;
   /** Follow services from `optional`. The setup runs each time all of them are available. */
   inject<const E extends readonly O[number][]>(
     services: E,
@@ -95,6 +107,7 @@ export type ChildContext<D extends readonly Service[]> = Injected<
 > & {
   readonly signal: AbortSignal;
   readonly on: On<D>;
+  readonly once: On<D>;
   effect(start: () => Cleanup | void): void;
 };
 export type ServerContext<
@@ -181,11 +194,8 @@ export {
   experimental_getRelativeHostPath as getRelativeHostPath,
   experimental_isHostPathWithin as isHostPathWithin,
   experimental_joinHostPath as joinHostPath,
-  experimental_matchFileName as matchFileName,
   experimental_normalizeHostPath as normalizeHostPath,
   experimental_resolveHostPath as resolveHostPath,
-  experimental_sliceUtf16Head as sliceUtf16Head,
-  experimental_threadDisplayTitle as threadDisplayTitle,
   type MessageDispatchHookDecision as DispatchDecision,
   type PluginAgentToolResult as AgentToolResult,
   type PluginTurnFailedEvent as TurnFailedEvent,
@@ -216,14 +226,11 @@ export type {
   PluginDispatchInput as DispatchInput,
   PluginHttpAuthMode as HttpAuthMode,
   PluginHttpHandler as HttpHandler,
-  PluginHttpRouteOptions as HttpRouteOptions,
   PluginInteractionCancelReason as InteractionCancelReason,
   PluginInteractionDescription as InteractionDescription,
   PluginInteractionRequest as InteractionRequest,
-  PluginInteractionResult as InteractionResult,
   PluginLogger as Logger,
   PluginMentionItem as MentionItem,
-  PluginMentionSearchContext as MentionSearchContext,
   PluginMentionTrigger as MentionTrigger,
   PluginProviderActiveTurnDisplay as ProviderActiveTurnDisplay,
   PluginProviderCapabilities as ProviderCapabilities,
@@ -235,7 +242,6 @@ export type {
   PluginProviderModelCatalogScope as ProviderModelCatalogScope,
   PluginProviderNativeRootEntry as ProviderNativeRootEntry,
   PluginProviderNativeRoots as ProviderNativeRoots,
-  PluginProviderOptionDescriptor as ProviderOptionDescriptor,
   PluginProviderOptionsContext as ProviderOptionsContext,
   PluginProviderPermissionMode as ProviderPermissionMode,
   PluginProviderReasoningLevel as ProviderReasoningLevel,
@@ -243,7 +249,14 @@ export type {
   PluginRowLabels as RowLabels,
   PluginRowPresentation as RowPresentation,
   PluginSettingValue as SettingValue,
-  MessageDispatchHookContext as DispatchContext,
   PluginThreadSettledEvent as ThreadSettledEvent,
 } from "@get-bb/plugin-sdk";
-export type { ProviderDeclaration } from "@get-bb/plugin-sdk/internal/graph-types";
+export type {
+  DispatchContext,
+  HttpRouteOptions,
+  MentionSearchContext,
+  ProviderDeclaration,
+  ProviderOptionDescriptor,
+} from "@get-bb/plugin-sdk/internal/graph-types";
+
+export type InteractionResult = Plain<PluginInteractionResult>;

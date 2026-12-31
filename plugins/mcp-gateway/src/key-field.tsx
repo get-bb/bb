@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Ui } from "@get-bb/plugin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,7 +76,7 @@ export function KeyField({
           disabled={disabled}
           onClick={() => setShown((current) => !current)}
         >
-          <Icon name={shown ? "EyeOff" : "Eye"} className="size-4" />
+          <Ui.Icon name={shown ? "EyeOff" : "Eye"} className="size-4" />
         </Button>
       </div>
     </div>
@@ -144,7 +144,7 @@ export function KeyArea({
           disabled={disabled}
           onClick={() => setShown((current) => !current)}
         >
-          <Icon name={shown ? "EyeOff" : "Eye"} className="size-4" />
+          <Ui.Icon name={shown ? "EyeOff" : "Eye"} className="size-4" />
         </Button>
       </div>
     </div>

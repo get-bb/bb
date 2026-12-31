@@ -287,14 +287,6 @@ describe("stdio host runtime", () => {
     expect(host.sessions()).toEqual([]);
   });
 
-  it("refuses more processes than the machine allows", async () => {
-    const host = runtime({ maxProcesses: 1 });
-    await start(host, launch());
-    await expect(start(host, launch(), {}, "session_2")).rejects.toThrow(
-      /already runs 1/u,
-    );
-  });
-
   it("kills processes left behind by an earlier worker", async () => {
     const directory = tempDir();
     const pidFile = join(directory, "processes.json");

@@ -131,20 +131,19 @@ function* serializeTranscript(entries: SessionStoreEntry[]): Generator<string> {
   }
 }
 
-export async function readClaudeForkBoundary(
+export function readClaudeSessionMetadata(
   configDirectory: string,
   sessionId: string,
-): Promise<string | null> {
-  const found = await firstProjectWithSession(
+): Promise<{ forkBoundary: string | null } | null> {
+  return firstProjectWithSession(
     join(configDirectory, "projects"),
     sessionId,
     async (transcript) => ({
-      boundary: await readForkBoundary(
+      forkBoundary: await readForkBoundary(
         transcript.readLines({ highWaterMark: TRANSCRIPT_READ_CHUNK_BYTES }),
       ),
     }),
   );
-  return found?.boundary ?? null;
 }
 
 async function firstProjectWithSession<T>(

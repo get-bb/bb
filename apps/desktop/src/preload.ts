@@ -16,6 +16,10 @@ import {
 } from "@bb/host-daemon-contract";
 import { z } from "zod";
 import {
+  BB_DESKTOP_GET_WINDOW_SERVER_URL_CHANNEL,
+  isBbServerPage,
+} from "./desktop-window-trust.js";
+import {
   bbDesktopBrowserEvaluateResultSchema,
   bbDesktopBrowserFindResultSchema,
   bbDesktopBrowserOpenTabRequestSchema,
@@ -691,4 +695,12 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
 void invokeDesktopInfo(BB_DESKTOP_GET_INFO_CHANNEL);
 void invokeDesktopWindowState();
 
-contextBridge.exposeInMainWorld("bbDesktop", bbDesktopApi);
+const windowServerUrl: unknown = ipcRenderer.sendSync(
+  BB_DESKTOP_GET_WINDOW_SERVER_URL_CHANNEL,
+);
+if (
+  typeof windowServerUrl === "string" &&
+  isBbServerPage({ pageUrl: location.href, serverUrl: windowServerUrl })
+) {
+  contextBridge.exposeInMainWorld("bbDesktop", bbDesktopApi);
+}

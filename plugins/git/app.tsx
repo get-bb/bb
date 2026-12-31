@@ -1,5 +1,9 @@
 import {
+  Device,
+  Ui,
+  Workspace,
   Environments,
+  Hosts,
   Navigate,
   Shell,
   Threads,
@@ -12,9 +16,9 @@ import {
   lazy,
   THREAD_INFO_ROW_GROUPS,
   THREAD_INFO_SECTION_GROUPS,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { GIT_DIFF_TAB_ID, GitDiff } from "./contract.js";
-import { Git } from "./rpc-contract.js";
+import { GitService } from "./rpc-contract.js";
 import { GitChangesContextCardRow } from "./ui/context-card/GitChangesContextCardRow.js";
 import { WorktreesContextCardSection } from "./ui/context-card/WorktreesContextCardSection.js";
 import { WorktreesInfoSection } from "./ui/info/WorktreesInfoSection.js";
@@ -56,7 +60,18 @@ const DiffTab = lazy(() =>
 );
 
 export default definePlugin({
-  inject: [Environments, Git, Navigate, Shell, Threads, ThreadsView],
+  inject: [
+    Device,
+    Ui,
+    Workspace,
+    Environments,
+    GitService,
+    Hosts,
+    Navigate,
+    Shell,
+    Threads,
+    ThreadsView,
+  ],
   provides: [GitDiff],
   apply(ctx) {
     registerGit(ctx.shell, ctx.threadsView);

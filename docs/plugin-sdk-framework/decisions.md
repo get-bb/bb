@@ -1,38 +1,25 @@
-# Plugin SDK decisions
+# Plugin API decisions
 
-`@get-bb/plugin` is the plugin API. It replaces the `/next` preview, which
-stays only so that plugins built with it keep running. Decisions 1 to 6 were
-made for the preview. They still hold, except where 7 to 14 say otherwise.
+bb has two plugin APIs. `@get-bb/plugin` is the new one. V1 is the `bb.*` API
+in `@get-bb/plugin-sdk`, and it keeps working.
 
-Use these decisions when planning a migration, not just when reviewing its
-code. A reference to a V1 method tells us **which behavior to preserve**,
-not which name to add to Next. See [authoring](authoring.md) for examples
-and [parity](../plugin-sdk-parity.md) for how to read the inventory.
+An earlier preview of the new API was part of `@get-bb/plugin-sdk`. It was
+removed in December 2026, before any plugin outside bb used it. Decisions 1 to
+6 were made for that preview. They still hold, except where a later decision
+says otherwise.
 
-If a proposal conflicts with a decision, flag the conflict and get agreement
-before changing direction. Record what supersedes it, why, and the checks
-for the new behavior in the same change. An old example or an unmapped row
-is not a reversal.
+Use these decisions when you plan a change, not only when you review its code.
+A V1 method tells you **which behavior to keep**, not which name the new API
+needs. The [authoring reference][reference] shows how the API reads.
 
-## Redesign review (BB-204)
+If a proposal conflicts with a decision, say so and get agreement before you
+change direction. In the same change, record what replaces the decision, why,
+and which tests check the new behavior. An old example is not a reason to
+reverse a decision.
 
-The [proposed service graph](design.md) and [roadmap](roadmap.md) are
-design work, not a change to the current authoring API. The six decisions
-below still govern work on the current SDK. Record which changes are
-accepted and for which generation before implementing them. Link the
-checks below as they land. Do not silently reinterpret installed entries.
-
-| Current decision  | Proposed change for the new API                                                                                                                                                 | Evidence before adoption                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 1 · Services      | Keep RPC private. Replace owner-derived routing, explicit remote clients and discovery with injected contracts, selected providers and registries.                              | R2–R3 and R6: version matching, caller identity, replacement, rollback and no duplicate writes.             |
-| 2 · Grants        | Inject the whole public service for the runtime, including listeners. Reserve emit, hook dispatch and refresh for the provider. Keep existing narrower grants on old entries.   | R3–R4 and R8: reject untyped undeclared access and retired handles; show old listeners gain no new rights.  |
-| 3 · Intent        | Declare hooks and slots on the owning contract. Keep `ctx.on` and provider-defined decision order. Derive state refresh paths from the member and optional ID, not event names. | R4 and R7: dispatch ordering, scoped cleanup, `list/proj_123` across filters, reconnect and outlet removal. |
-| 4 · IDs           | Keep direct IDs; address a machine operation by host ID first.                                                                                                                  | R5: isolate calls and cancellation across two machines.                                                     |
-| 5 · Configuration | Prefer required settings and live changes. No new `ctx.status`.                                                                                                                 | R4 and R8: invalid values, waiting and V1 setup behavior.                                                   |
-| 6 · Compatibility | Keep the replay requirement. Evaluate a separate package and generation-aware adapters, not a version bump in place.                                                            | R8–R11: unmodified archives, installed upgrades, rollback and a separate release decision.                  |
-
-Sections 7 to 19 are an implementation of that design in `@get-bb/plugin`.
-They differ from the proposal in two places, which still need a decision:
+The [proposed service graph](design.md) and the [roadmap](roadmap.md) came
+before decisions 7 to 24. The API differs from the proposal in two places, which
+still need a decision:
 
 | Topic         | Proposal                                        | Implemented                                                                                   |
 | ------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -41,101 +28,90 @@ They differ from the proposal in two places, which still need a decision:
 
 ## 1. Provide services, not an RPC API
 
-Use one `defineService` contract. The owner uses `ctx.provide`; a known
-consumer injects the service and calls it directly. For example, migrate
-`bb.rpc.register` to service provision, **not** to `ctx.rpc.register`.
-The app can call `ctx.tally.add(input)` without constructing an RPC client.
+A plugin describes what it offers in one `defineService` contract and implements
+it with `ctx.provide`. A consumer injects the contract and calls it. So
+`bb.rpc.register` becomes a service, **not** `ctx.rpc.register`, and an app calls
+`useService(Tally).add(input)` without an RPC client.
 
-RPC is the transport. Explicitly declare which methods can cross a runtime
-boundary and validate their inputs and outputs. Keep local methods private.
-Use `ctx.remote.connect(service)` for an intentional remote call or
-`ctx.discover(service)` for unknown owners. Neither needs a second service
-definition. Never retry a failed local call over RPC: that could execute
-one command twice.
+RPC is only the transport. The kind of a member says whether it can leave the
+process, and a `local` member never does. bb checks inputs and outputs against
+the contract. Never send a failed local call again over RPC: that could run one
+command twice.
 
-**Checks:** [public API inventory tests][surface] and
-[service projection tests][services] cover the authoring surface, wire
-aliases, validation, caller identity and local versus remote calls.
+**Checks:** [contract tests][contract], [server entry tests][server].
 
-## 2. Grant only what the entry declares
+## 2. A plugin gets only what it declares
 
-Keep product services out of the base Context. Inject capabilities
-explicitly, including `legacy` during migration. Enforce grants at runtime
-as well as in TypeScript. A listener for `thread/beforePurge` gets neither
-thread commands nor the right to emit that event. A replaced plugin must
-not retain authority through a saved callback.
+`ctx` has no service that the entry did not list in `inject` or `optional`. bb
+enforces this when the plugin runs, not only in TypeScript. A listed service
+comes whole, with its events and hooks, and only its provider can emit, ask a
+hook or refresh. A version that was replaced must not keep any power through a
+saved callback.
 
-**Checks:** [untyped entry tests][grants] and [decision listener tests][listeners]
-exercise missing grants, owner retirement and failed activation.
+**Checks:** [server entry tests][server], [plugin graph tests][plugins].
 
-## 3. Distinguish calls, state and events
+## 3. Keep calls, state and events apart
 
-Call a service for an operation addressed to one owner. Use observable
-state for a value that must be correct after reconnect. Use `ctx.on` or
-`ctx.once` for occurrences, decisions and contributions; the owner controls
-delivery order and how answers count. Do not create a separate hooks
-namespace or use broadcast as discovery, a state store or a command bus.
+Call a method for an operation. Use state for a value that must be right after a
+reconnect. Use `ctx.on` or `ctx.once` for something that happened, and to answer
+a hook. The owner of a hook decides in which order plugins are asked and how the
+answers count. There is no separate place for hooks. Do not use an event to find
+other plugins, to store state or to send a command.
 
-Keep the original scope. A settings change belongs to its definition, a
-worker exit to its worker. Do not move those callbacks to a global event
-that loses the filter or outlives the owner.
+Keep the scope of a callback. When a machine's worker ends, that is an event of
+the service that it ran. A change of a setting is `ctx.onSettingsChange` of the
+plugin that owns the setting. Neither becomes a global event.
 
-**Checks:** the [dispatch inventory](dispatch-inventory.md) lists the
-scopes. [Resource change tests][changes] cover filtering and teardown;
-[dispatch tests][serial] compare ordering and stopping rules with Cordis.
+**Checks:** [server entry tests][server], [app service tests][app-services].
 
 ## 4. Pass resource IDs to operations
 
-For threads, projects, environments, hosts, providers and terminals,
-pass the ID first: `ctx.threads.send(id, input)` or
-`useObserve(ctx.threads.observe(id))`. Do not reintroduce `byId()` handles
-or keep two authoring styles. An ID is sufficient to address the resource;
-it is not a snapshot. Keep collection operations distinct when they read
-different data, such as workspace and per-thread queues.
+For threads, projects, environments, hosts, providers and terminals, pass the ID
+first: `ctx.threads.send(id, input)`, or `useObserve(threads.observe(id))` in a
+component. There are no `byId()` handles, and no second style. An ID says which
+resource you mean. It is not a snapshot of it. Keep calls apart that read
+different data, such as the queue of one thread and the queue of all threads.
 
-**Checks:** [public API inventory tests][surface] reject `byId`; the
-[resource replay and compiled consumers](regression.md) exercise both
-the migrated calls and the old bundle bindings.
+**Checks:** [server entry tests][server].
 
 ## 5. Keep configuration status on V1
 
-Do not add a Next `status` service to mirror `bb.status.needsConfiguration`.
-First evaluate settings validation and plugin-owned setup UI. Keep the V1
-path available where needed. An unmapped status row is not a request to
-expose another capability.
+There is no `status` service to match `bb.status.needsConfiguration`. A required
+setting makes the plugin wait (decision 11), and a plugin can draw its own setup
+UI. V1 plugins keep the old call.
 
-**Checks:** [identity and install tests][identity] verify the absence of
-`ctx.status` in both types and runtime. The [inventory tests][surface]
-also check the export and the V1 decision.
+**Checks:** [plugin graph tests][plugins].
 
-## 6. Prove compatibility, not just coverage
+## 6. Prove that old plugins still work
 
-Next is opt-in per entry. Keep V1 and already compiled bundles working;
-do not make authors recompile to prove compatibility. This does not require
-keeping obsolete preview syntax in new source. A migrated entry must
-preserve user-facing behavior except for explicitly approved changes.
-A mapped API or a passing typecheck alone cannot show that.
+V1 source and V1 bundles that are already built keep working, and nobody has to
+build again to stay compatible. A converted plugin keeps what its users see and
+do, except for changes that were approved. A finished list of names or a passing
+typecheck does not prove that.
 
-**Checks:** follow the [regression procedure](regression.md). Compare the
-same scenario before and after, assert the expected result independently,
-and run the archived bundles without rebuilding them. Include evidence
-and any remaining gaps in the PR. Check the [support matrix](compatibility.md)
-before changing loader, artifact or release policy.
+**Checks:** follow the [regression procedure](regression.md). Run the same
+scenario before and after, check the expected result on its own, and run the
+archived bundle without rebuilding it. Put the evidence and the remaining gaps in
+the PR. Read [compatibility](compatibility.md) before you change the loader, the
+built files or the release policy.
 
 ## 7. Ship the API as its own package
 
-New plugins import `@get-bb/plugin`, which starts at 1.0. The `/next` syntax
-gets no new features, and bundled plugins are not converted to it. V1 and
-preview entries run unchanged in `@get-bb/plugin-sdk` 0.x.
+`@get-bb/plugin` is the new API, and it starts at 1.0. Until it is stable, new
+plugins use V1: `bb plugin new` creates a V1 plugin, and
+`bb plugin new --preview-api` creates one on `@get-bb/plugin`. V1 entries run
+unchanged in `@get-bb/plugin-sdk` 0.x.
 
-This replaces "make `/next` stable". A new package gives the new API a clean
-version number without breaking the major check that every V1 plugin depends
-on. The [authoring reference][reference] documents it, `bb plugin new` creates
-it, and `bb plugin migrate --api` lists what to change in a V1 plugin.
+We chose a new package over a new path in the old one. It gives the new API a
+clean version number without breaking the major check that every V1 plugin
+depends on. The API still changes often, so a new plugin on it could break with
+the next update. The [authoring reference][reference] documents it, and
+`bb plugin migrate --api` lists what to change in a V1 plugin.
 
 **Checks:** [every V1 capability has a service][v1]; the [released
 contracts][contracts] of a major version must stay compatible with the current
-ones. Services in `@get-bb/plugin/experimental` are exempt from both promises.
+ones. Parts in `@get-bb/plugin/bb-only` are exempt, because bb refuses them in a
+plugin that was installed from elsewhere.
 
 ## 8. A contract is a value, and its ID says who owns it
 
@@ -167,6 +143,17 @@ being asked. An installed plugin needs the person to choose it. A service that
 bb core still implements accepts no outside provider at all, until its domain
 moves into a plugin.
 
+A UI service comes from the person's choice, then from the plugin that provides
+the owner's server service, then from the owner, then from the only plugin that
+offers it. So `bb plugin use tasks team-tasks` moves the UI too, and a plugin
+that stands by on the server has no UI. A plugin that replaces only UI is chosen
+in Settings → Appearance, stored with the other choices about the UI
+(`pluginPart.byName`), because the server does not know what an app entry
+provides. An entry that provides only services in use from others stands by. One
+that provides more runs, and its copy of the replaced service stays unused.
+
+bb takes the UI that uses a service off the screen before it stops the provider.
+
 **Checks:** [plugin graph tests][plugins], [AI services provider tests][ai].
 
 ## 10. Core services are rows in one table
@@ -185,6 +172,9 @@ the service through `ServiceGraph.follow` and a small port, as
 A plugin's `apply` runs before its version replaces the old one. `ctx.effect`
 starts only after that. An event emitted earlier is validated, held and sent
 once the version is live. An event from a version that has stopped is dropped.
+A stop cuts off the calls that are running. The cleanup of that version can still
+call bb's own services until it is done, because it may have to close or save
+something there. Another plugin may be gone by then, so calls to it fail.
 A setting change applies the plugin again unless the setting is `live: true`.
 A plugin saves only its own `live` settings (`ctx.saveSettings`), and `ctx.onSettingsChange` reports only those: saving any
 other one would stop the version that is saving it.
@@ -223,9 +213,9 @@ This replaces the first version of this decision, which checked the
 `package.json` range against the version of the package. That said nothing
 about another plugin's implementation.
 
-Only server services have a version. Core services follow the engine's version.
-A host or app service comes from the same package as its owner's server entry,
-and a call from an app entry alone is checked only by its schemas.
+Core services follow the engine's version. UI services are checked the same way
+in the app (decision 24). A machine service has a version too, but nothing waits
+for it: bb sends every machine the worker that belongs to the running plugin.
 
 **Checks:** [plugin graph tests][plugins]; [the version of a bundled service
 rises when its shape changes][service-versions].
@@ -280,6 +270,115 @@ it. That button is in core, so it works when no plugin runs.
 
 **Checks:** [safe mode tests][safe-mode], [notice tests][required].
 
+## 20. A plugin can own tables in bb's database
+
+A feature that lives in a plugin needs its rows next to bb's: to join them with
+threads, to save them in one transaction, and to lose them with their thread
+while the plugin is off. So bb keeps one database, and each table in it has one
+owner. The owner writes to it, and other plugins call a service of the owner.
+
+`Database.open(tables)` makes the tables from their Drizzle definitions and adds
+new columns and indexes. It never changes or removes a column, so an older
+version of bb can still read the table. A reference to one of bb's tables
+cascades or sets null, and has an index, so no plugin can stop or slow down the
+deletion of a thread.
+
+For now only the plugins that ship with bb can open tables. The rollback of an
+update restores a plugin's own files, and it does not restore shared tables yet.
+
+**Checks:** [table tests][tables], [a bundled plugin with tables][plugin-tables].
+
+## 21. A plugin can save its rows together with bb's change
+
+A plugin that records messages would lose one when bb stops between saving the
+message and telling the plugin. `ctx.on("thread-writes/messageSent")` runs while
+bb saves, in the same transaction, so both are saved or neither is. We chose this
+over a queue of undelivered events: it needs no retries, no event comes twice,
+and the plugin's rows are there as soon as the message is.
+
+The cost is that a listener runs inside bb's write. So it is synchronous, only
+plugins that ship with bb can use it for now, and when it throws, bb undoes what
+that listener wrote and saves the message anyway. The other events of threads
+still arrive after the change.
+
+**Checks:** [thread write tests][thread-writes].
+
+## 22. A slot's entries can carry data
+
+An owner that lists entries and draws one of them, such as settings pages or tabs,
+needs each one's label and icon before it draws anything. A slot from
+`@get-bb/plugin/bb-only` names the type of that data, and the owner reads it
+with `useSlotEntries`.
+
+Data is plain values, copied and frozen when the entry is added. Anything that
+runs stays in the component, which bb draws as the plugin that it belongs to. So
+no function of one plugin runs as another, and a list never loads a component.
+
+**Checks:** [app loader tests][app-loader].
+
+## 23. A core service has the same calls in the app and on the server
+
+`ctx.threads.send(id, input)` is one call with one shape, wherever a plugin runs.
+Both sides use the same functions over their own SDK, so they cannot drift apart.
+The app adds `observe` for a value that stays current. It leaves out what only the
+server can do: events, hooks, registering a provider and following a thread's events.
+
+The code that connects these calls to the app is temporary. bb builds the app side of
+a plugin's service from the schemas in its contract, and core services have none yet.
+When a core service moves into a plugin, it gets a full contract, and its part of
+`app-calls.ts` goes.
+
+This makes the whole SDK object unnecessary in a plugin. It shows nothing about
+what a plugin uses, which goes against decision 2. So there is no `useSdk` here, and
+`Sdk` is deprecated: only bb's own agent, which calls a method by its name, has it.
+
+**Checks:** [app service tests][app-services].
+
+## 24. An app entry waits like a server entry
+
+An app entry starts when every service in `inject` is there with a version that
+fits, and stops when one goes away. Before, it always started: a call to a missing
+service failed, and what it added to a missing plugin's slot was never drawn.
+`optional` and `ctx.inject` work as on the server.
+
+- The app knows the UI services from the entries it has loaded. The plugin list
+  says which server services run. A plugin's own server service never holds back
+  its UI, because that UI may be where the missing setting is filled in.
+- When an optional service comes or goes, bb applies the whole entry again. A
+  child scope would keep the rest of the UI mounted, but every kind of slot would
+  need to add and remove single entries. This happens when a plugin is turned on
+  or off, not in normal use. While bb starts, an entry waits for optional UI
+  that is still loading, so it is applied once.
+- bb's own services count as present. The plugins page says what a UI waits for.
+
+**Checks:** [app loader tests][app-loader].
+
+## 25. A plugin says who else may use it, and works with their rights
+
+Several people can use one bb. A plugin whose author never thought of them must not
+show them anything. So a member without `access` is only for the owner of the bb, and
+the same goes for commands, tools, mentions, routes and events.
+
+A contract names a role on a place that the call is about, "everyone", or "own". bb
+checks it before the plugin runs, and sends an event only to people who may see it.
+The word is part of the contract, so a caller can read it too.
+
+Inside a call, everything the plugin asks of bb has the rights of whoever called.
+A plugin that only passes calls on needs no checks of its own, and can't give
+somebody more than they have by mistake. `ctx.ownWork` is the way out, and it is easy
+to find in a review. `People` gives the rest: who is asking, and may they do this.
+
+bb adds no sandbox. A plugin is code that the owner trusts, and it can still give
+away what it knows. Roles are bb's own: a plugin can ask for one, and can't add one.
+
+**Checks:** [plugin access tests][access], [bb's own plugins][bundled-access].
+
+[access]: ../../apps/server/test/access/plugin-access.test.ts
+[bundled-access]: ../../apps/server/test/access/bundled-plugins.test.ts
+[app-services]: ../../packages/plugin/src/__tests__/app.test.tsx
+[thread-writes]: ../../apps/server/test/services/plugins/plugin-thread-writes.test.ts
+[tables]: ../../packages/plugin/src/__tests__/tables.test.ts
+[plugin-tables]: ../../apps/server/test/services/plugins/plugin-tables.test.ts
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
 [v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
 [contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts
@@ -288,13 +387,6 @@ it. That button is in core, so it works when no plugin runs.
 [server]: ../../packages/plugin/src/__tests__/server.test.ts
 [service-versions]: ../../packages/scripts/test/service-versions.test.mjs
 [plugins]: ../../apps/server/test/services/plugins/plugin-graph.test.ts
-[surface]: ../../packages/plugin-sdk/scripts/api-parity.test.mjs
-[services]: ../../packages/plugin-sdk/src/testing/__tests__/service.test.ts
-[grants]: ../../packages/plugin-sdk/src/testing/__tests__/next.test.ts
-[listeners]: ../../packages/plugin-sdk/src/testing/__tests__/next-hooks.test.ts
-[changes]: ../../packages/plugin-sdk/src/testing/__tests__/next-changes.test.ts
-[serial]: ../../tests/cordis-trial/serial.test.ts
-[identity]: ../../packages/plugin-sdk/src/testing/__tests__/next-install.test.ts
 [app-loader]: ../../apps/app/src/lib/plugin-frontend-reload.test.ts
 [choices]: ../../apps/app/src/components/settings/PluginChoiceSettings.test.tsx
 [safe-mode]: ../../apps/server/test/services/plugins/plugin-safe-mode.test.ts

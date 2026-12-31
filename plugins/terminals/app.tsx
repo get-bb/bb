@@ -1,10 +1,10 @@
-import { Shell } from "@get-bb/plugin";
+import { Device, Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { TerminalView } from "./src/TerminalView";
 import { preloadTerminalModules } from "./src/terminal-modules";
 
 export default definePlugin({
-  inject: [Shell],
+  inject: [Device, Shell],
   apply(ctx) {
     ctx.shell.terminalRenderer.add({
       id: "terminal",

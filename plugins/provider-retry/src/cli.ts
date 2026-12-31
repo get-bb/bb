@@ -80,10 +80,12 @@ export function registerProviderRetryCli(
   cli: Client<typeof Cli>,
   queue: Client<typeof Threads>["queue"],
   getDecision: (threadId: string) => Promise<RetryDiagnostic | null>,
+  requireViewer: (threadId: string) => Promise<void>,
 ): void {
   cli.register(
     defineCli({
       name: "provider-retry",
+      access: "everyone",
       summary: "Manage pending automatic provider retries",
       description:
         "A pending retry is an ordinary durable queued row: cancel deletes it, retry sends it now instead of waiting for its window.",
@@ -131,6 +133,7 @@ export function registerProviderRetryCli(
               context,
               "explain",
             );
+            await requireViewer(threadId);
             const diagnostic = await getDecision(threadId);
             if (input.options.json)
               return {

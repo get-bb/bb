@@ -3,6 +3,8 @@ import {
   rpcInvalidationTags,
   type ContractTagDeclarations,
 } from "@get-bb/plugin-sdk/internal/rpc-tags";
+import { openTables } from "@get-bb/plugin/internal/tables";
+import { listenToThreadWrites } from "./plugin-thread-writes.js";
 import {
   createThreadEventGate,
   type ThreadEventGate,
@@ -87,6 +89,8 @@ import type {
   StandardSchemaV1,
   PluginRpcContract,
   ExperimentalPluginRpcHandlerContext,
+  PluginAccess,
+  PluginRpcAccess,
 } from "@get-bb/plugin-sdk";
 import {
   KV_VALUE_MAX_BYTES,
@@ -142,10 +146,16 @@ import {
   listenOnLocalNetwork,
   releaseLocalNetwork,
 } from "../server-routes/local-network.js";
+import { createPluginPeople } from "./plugin-people.js";
 import {
   createPluginRpcCallerSdk,
   type PluginRpcCallerCredential,
 } from "./plugin-rpc-caller.js";
+import {
+  eventLoopTurnIsSpent,
+  nextEventLoopTurn,
+  waitForUnspentEventLoopTurn,
+} from "../system/event-loop-turn.js";
 import type { PluginInteractionResult } from "../interactions/pending-interactions.js";
 import type { PluginEventLog } from "./plugin-log.js";
 import {
@@ -198,12 +208,14 @@ export interface PluginHttpRouteRecord {
   path: string;
   auth: PluginHttpAuthMode;
   oauthScope: string | null;
+  open: boolean;
   handler: PluginHttpHandler;
 }
 
 export interface PluginWebSocketRouteRecord {
   path: string;
   auth: PluginHttpAuthMode;
+  open: boolean;
   handler: ExperimentalPluginWebSocketHandler;
   active: boolean;
   sockets: Set<ExperimentalPluginWebSocket>;
@@ -211,6 +223,7 @@ export interface PluginWebSocketRouteRecord {
 
 export interface PluginRpcHandler {
   whileWatched?: boolean;
+  access: PluginRpcAccess | null;
   declarations: ContractTagDeclarations<unknown, unknown>;
   publication: ReturnType<typeof publishRpcMethod>;
   inputSchema: StandardSchemaV1;
@@ -227,6 +240,7 @@ export interface PluginAgentToolRecord {
   presentation: PluginRowPresentation | null;
   instructions: string | null;
   alwaysListed: boolean;
+  open: boolean;
   inputSchema: unknown;
   parse(
     input: unknown,
@@ -241,6 +255,7 @@ export interface PluginMentionProviderRecord {
   id: string;
   label: string;
   triggers: readonly PluginMentionTrigger[];
+  open: boolean;
   search: (
     ctx: PluginMentionSearchContext,
   ) => PluginMentionItem[] | Promise<PluginMentionItem[]>;
@@ -263,6 +278,7 @@ interface PluginCliRegistrationRecord {
   summary: string;
   commands: PluginCliCommandInfo[];
   rendersHelp: boolean;
+  open: boolean;
   run: (
     argv: string[],
     ctx: PluginCliContext,
@@ -308,6 +324,11 @@ export interface PluginApiHandle {
   websocketRoutes: PluginWebSocketRouteRecord[];
   rpcHandlers: Map<string, PluginRpcHandler>;
   registerRpc: PluginRpc["register"];
+  publishEvent(
+    channel: string,
+    payload: unknown,
+    access: PluginAccess | undefined,
+  ): void;
   hostWorkerExitHandlers: PluginHostWorkerExitHandler[];
   hostSignalHandlers: PluginHostSignalHandler[];
   backgroundServices: PluginBackgroundServiceRecord[];
@@ -344,10 +365,9 @@ interface PluginHostSignalHandler {
   }) => void | Promise<void>;
 }
 
-type PluginInstructionProvider = (ctx: {
-  threadId: string;
-  projectId: string;
-}) => string | null;
+type PluginInstructionProvider = Parameters<
+  BbPluginApi["agents"]["contributeInstructions"]
+>[0];
 
 type PluginAgentConfigurationProvider = (
   context: PluginAgentConfigurationContext,
@@ -539,8 +559,14 @@ export function experimentValue(db: DbConnection, key: string): boolean {
   return experiments[key] === true;
 }
 
+const TABLES_FROM_CORE: Readonly<Record<string, readonly string[]>> = {
+  "bb--prompt-history": ["prompt_history_entries"],
+};
+
 export function createPluginApi(options: {
   recordPluginUse: () => void;
+  /** Only plugins that ship with bb keep tables in its database. */
+  bundled: boolean;
   terminalShells: (
     onDispose: (dispose: () => void) => void,
   ) => BbPluginApi["internal_DO_NOT_USE_terminalShells"] | undefined;
@@ -553,6 +579,7 @@ export function createPluginApi(options: {
   getMachineEnrollments: () => MachineEnrollments;
   getAppUrl: () => string | null;
   tunnelMarker: { header: string; value: string } | null;
+  tunnelAccounts: () => { accountIds: string[]; acceptsJoins: boolean };
   getLoopbackBaseUrl: () => string | undefined;
   /**
    * This load's rpc caller token, attached to the plugin's
@@ -565,7 +592,11 @@ export function createPluginApi(options: {
     method: string,
     handler: Parameters<PluginRpc["experimental_whileWatched"]>[1],
   ) => () => void;
-  publishSignal: (channel: string, payload: unknown) => void;
+  publishSignal: (
+    channel: string,
+    payload: unknown,
+    access: PluginAccess | undefined,
+  ) => void;
   settingsChanged: () => void;
   reportNeedsConfiguration: (message: string) => void;
   isAgentToolNameTaken: (name: string) => string | undefined;
@@ -630,6 +661,7 @@ export function createPluginApi(options: {
     getSdk,
     getAppUrl,
     tunnelMarker,
+    tunnelAccounts,
     getLoopbackBaseUrl,
     rpcCaller,
     publishSignal,
@@ -792,6 +824,10 @@ export function createPluginApi(options: {
   const kv: PluginKvStorage = {
     async get(key) {
       assertLive();
+      if (eventLoopTurnIsSpent()) {
+        await waitForUnspentEventLoopTurn();
+        assertLive();
+      }
       const raw = getPluginKvValue(db, pluginId, key);
       if (raw === undefined) return undefined;
       return JSON.parse(raw);
@@ -810,13 +846,19 @@ export function createPluginApi(options: {
         );
       }
       setPluginKvValue(db, pluginId, key, json);
+      if (eventLoopTurnIsSpent()) await nextEventLoopTurn();
     },
     async delete(key) {
       assertLive();
       deletePluginKvValue(db, pluginId, key);
+      if (eventLoopTurnIsSpent()) await nextEventLoopTurn();
     },
     async list(kvPrefix) {
       assertLive();
+      if (eventLoopTurnIsSpent()) {
+        await waitForUnspentEventLoopTurn();
+        assertLive();
+      }
       return listPluginKvKeys(db, pluginId, kvPrefix);
     },
   };
@@ -990,11 +1032,16 @@ export function createPluginApi(options: {
     register: registerRpc,
   };
 
+  const publishEvent: PluginApiHandle["publishEvent"] = (
+    channel,
+    payload,
+    access,
+  ) => {
+    assertLive();
+    publishSignal(channel, normalizeRealtimePayload(channel, payload), access);
+  };
   const realtime: PluginRealtime = {
-    publish(channel, payload) {
-      assertLive();
-      publishSignal(channel, normalizeRealtimePayload(channel, payload));
-    },
+    publish: (channel, payload) => publishEvent(channel, payload, undefined),
   };
 
   const background = createBackgroundRegistrar(
@@ -1055,6 +1102,7 @@ export function createPluginApi(options: {
       instructions?: string;
       presentation?: PluginRowPresentation;
       experimental_alwaysListed?: boolean;
+      access?: "everyone";
       parameters: unknown;
       execute(
         params: never,
@@ -1139,6 +1187,10 @@ export function createPluginApi(options: {
         );
       }
       return tunnelMarker;
+    },
+    experimental_tunnelAccounts() {
+      assertLive();
+      return tunnelAccounts();
     },
     get experimental_dataDir(): string {
       assertLive();
@@ -1435,6 +1487,37 @@ export function createPluginApi(options: {
       assertLive();
       options.recordPluginUse();
     },
+    get internal_DO_NOT_USE_database() {
+      assertLive();
+      if (!options.bundled)
+        throw new Error(
+          "Only plugins that ship with bb can keep tables in its database for now. Use Storage.",
+        );
+      return openTables({
+        pluginId,
+        database: db,
+        adopted: TABLES_FROM_CORE[pluginId],
+        assertLive,
+      });
+    },
+    internal_DO_NOT_USE_onThreadWrite(event, listener) {
+      assertLive();
+      if (!options.bundled)
+        throw new Error(
+          "Only plugins that ship with bb can listen while bb saves a thread for now. Use the events of Threads.",
+        );
+      const stop = listenToThreadWrites(db, {
+        event,
+        listener,
+        onError: (error) =>
+          log.error(
+            `thread-writes/${event}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+          ),
+      });
+      disposeHooks.push(stop);
+      return stop;
+    },
+    internal_DO_NOT_USE_people: createPluginPeople(db, assertLive),
     get internal_DO_NOT_USE_terminalShells() {
       assertLive();
       const shells = options.terminalShells((dispose) => {
@@ -1514,6 +1597,7 @@ export function createPluginApi(options: {
     websocketRoutes,
     rpcHandlers,
     registerRpc,
+    publishEvent,
     hostWorkerExitHandlers,
     hostSignalHandlers,
     backgroundServices,

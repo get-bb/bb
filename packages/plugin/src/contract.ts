@@ -3,9 +3,11 @@ import type {
   StandardSchemaV1InferInput as In,
   StandardSchemaV1InferOutput as Out,
 } from "@get-bb/plugin-sdk";
-import type { Observable, StreamSnapshot } from "@get-bb/plugin-sdk/next";
+import type { Observable } from "@get-bb/plugin-sdk/internal/graph-types";
+import type { Snapshot } from "@get-bb/plugin-sdk/internal/plain-names";
+import { createPart } from "./runtime.js";
 
-export type { Observable, StreamSnapshot };
+export type { Observable, Snapshot };
 export type Schema<I = unknown, O = I> = StandardSchemaV1<I, O>;
 export type Runtime = "server" | "app" | "host";
 
@@ -18,15 +20,44 @@ export interface Caller {
 
 /** One call. The signal also ends when the caller gives up on this call. */
 export interface Call extends Caller {
-  /** The signed-in person behind an app or CLI call, when bb knows one. */
+  /**
+   * The person this call is for. Null when a plugin works on its own, or when the
+   * agent of a thread where several people write made the call.
+   */
   readonly user: string | null;
+  /** The thread whose agent made this call, if an agent did. */
+  readonly thread: string | null;
 }
+
+/** What someone may do in a place. Each one includes the ones before it. */
+export type AccessRole = "viewer" | "editor" | "admin";
+/**
+ * Who else may use a member, when several people use one bb. Without it, only
+ * the owner of the bb can.
+ *
+ * - `"everyone"`: each person who uses this bb. Use it for something that is no
+ *   secret, or when your code checks with `ctx.people.require`.
+ * - `"own"`: something that each person has for themselves. Your code keeps it by
+ *   the ID of `ctx.people.me()`. An event goes to the person you work for when
+ *   you emit it.
+ * - `{ thread: "editor" }`: whoever has that role on the thread. bb takes its ID
+ *   from the input's `threadId` or `threadIds`, or else from the member's `id` or
+ *   its `keys`. The same goes for `projectId`, `environmentId` and `hostId`.
+ */
+export type AccessRule =
+  | "everyone"
+  | "own"
+  | { readonly thread: AccessRole }
+  | { readonly project: AccessRole }
+  | { readonly environment: AccessRole }
+  | { readonly machine: AccessRole };
 
 interface CallOptions {
   readonly id?: Schema;
   readonly input?: Schema;
   readonly output?: Schema;
   readonly description?: string;
+  readonly access?: AccessRule;
   /** Keep answering an RPC method that this plugin published on V1. */
   readonly alias?: string | Alias;
 }
@@ -52,6 +83,13 @@ export interface Hook<I extends Schema = Schema, O extends Schema = Schema> {
   readonly input: I;
   readonly output: O;
 }
+/** A hook whose listeners wrap the ones after them, and what the owner does last. */
+export interface WaterfallHook<
+  I extends Schema = Schema,
+  O extends Schema = Schema,
+> extends Hook<I, O> {
+  readonly waterfall: true;
+}
 export interface Slot<Props extends object = object> {
   readonly kind: "slot";
   readonly alias?: string;
@@ -68,10 +106,38 @@ export interface ReplaceableSlot<
 > extends Slot<Props> {
   readonly replaceable: ReplaceablePart;
 }
+/** A slot whose entries carry data, such as a label, for the owner to read. */
+export interface DataSlot<
+  Props extends object = object,
+  Data extends object = object,
+> extends Slot<Props> {
+  readonly carriesData: true;
+  readonly dataTypes?: (data: Data) => void;
+}
 export interface Local<T = unknown> {
   readonly kind: "local";
   readonly type?: T;
 }
+export interface SharedComponent<Props extends object = object> {
+  readonly kind: "component";
+  readonly props?: (props: Props) => void;
+}
+export interface ReactHook<Fn = unknown> {
+  readonly kind: "reactHook";
+  readonly fn?: Fn;
+}
+/** The components and hooks of a service, which a plugin uses straight from the contract. */
+export type Parts<M> = {
+  readonly [
+    K in keyof M as M[K] extends SharedComponent<infer _P> | ReactHook<infer _F>
+      ? K
+      : never
+  ]: M[K] extends SharedComponent<infer P>
+    ? import("react").FunctionComponent<P>
+    : M[K] extends ReactHook<infer F>
+      ? F
+      : never;
+};
 /** Core members. bb's own boundary validates them, so the contract carries types only. */
 export interface NativeEvent<Fn extends Handler = Handler, Options = unknown> {
   readonly kind: "event";
@@ -93,7 +159,9 @@ export type Member =
   | { readonly kind: "event" }
   | { readonly kind: "hook" }
   | { readonly kind: "slot" }
-  | { readonly kind: "local" };
+  | { readonly kind: "local" }
+  | { readonly kind: "component" }
+  | { readonly kind: "reactHook" };
 export type Members = Readonly<Record<string, Member>>;
 
 export interface Service<
@@ -172,6 +240,8 @@ export function state(options: object): State {
 export function event<S extends Schema>(
   payload: S,
   options?: {
+    /** Whose app hears it. The place comes from the payload. */
+    readonly access?: AccessRule;
     /** The V1 realtime channel that this event is also sent on, for old clients. */
     readonly alias?: string;
   },
@@ -179,12 +249,25 @@ export function event<S extends Schema>(
   return Object.freeze({ ...options, kind: "event", payload });
 }
 
-/** Ask listeners before acting. The provider decides how their answers count. */
-export function hook<I extends Schema, O extends Schema>(options: {
-  input: I;
-  output: O;
-  description?: string;
-}): Hook<I, O> {
+interface HookOptions<I extends Schema, O extends Schema> {
+  readonly input: I;
+  readonly output: O;
+  readonly description?: string;
+}
+/**
+ * Ask listeners before acting. The provider decides how their answers count. With
+ * `waterfall`, each listener also gets `next`: it can change what comes back from
+ * it, or answer without it.
+ */
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O> & { readonly waterfall: true },
+): WaterfallHook<I, O>;
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O>,
+): Hook<I, O>;
+export function hook<I extends Schema, O extends Schema>(
+  options: HookOptions<I, O>,
+): Hook<I, O> {
   return Object.freeze({ ...options, kind: "hook" });
 }
 
@@ -217,6 +300,41 @@ export function local<T>(): Local<T> {
   return Object.freeze({ kind: "local" });
 }
 
+/**
+ * A component that other plugins can draw: `<TasksView.TaskChip taskId={id} />`.
+ * It runs as your plugin, with your services and styles, and when it crashes the
+ * rest of their screen stays. What they pass in it, such as `children`, still runs
+ * as theirs. Pass elements, or a component to draw, but not a function that returns
+ * elements. The name starts with a capital letter.
+ */
+export function component<Props extends object = {}>(): SharedComponent<Props> {
+  return Object.freeze({ kind: "component" });
+}
+/**
+ * A React hook that other plugins can call: `TasksView.useTask(id)`. It runs as
+ * your plugin, so it can use your services. The name starts with `use`.
+ */
+export function reactHook<
+  Fn extends (...args: never[]) => unknown,
+>(): ReactHook<Fn> {
+  return Object.freeze({ kind: "reactHook" });
+}
+const partNames = { component: /^[A-Z]/, reactHook: /^use[A-Z]/ };
+
+const accessRoles: readonly unknown[] = ["viewer", "editor", "admin"];
+const accessPlaces = ["thread", "project", "environment", "machine"];
+function isAccess(value: unknown): value is AccessRule {
+  if (value === "everyone" || value === "own") return true;
+  if (value === null || typeof value !== "object") return false;
+  const [place, ...others] = Object.entries(value);
+  return (
+    place !== undefined &&
+    !others.length &&
+    accessPlaces.includes(place[0]) &&
+    accessRoles.includes(place[1])
+  );
+}
+
 const idPattern = /^[a-z0-9]+(?:-+[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 const memberPattern = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
@@ -224,8 +342,6 @@ const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 interface Described {
   /** What the service is for. `bb plugin services` and RPC discovery show it. */
   readonly description?: string;
-}
-interface ServerOptions extends Described {
   /**
    * The version of this contract, as "MAJOR.MINOR". It is separate from the
    * version of your package. Raise the second number when you add to the contract,
@@ -234,15 +350,7 @@ interface ServerOptions extends Described {
    * Defaults to "1.0".
    */
   readonly version?: string;
-  /**
-   * Service names from the preview SDK that this service still answers. Each old
-   * member names a method here, or a V1 method that one of them has as an alias.
-   */
-  readonly formerly?: Readonly<
-    Record<string, Readonly<Record<string, string>>>
-  >;
 }
-
 /**
  * Name a contract. The id is the owning plugin's id, or that id with a suffix:
  * `tasks`, `tasks/view`. Export the result so other plugins can import it.
@@ -250,8 +358,8 @@ interface ServerOptions extends Described {
 export function defineService<const Id extends string, const M extends Members>(
   id: Id,
   members: M,
-  options?: ServerOptions,
-): Service<Id, M, "server">;
+  options?: Described,
+): Service<Id, M, "server"> & Parts<M>;
 export function defineService<
   const Id extends string,
   const M extends Members,
@@ -260,11 +368,11 @@ export function defineService<
   id: Id,
   members: M,
   options: Described & { readonly on: On },
-): Service<Id, M, On>;
+): Service<Id, M, On> & Parts<M>;
 export function defineService(
   id: string,
   members: Members,
-  options?: ServerOptions & { readonly on?: Runtime },
+  options?: Described & { readonly on?: Runtime },
 ): Service {
   if (typeof id !== "string" || !idPattern.test(id))
     throw new TypeError(
@@ -272,9 +380,6 @@ export function defineService(
     );
   const on = options?.on ?? "server";
   const names = Object.keys(members);
-  const methods = new Set(
-    names.filter((name) => members[name]!.kind === "method"),
-  );
   if (!names.length) throw new TypeError(`Service "${id}" has no members`);
   for (const name of names) {
     if (
@@ -288,9 +393,25 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" is a slot, so the service needs { on: "app" }`,
       );
-    if (on === "app" && member.kind !== "slot" && member.kind !== "local")
+    const isPart = member.kind === "component" || member.kind === "reactHook";
+    if (isPart && on !== "app")
       throw new TypeError(
-        `"${id}.${name}" cannot run in the app. An app service has slots and local members.`,
+        `"${id}.${name}" is part of the UI, so the service needs { on: "app" }`,
+      );
+    if (isPart && !partNames[member.kind].test(name))
+      throw new TypeError(
+        member.kind === "component"
+          ? `The component "${id}.${name}" needs a name that starts with a capital letter`
+          : `The hook "${id}.${name}" needs a name that starts with "use", such as "useTask"`,
+      );
+    if (
+      on === "app" &&
+      !isPart &&
+      member.kind !== "slot" &&
+      member.kind !== "local"
+    )
+      throw new TypeError(
+        `"${id}.${name}" cannot run in the app. An app service has slots, components, hooks and local members.`,
       );
     const { retryable, keyTags } = member as {
       readonly retryable?: boolean;
@@ -315,19 +436,24 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" cannot run on a machine. A host service has methods and events.`,
       );
-    const { alias, id: takesId } = member as CallOptions;
+    const { alias, id: takesId, access } = member as CallOptions;
+    if (access !== undefined) {
+      if (on !== "server")
+        throw new TypeError(
+          `"${id}.${name}" has access, so the service has to run on the server`,
+        );
+      if (!isAccess(access))
+        throw new TypeError(
+          `"${id}.${name}" needs access "everyone", "own" or one place and a role, such as { thread: "editor" }`,
+        );
+    }
     if (alias === undefined || member.kind === "slot") continue;
     if ((takesId !== undefined) !== (typeof alias === "object" && !!alias.id))
       throw new TypeError(
         `"${id}.${name}" needs an alias id exactly when it has an id`,
       );
-    methods.add(typeof alias === "string" ? alias : alias.method);
   }
-  const { description, formerly } = options ?? {};
-  if (on !== "server" && options?.version !== undefined)
-    throw new TypeError(
-      `"${id}" cannot have a version. Only a service that runs on the server has one.`,
-    );
+  const { description } = options ?? {};
   const version = options?.version ?? "1.0";
   if (typeof version !== "string" || !versionPattern.test(version))
     throw new TypeError(
@@ -335,23 +461,18 @@ export function defineService(
     );
   if (description !== undefined && !description.trim())
     throw new TypeError(`Service "${id}" has an empty description`);
-  for (const [key, old] of Object.entries(formerly ?? {})) {
-    if (!key.startsWith(id.split("/")[0] + ":"))
-      throw new TypeError(`"${id}" cannot answer for "${key}"`);
-    for (const target of Object.values(old))
-      if (!methods.has(target))
-        throw new TypeError(
-          `"${key}" needs a method or an alias of "${id}", not "${target}"`,
-        );
-  }
-  return Object.freeze({
+  const parts = names.filter((name) => members[name]!.kind in partNames);
+  const service: Service = Object.freeze({
+    ...Object.fromEntries(
+      parts.map((name) => [name, createPart(() => service, name)]),
+    ),
     id,
     on,
-    ...(on === "server" ? { version } : {}),
+    version,
     members: Object.freeze({ ...members }),
     ...(description === undefined ? {} : { description }),
-    ...(formerly === undefined ? {} : { formerly }),
   });
+  return service;
 }
 
 // ---- What callers see -------------------------------------------------------
@@ -387,8 +508,7 @@ export interface HostRequestOptions extends RequestOptions {
 }
 
 /** Await it to read once, or pass it to `useObserve` to follow it. */
-export interface Live<T>
-  extends PromiseLike<T>, Observable<StreamSnapshot<T>> {}
+export interface Live<T> extends PromiseLike<T>, Observable<Snapshot<T>> {}
 
 type CallMember<M, On, R> = On extends "host"
   ? R extends "host"
@@ -412,6 +532,16 @@ export interface SlotClient<Props extends object> {
     component: import("react").ComponentType<Props>;
   }): void;
 }
+/** Add during `apply`. The owner reads `data` without drawing the component. */
+export interface DataSlotClient<Props extends object, Data extends object> {
+  add(entry: {
+    id: string;
+    order?: number;
+    /** Plain values only. Put anything that runs in the component. */
+    data: Data;
+    component: import("react").ComponentType<Props>;
+  }): void;
+}
 /** Offer another view for a part. The person picks which one is shown. */
 export interface ReplaceableSlotClient<Props extends object> {
   add(entry: {
@@ -430,17 +560,19 @@ type ClientMember<M, On, R> = M extends { readonly kind: "method" }
   ? CallMember<M, On, R>
   : M extends { readonly kind: "state" }
     ? (...args: [...IdIn<M>, ...InputIn<M>]) => Live<Result<M>>
-    : M extends Slot<infer P>
-      ? M extends NativeSlot<infer Add>
-        ? { add: Add }
-        : M extends { readonly replaceable: ReplaceablePart }
-          ? ReplaceableSlotClient<P>
-          : SlotClient<P>
-      : M extends Local<infer T>
-        ? R extends On
-          ? T
-          : never
-        : never;
+    : M extends DataSlot<infer P, infer D>
+      ? DataSlotClient<P, D>
+      : M extends Slot<infer P>
+        ? M extends NativeSlot<infer Add>
+          ? { add: Add }
+          : M extends { readonly replaceable: ReplaceablePart }
+            ? ReplaceableSlotClient<P>
+            : SlotClient<P>
+        : M extends Local<infer T>
+          ? R extends On
+            ? T
+            : never
+          : never;
 /** A core slot whose `add` has its own type. */
 export interface NativeSlot<Add> extends Slot<never> {
   readonly native: true;
@@ -506,7 +638,11 @@ type ImplementationMember<M, On> = M extends { readonly kind: "method" }
     ? Answers<M, On> | WatchedState<M>
     : M extends Local<infer T>
       ? T
-      : never;
+      : M extends SharedComponent<infer P>
+        ? import("react").ComponentType<P>
+        : M extends ReactHook<infer F>
+          ? F
+          : never;
 export type Implementation<S> =
   S extends Service<string, infer M, infer On>
     ? {
@@ -527,6 +663,15 @@ type Named<S, Kind extends string> = {
     : never;
 }[keyof MembersOf<S>] &
   string;
+type HookName<S, Waterfall extends boolean> = {
+  [K in Named<S, "hook">]: MembersOf<S>[K] extends { readonly waterfall: true }
+    ? Waterfall extends true
+      ? K
+      : never
+    : Waterfall extends true
+      ? never
+      : K;
+}[Named<S, "hook">];
 type PayloadIn<M> =
   M extends Event<infer P>
     ? In<P>
@@ -546,6 +691,8 @@ type HookOut<M> =
       ? Out<O>
       : never;
 
+type HookAnswer<M> = M extends Hook<Schema, infer O> ? In<O> : never;
+
 /** One plugin's answer to a hook. */
 export interface HookListener<I, O> {
   (input: I): Promise<O>;
@@ -560,8 +707,24 @@ export interface Provided<S> {
       ? [payload?: PayloadIn<MembersOf<S>[K]>]
       : [payload: PayloadIn<MembersOf<S>[K]>]
   ): Promise<void>;
-  /** Listeners in install order. Write the loop: stop at the first "no", collect every answer, or pass a value along. */
-  listeners<K extends Named<S, "hook">>(
+  /** Ask one plugin after another, in install order. The first answer that is not null or undefined counts, and the rest are not asked. */
+  serial<K extends HookName<S, false>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+  ): Promise<NonNullable<HookOut<MembersOf<S>[K]>> | undefined>;
+  /** Ask every plugin at once, and get the answers in install order. When some fail, it fails after all of them are done. */
+  parallel<K extends HookName<S, false>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+  ): Promise<HookOut<MembersOf<S>[K]>[]>;
+  /** Let each listener wrap the next one, the first to be installed outermost. `last` is what you do yourself. */
+  waterfall<K extends HookName<S, true>>(
+    name: K,
+    input: HookIn<MembersOf<S>[K]>,
+    last: () => Maybe<HookAnswer<MembersOf<S>[K]>>,
+  ): Promise<HookOut<MembersOf<S>[K]>>;
+  /** Listeners in install order, each with its plugin. Use it when you need to know who answers, or to go on after one fails. */
+  listeners<K extends HookName<S, false>>(
     name: K,
   ): readonly HookListener<HookIn<MembersOf<S>[K]>, HookOut<MembersOf<S>[K]>>[];
   /**
@@ -621,9 +784,11 @@ type HandlerFor<E> = E extends { member: infer M; on: infer On }
       ? On extends "host"
         ? (payload: Out<P>, from: { readonly hostId: string }) => Maybe<void>
         : (payload: Out<P>) => Maybe<void>
-      : M extends Hook<infer I, infer O>
-        ? (input: Out<I>) => Maybe<In<O>>
-        : never
+      : M extends WaterfallHook<infer I, infer O>
+        ? (input: Out<I>, next: () => Promise<Out<O>>) => Maybe<In<O>>
+        : M extends Hook<infer I, infer O>
+          ? (input: Out<I>) => Maybe<In<O>>
+          : never
   : never;
 type ListenOptions<E> = E extends { member: { readonly options?: infer O } }
   ? unknown extends O
@@ -632,13 +797,25 @@ type ListenOptions<E> = E extends { member: { readonly options?: infer O } }
       ? [options?: O & RequestOptions]
       : [options: O & RequestOptions]
   : [options?: RequestOptions];
-export type On<D extends readonly Service[]> = <
-  K extends keyof EventTable<D> & string,
->(
+type Listen<Table> = <K extends keyof Table & string>(
   name: K,
-  handler: HandlerFor<EventTable<D>[K]>,
-  ...options: ListenOptions<EventTable<D>[K]>
+  handler: HandlerFor<Table[K]>,
+  ...options: ListenOptions<Table[K]>
 ) => () => void;
+export type On<D extends readonly Service[]> = Listen<EventTable<D>>;
+type FromPlugins<Table> = {
+  [
+    K in keyof Table as Table[K] extends { member: { readonly native: true } }
+      ? never
+      : Table[K] extends { member: { readonly kind: "event" } }
+        ? K
+        : never
+  ]: Table[K];
+};
+/** The events of plugins. bb's own events, and every hook, are only for a server entry. */
+export type OnInApp<D extends readonly Service[]> = Listen<
+  FromPlugins<EventTable<D>>
+>;
 
 // ---- ctx --------------------------------------------------------------------
 

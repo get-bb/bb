@@ -2,7 +2,6 @@
 import { readFileSync } from "node:fs";
 import {
   access,
-  copyFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -69,11 +68,19 @@ const EXTERNAL_DEPENDENCIES = [
   "react",
   "react-dom",
   "tailwind-merge",
-  "valibot",
   "vaul",
   "vitest",
   "zod",
 ] as const;
+
+const VITEST_CONFIG = `
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: { alias: { "@": resolve(process.cwd()) } },
+});
+`;
 
 const V1_BACKEND_TEST = `
 import { describe, expect, it } from "vitest";
@@ -109,81 +116,11 @@ describe("scaffold backend", () => {
 });
 `;
 
-const DECLARED_SERVICE_TEST = `
-import { it, expect, expectTypeOf, vi } from "vitest";
-import * as v from "valibot";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
-import {
-  defineService, state, observable, local, definePlugin, testFactory, type Observable, type StreamSnapshot,
-  type ServiceInstance,
-} from "@get-bb/plugin-sdk/next";
-
-const counter = defineService("counter:items", {
-  current: state({ input: v.null(), output: v.number() }),
-  increment: local<() => Promise<number>>(),
-}, { discoverable: true });
-
-it("uses the public declaration on both sides without publishing local methods", async () => {
-  const host = createFakePluginHost({ pluginId: "counter" });
-  try {
-    await testFactory(definePlugin({
-      apply(ctx) {
-        const current = observable(3);
-        ctx.provide(counter, {
-          current,
-          async increment() {
-            current.set(current.getSnapshot() + 1);
-            return current.getSnapshot();
-          },
-        });
-      },
-    }))(host.bb);
-    expect(host.harness.inspection.registrations.rpcMethods).toEqual(["items.current"]);
-    expect(host.harness.registrations.experimental_publishedRpcMethods).toMatchObject([
-      { method: "items.current", inputSchema: { type: "null" }, outputSchema: { type: "number" } },
-    ]);
-    let client: Observable<StreamSnapshot<number>> | undefined;
-    await loadPluginApp(definePlugin({
-      runtime: "app", inject: [counter],
-      apply(ctx) {
-        expectTypeOf(ctx.items).not.toHaveProperty("increment");
-        const current = ctx.items.current();
-        client = current;
-        expectTypeOf(current).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
-        const model = defineService<{current: typeof current}>("test-plugin:counter");
-        ctx.provide(model,{current});
-        expectTypeOf(ctx.service(model).getSnapshot()).toEqualTypeOf<{current:typeof current}|undefined>();
-      },
-    }), { remote: {
-      signal: new AbortController().signal,
-      call: (id, method, input) => {
-        expect(id).toBe("counter");
-        return host.harness.behavior.callRpc(method, input);
-      },
-    }});
-    const stop = client?.subscribe(() => {});
-    await vi.waitFor(() => expect(client?.getSnapshot()).toEqual({status: "ready", data: 3}));
-    stop?.();
-    const consumer = definePlugin({
-      inject: { counter },
-      apply(ctx) {
-        expectTypeOf(ctx.counter).toEqualTypeOf<ServiceInstance<typeof counter>>();
-        expectTypeOf(ctx.remote.connect(counter).current).returns.toEqualTypeOf<Promise<number>>();
-      },
-    });
-    expect(consumer.inject).toEqual({counter: "counter:items"});
-  } finally {
-    await host.harness.dispose();
-  }
-});
-`;
-
 const STARTER_APP_TEST = `
 // @vitest-environment jsdom
 import { act, fireEvent } from "@testing-library/react";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { createFakePluginHost, startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { expect, it } from "vitest";
 import { Todos } from "./contract";
 import server from "./server";
@@ -262,15 +199,6 @@ describe("scaffold frontend", () => {
 });
 `;
 
-const VITEST_CONFIG = `
-import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
-
-export default defineConfig({
-  resolve: { alias: { "@": resolve(process.cwd()) } },
-});
-`;
-
 const REPRESENTATIVE_SERVER = `
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
@@ -344,19 +272,6 @@ export default definePluginApp((app) => {
   app.slots.homepageSection({ id: "fixture", title: "Fixture", component: Panel });
 });
 `;
-
-async function writeV1Starter(
-  targetDir: string,
-  files: readonly ("server.ts" | "app.tsx")[],
-): Promise<void> {
-  for (const file of files)
-    await copyFile(
-      join(import.meta.dirname, "fixtures", "v1-starter", `${file}.txt`),
-      join(targetDir, file),
-    );
-  await rm(join(targetDir, "contract.ts"));
-  await rm(join(targetDir, "server.test.ts"));
-}
 
 function packageRoot(name: string): string {
   try {
@@ -531,7 +446,6 @@ describe("external plugin scaffold types", () => {
       packageName: "bb-plugin-external",
       bbVersion: "0.9.0",
     });
-    await writeV1Starter(targetDir, []);
     await writeFile(join(targetDir, "server.ts"), REPRESENTATIVE_SERVER);
     await writeFile(join(targetDir, "app.tsx"), REPRESENTATIVE_APP);
     await useInstalledNodeModules(targetDir);
@@ -565,23 +479,22 @@ describe("external plugin scaffold types", () => {
     await runTypecheck(targetDir);
   }, 300_000);
 
-  it("typechecks and runs the starter from the packed packages", async () => {
+  it("typechecks and runs the preview starter from the packed packages", async () => {
     const dir = join(workDir, "bb-plugin-external");
     await scaffoldPlugin({
       targetDir: dir,
       packageName: "bb-plugin-external",
       bbVersion: "0.9.0",
+      previewApi: true,
     });
     await useInstalledNodeModules(dir);
-    await writeFile(join(dir, "app.test.tsx"), STARTER_APP_TEST);
-    await writeFile(join(dir, "service.test.ts"), DECLARED_SERVICE_TEST);
-    await writeFile(join(dir, "vitest.config.ts"), VITEST_CONFIG);
+    await writeFile(join(dir, "starter.test.tsx"), STARTER_APP_TEST);
     await includeTestsInTypecheck(dir);
     await runTypecheck(dir);
     await runVitest(dir);
   }, 180_000);
 
-  it("keeps plugins from the V1 starter working against the packed testing runtimes", async () => {
+  it("typechecks the starter and runs it against the packed testing runtimes", async () => {
     const packedListing = (
       await execFileAsync("tar", ["-tzf", tarball])
     ).stdout.split(/\r?\n/);
@@ -606,7 +519,6 @@ describe("external plugin scaffold types", () => {
       packageName: "bb-plugin-external-backend",
       bbVersion: "0.9.0",
     });
-    await writeV1Starter(backendDir, ["server.ts", "app.tsx"]);
     await useInstalledNodeModules(backendDir);
     await writeFile(join(backendDir, "server.test.ts"), V1_BACKEND_TEST);
     await includeTestsInTypecheck(backendDir);
@@ -683,7 +595,6 @@ describe("external plugin scaffold types", () => {
       packageName: "bb-plugin-external-frontend",
       bbVersion: "0.9.0",
     });
-    await writeV1Starter(frontendDir, ["server.ts", "app.tsx"]);
     await useInstalledNodeModules(frontendDir);
     await writeFile(join(frontendDir, "app.test.tsx"), V1_FRONTEND_TEST);
     await writeFile(join(frontendDir, "vitest.config.ts"), VITEST_CONFIG);

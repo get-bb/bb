@@ -5,7 +5,7 @@ import {
   startPlugin,
   type FakePluginHost,
   makePluginAgentConfigurationContext,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import plugin, { TOOL_NAME } from "./server.js";
 import { TOO_FEW_OPTIONS_MESSAGE } from "./tool-definition.js";
 import {

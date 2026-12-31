@@ -1,9 +1,9 @@
-import { sliceUtf16Head } from "@get-bb/plugin/server";
+import { sliceUtf16Head } from "@get-bb/plugin";
 import {
-  experimental_hostToolchain as hostToolchain,
-  experimental_execHostFile,
-  experimental_spawnHostProcess as spawn,
-} from "@get-bb/plugin-sdk/process";
+  hostToolchain,
+  execHostFile,
+  spawnHostProcess as spawn,
+} from "@get-bb/plugin/process";
 import type { ChildProcess } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -18,7 +18,7 @@ import {
   scriptsRoot,
 } from "./script-files.js";
 
-const execFileAsync = experimental_execHostFile;
+const execFileAsync = execHostFile;
 const SCRIPT_OUTPUT_MAX_BYTES = 1024 * 1024;
 const SCRIPT_FAILURE_DETAIL_MAX_CHARS = 200;
 const SCRIPT_TERMINATE_GRACE_MS = 1_000;

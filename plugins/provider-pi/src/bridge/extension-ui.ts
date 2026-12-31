@@ -1,10 +1,10 @@
 import {
   PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
-  experimental_unansweredInteractionWarning,
+  unansweredInteractionWarning,
   type ThreadDelta,
   type UnansweredInteractionCause,
-} from "@get-bb/plugin-sdk/provider-bridge";
-import type { z } from "zod";
+} from "@get-bb/plugin/provider-bridge";
+import { z } from "zod";
 import {
   PI_EXTENSION_UI_KIND,
   piExtensionUiPayloadDataSchema,
@@ -17,8 +17,12 @@ import {
   type RuntimeInteractionUiResponse,
 } from "../extension-ui-contract.js";
 
-const FIRE_AND_FORGET_METHODS = new Set([
-  "notify",
+const notificationSchema = z.object({
+  message: z.string().regex(/\S/u),
+  notifyType: z.enum(["info", "warning", "error"]).default("info"),
+});
+
+const IGNORED_METHODS = new Set([
   "setStatus",
   "setWidget",
   "setTitle",
@@ -106,7 +110,7 @@ export function createExtensionUiCoordinator(
     cause: UnansweredInteractionCause;
   }): void {
     options.sendThreadDeltas(args.threadId, [
-      experimental_unansweredInteractionWarning({
+      unansweredInteractionWarning({
         cause: args.cause,
         answer: { kind: "value", value: "cancelled" },
       }),
@@ -138,7 +142,24 @@ export function createExtensionUiCoordinator(
 
   return {
     handle(args) {
-      if (FIRE_AND_FORGET_METHODS.has(String(rawMethod(args.request)))) {
+      const method = rawMethod(args.request);
+      if (method === "notify") {
+        const notice = notificationSchema.safeParse(args.request);
+        if (!notice.success) return;
+        const { message, notifyType } = notice.data;
+        const [firstLine] = message.trim().split(/[\r\n]/u, 1);
+        options.sendThreadDeltas(args.threadId, [
+          {
+            kind: "provider.warning",
+            category: "general",
+            summary: cardTitle(`Pi ${notifyType}: ${firstLine}`),
+            details: message,
+            vouchedTurn: false,
+          },
+        ]);
+        return;
+      }
+      if (IGNORED_METHODS.has(String(method))) {
         return;
       }
       const parsed = piExtensionUiRequestSchema.safeParse(args.request);

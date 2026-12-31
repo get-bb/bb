@@ -1,5 +1,5 @@
+import type { Client, Device } from "@get-bb/plugin";
 import { toast } from "sonner";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import type * as MonacoNs from "monaco-editor";
 
 type Editor = MonacoNs.editor.IStandaloneCodeEditor;
@@ -38,11 +38,13 @@ function hasMultiLineSelection({ editor }: ActiveEditor): boolean {
   );
 }
 
+type DeviceCalls = Client<typeof Device, "app">;
+
 export type EditorCommand = {
   id: string;
   title: string;
   precondition?: (active: ActiveEditor) => boolean;
-  run: (active: ActiveEditor) => void | Promise<void>;
+  run: (active: ActiveEditor, device: DeviceCalls) => void | Promise<void>;
 };
 
 function monacoAction(
@@ -63,10 +65,11 @@ function monacoAction(
 }
 
 export async function copy(
+  device: DeviceCalls,
   text: string,
   successMessage: string,
 ): Promise<void> {
-  if (await copyToClipboard({ text })) {
+  if (await device.copyToClipboard({ text })) {
     toast.success(successMessage);
   } else {
     toast.error("Failed to copy");
@@ -108,12 +111,14 @@ export const EDITOR_COMMANDS: readonly EditorCommand[] = [
   {
     id: "copy-path",
     title: "Monaco: copy path of current file",
-    run: ({ absolutePath }) => copy(absolutePath, "Absolute path copied"),
+    run: ({ absolutePath }, device) =>
+      copy(device, absolutePath, "Absolute path copied"),
   },
   {
     id: "copy-relative-path",
     title: "Monaco: copy relative path of current file",
-    run: ({ relativePath }) => copy(relativePath, "Relative path copied"),
+    run: ({ relativePath }, device) =>
+      copy(device, relativePath, "Relative path copied"),
   },
 ];
 
@@ -123,8 +128,11 @@ export function isCommandAvailable(command: EditorCommand): boolean {
   return command.precondition?.(active) ?? true;
 }
 
-export async function runEditorCommand(command: EditorCommand): Promise<void> {
+export async function runEditorCommand(
+  command: EditorCommand,
+  device: DeviceCalls,
+): Promise<void> {
   const active = targetEditor();
   if (!active || !(command.precondition?.(active) ?? true)) return;
-  await command.run(active);
+  await command.run(active, device);
 }

@@ -1,5 +1,5 @@
 import { resolveNativeApplicationIconDataUrl } from "./native-application-icon.js";
-import type { DecodedInteractiveRequest } from "@get-bb/plugin-sdk/provider-bridge";
+import type { DecodedInteractiveRequest } from "@get-bb/plugin/provider-bridge";
 import { parseCodexMcpElicitation } from "./mcp-elicitation.js";
 import { CODEX_MCP_ELICITATION_KIND } from "./mcp-elicitation-permission.js";
 

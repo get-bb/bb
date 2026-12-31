@@ -138,6 +138,18 @@ export const BUILTIN_PLUGINS = [
     buildsFromSource: true,
   },
   {
+    name: "bots",
+    pluginId: "bb--bots",
+    defaultEnabled: true,
+    buildsFromSource: true,
+  },
+  {
+    name: "dots",
+    pluginId: "bb--dots",
+    defaultEnabled: true,
+    buildsFromSource: true,
+  },
+  {
     name: "provider-usage",
     pluginId: "bb--provider-usage",
     defaultEnabled: true,
@@ -203,8 +215,18 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "skills-marketplace",
+    pluginId: "bb--skills-marketplace",
+    defaultEnabled: true,
+  },
+  {
     name: "navigation",
     pluginId: "navigation",
+    defaultEnabled: true,
+  },
+  {
+    name: "prompt-history",
+    pluginId: "bb--prompt-history",
     defaultEnabled: true,
   },
   {
@@ -215,7 +237,7 @@ export const BUILTIN_PLUGINS = [
   {
     name: "mcp-gateway",
     pluginId: "bb--mcp-gateway",
-    defaultEnabled: true,
+    defaultEnabled: false,
   },
   {
     name: "mcp",
@@ -230,6 +252,11 @@ export const BUILTIN_PLUGINS = [
   {
     name: "bulk-reply",
     pluginId: "bulk-reply",
+    defaultEnabled: true,
+  },
+  {
+    name: "share",
+    pluginId: "bb--share",
     defaultEnabled: true,
   },
   {

@@ -1,5 +1,14 @@
-import { Cli, Environments, Hosts, Projects, Storage } from "@get-bb/plugin";
-import { EnvironmentProviders } from "@get-bb/plugin/experimental";
+import {
+  Cli,
+  Environments,
+  Hosts,
+  Projects,
+  Storage,
+  EnvironmentProviders,
+  type EnvironmentProviderCreateContext,
+  type EnvironmentProviderCreateResult,
+  type EnvironmentProviderProgress,
+} from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,
@@ -8,11 +17,6 @@ import {
   type ServerContext,
 } from "@get-bb/plugin/server";
 import type { JsonValue } from "@get-bb/plugin/ui";
-import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderCreateResult,
-  PluginEnvironmentProviderProgress,
-} from "@get-bb/plugin-sdk/environment-provider";
 import { reportHostProgress } from "bb-environment-provider-host/progress";
 import { z } from "zod";
 import {
@@ -49,7 +53,7 @@ export const worktreeInputsSchema = z
   ])
   .default({ branch: { kind: "default" }, folders: [] });
 export type WorktreeInputs = z.infer<typeof worktreeInputsSchema>;
-type WorktreeCreateContext = PluginEnvironmentProviderCreateContext<
+type WorktreeCreateContext = EnvironmentProviderCreateContext<
   { gitCheckout: true },
   typeof worktreeInputsSchema
 >;
@@ -59,7 +63,7 @@ type WorktreeOperation = Pick<
 >;
 type OwnedBranch = z.infer<typeof ownedBranchSchema>;
 type CreatedResult = Extract<
-  PluginEnvironmentProviderCreateResult,
+  EnvironmentProviderCreateResult,
   { status: "created" }
 >;
 
@@ -148,9 +152,9 @@ function folderLabel(folderPath: string): string {
 }
 
 function labelledReport(
-  report: PluginEnvironmentProviderProgress,
+  report: EnvironmentProviderProgress,
   label: string,
-): PluginEnvironmentProviderProgress {
+): EnvironmentProviderProgress {
   return {
     step: (text) => report.step(`${label}: ${text}`),
     log: (text) => report.log(`${label}: ${text}`),
@@ -190,7 +194,7 @@ async function worktreePlugin(
   ctx: ServerContext<typeof inject, typeof provides>,
 ): Promise<void> {
   const host = ctx.environmentGitWorktreeHost;
-  const reports = new Map<string, PluginEnvironmentProviderProgress>();
+  const reports = new Map<string, EnvironmentProviderProgress>();
   const pools = await createWarmPools({
     ctx,
     onChange() {
@@ -208,7 +212,7 @@ async function worktreePlugin(
   async function adoptExistingWorktree(
     context: WorktreeOperation,
     path: string,
-  ): Promise<PluginEnvironmentProviderCreateResult> {
+  ): Promise<EnvironmentProviderCreateResult> {
     const resolved = await host.resolveExistingWorktree(
       context.host.id,
       { sourcePath: context.projectCheckout.path, path },
@@ -235,7 +239,7 @@ async function worktreePlugin(
       baseBranch: WorktreeBaseBranch;
       branchMode: "reset" | "reuse-existing";
     },
-  ): Promise<PluginEnvironmentProviderCreateResult> {
+  ): Promise<EnvironmentProviderCreateResult> {
     const operationId = `create#${context.pathKey}#${context.attempt}`;
     reports.set(operationId, context.report);
     try {
@@ -362,7 +366,7 @@ async function worktreePlugin(
     context: WorktreeCreateContext,
     created: CreatedResult,
     folders: readonly CreatedFolderWorktree[],
-  ): Promise<PluginEnvironmentProviderCreateResult> {
+  ): Promise<EnvironmentProviderCreateResult> {
     const branchName = await context.branchName();
     const ownedBranch = {
       name: branchName,

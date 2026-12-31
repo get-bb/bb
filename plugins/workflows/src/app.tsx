@@ -1,10 +1,11 @@
 import {
+  Workspace,
   Composer,
   Navigate,
   Shell,
   ThreadsView,
   type Observable,
-  type StreamSnapshot,
+  type Snapshot,
 } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {
@@ -46,10 +47,9 @@ import {
   type WorkflowStatusPillState,
 } from "@/components/ui/workflow-progress";
 import {
-  useAppPanel,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import { useComposer, type MessageDirectiveProps } from "@get-bb/plugin/ui";
+  type MessageDirectiveProps,
+} from "@get-bb/plugin/ui";
 import {
   Workflows,
   type WorkflowCallView,
@@ -373,7 +373,7 @@ function activateWorkflowAgent(
   if (childThreadId !== null) toThread(childThreadId);
 }
 
-function useRunSnapshot<T>(source: Observable<StreamSnapshot<T>>) {
+function useRunSnapshot<T>(source: Observable<Snapshot<T>>) {
   const snapshot = useObserve(source);
   const [previous, setPrevious] = useState<{
     source: typeof source;
@@ -455,7 +455,7 @@ function RefreshWarning({ message }: { message: string }) {
 }
 
 function WorkflowStatusBanner() {
-  const { scope } = useComposer();
+  const { scope } = Composer.useCurrent();
   if (scope.kind !== "thread") return null;
   return (
     <WorkflowStatusBannerLoaded
@@ -505,7 +505,7 @@ function WorkflowComposerSummary({ run }: { run: WorkflowRunView }) {
 }
 
 function WorkflowComposerCard({ run }: { run: WorkflowRunView }) {
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
   const toggleId = useId();
@@ -704,7 +704,7 @@ function WorkflowPreviewLoaded({
   source: string;
 }) {
   const navigate = useService(Navigate);
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   const state = useWorkflowRun(threadId, runId);
   const [expanded, setExpanded] = useState(true);
   const bodyId = useId();
@@ -1060,7 +1060,7 @@ function WorkflowRunPanelLoaded({
 }
 
 export default definePlugin({
-  inject: [Composer, Navigate, Shell, ThreadsView, Workflows],
+  inject: [Workspace, Composer, Navigate, Shell, ThreadsView, Workflows],
   apply(ctx) {
     ctx.composer.customization.add({
       id: "workflow-status",

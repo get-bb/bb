@@ -346,8 +346,9 @@ export const projectCommandsQuerySchema = z
   .object({
     ...projectWorkspaceRoutingFields,
     provider: z.string().min(1),
+    threadId: z.string().min(1),
   })
-  .partial({ hostId: true, environmentId: true })
+  .partial({ hostId: true, environmentId: true, threadId: true })
   .strict()
   .superRefine(rejectMultipleWorkspaceSelectors);
 export type ProjectCommandsQuery = z.infer<typeof projectCommandsQuerySchema>;

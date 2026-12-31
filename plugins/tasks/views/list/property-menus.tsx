@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  matchesShortcutKey,
-  type ShortcutKeyEvent,
-} from "@get-bb/plugin/experimental-ui";
+import { matchesShortcutKey, type ShortcutKeyEvent } from "@get-bb/plugin/ui";
 import {
   TASK_STATUSES,
   type Label,

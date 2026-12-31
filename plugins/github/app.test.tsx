@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { act } from "react";
 import { fakeService } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { GitHub } from "./contract";
 
 const app = await loadPluginApp(() => import("./app"));

@@ -13,10 +13,10 @@ import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import type { Client } from "@get-bb/plugin";
-import type { Plugins } from "@get-bb/plugin/experimental";
+import type { ServerContext } from "@get-bb/plugin/server";
+import { PoolRoute, type PluginRoute } from "bb-plugin-account-pool/contract";
 import { z } from "zod";
 
-export const ACCOUNT_POOL_ROUTE_METHOD = "account-pool.v1.route";
 export const ACCOUNT_POOL_ROUTE_TTL_MS = 10 * 60 * 1_000;
 const ROUTE_TIMEOUT_MS = 10_000;
 
@@ -70,19 +70,7 @@ const POOLED: readonly PooledProvider[] = [
 
 export const ACCOUNT_POOL_PROVIDERS = POOLED.map((pooled) => pooled.id);
 
-const routeSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("routed"),
-    baseUrl: z.string().url(),
-    token: z.string().min(1),
-  }),
-  z.object({ kind: z.literal("unavailable") }),
-]);
-
-export type AccountPoolRoute =
-  | { kind: "routed"; baseUrl: string; token: string }
-  | { kind: "unavailable" }
-  | { kind: "absent" };
+export type AccountPoolRoute = PluginRoute | { kind: "absent" };
 
 export type AskAccountPool = (
   api: PooledApi,
@@ -94,30 +82,28 @@ export interface AccountPool {
   present: () => Promise<boolean>;
 }
 
-export function accountPoolFrom(plugins: Client<typeof Plugins>): AccountPool {
-  const source = async () =>
-    (
-      await plugins.experimental_discoverRpc({
-        method: ACCOUNT_POOL_ROUTE_METHOD,
-      })
-    )[0];
+export function accountPoolFrom(
+  ctx: Pick<
+    ServerContext<readonly [], readonly [], readonly [typeof PoolRoute]>,
+    "inject"
+  >,
+): AccountPool {
+  let pool: Client<typeof PoolRoute> | null = null;
+  ctx.inject([PoolRoute], ({ accountPoolRoute }) => {
+    pool = accountPoolRoute;
+    return () => {
+      pool = null;
+    };
+  });
   const ask: AskAccountPool = async (api, signal) => {
-    const found = await source();
-    if (found === undefined) {
-      return { kind: "absent" };
-    }
-    return plugins.callRpc({
-      pluginId: found.pluginId,
-      method: ACCOUNT_POOL_ROUTE_METHOD,
-      input: { api },
-      outputSchema: routeSchema,
-      signal:
-        signal === undefined
-          ? AbortSignal.timeout(ROUTE_TIMEOUT_MS)
-          : AbortSignal.any([signal, AbortSignal.timeout(ROUTE_TIMEOUT_MS)]),
-    });
+    if (pool === null) return { kind: "absent" };
+    const timeout = AbortSignal.timeout(ROUTE_TIMEOUT_MS);
+    return pool.route(
+      { api },
+      { signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
+    );
   };
-  return { ask, present: async () => (await source()) !== undefined };
+  return { ask, present: async () => pool !== null };
 }
 
 const credentialRouteSchema = z.object({ baseUrl: z.string().url() });

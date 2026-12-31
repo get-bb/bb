@@ -12,6 +12,7 @@ import {
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
+import { ProviderThreadHeader } from "./ProviderIcon";
 import { EnvironmentProviderIcon } from "./EnvironmentProviderIcon";
 
 const ProviderIcon = pluginSdkAppImplementation.experimental_ProviderIcon;
@@ -105,6 +106,30 @@ it("renders the caller's fallback glyph when the provider declares none", () => 
   act(() => resetPluginSlotStoreForTest());
   expect(view.container.querySelector('[data-icon="Folder"]')).not.toBeNull();
   expect(view.container.querySelector("[data-override]")).toBeNull();
+});
+
+it("keeps a plugin's icon from growing its box, which WebKit makes 300px wide for an SVG without a width", () => {
+  const icon = (
+    <ProviderIcon
+      providerKind="agent"
+      provider={{ id: "acme" }}
+      aria-label="Acme"
+    />
+  );
+  const view = render(icon);
+  const box = () => view.getByRole("img", { name: "Acme" });
+  expect(box().classList.contains("min-w-max")).toBe(true);
+  register((app) => {
+    app.slots.experimental_providerIcon({
+      providerKind: "agent",
+      providerId: "acme",
+      icon: ({ className }) => (
+        <svg className={className} viewBox="0 0 24 24" />
+      ),
+    });
+  });
+  expect(box().querySelector("svg.size-full")).not.toBeNull();
+  expect(box().classList.contains("min-w-max")).toBe(false);
 });
 
 it("resolves environment provider overrides through EnvironmentProviderIcon", () => {
@@ -267,4 +292,90 @@ it("allows a provider override to render another kind with the same id", () => {
   expect(
     view.container.querySelector('[data-cross-kind="machine"]'),
   ).not.toBeNull();
+});
+
+it("gives a plugin's icon the thread's model and adds its label to the name", () => {
+  const Label = ({ id, model }: { id: string; model?: string | null }) =>
+    pluginSdkAppImplementation.experimental_useProviderIconLabel({
+      providerKind: "agent",
+      provider: { id, displayName: "Acme" },
+      model,
+    });
+  register((app) =>
+    app.slots.experimental_providerIcon({
+      providerKind: "agent",
+      providerId: "acme",
+      icon: ({ model }) => <svg data-model={model ?? "none"} />,
+      modelLabel: (model) => {
+        if (model === "broken") throw new Error("no label");
+        return model === "maker/one" ? "Maker" : null;
+      },
+    }),
+  );
+  const show = (id: string, model?: string | null) => {
+    const view = render(
+      <>
+        <ProviderIcon providerKind="agent" provider={{ id }} model={model} />
+        <Label id={id} model={model} />
+      </>,
+    );
+    const shown = [
+      view.container.querySelector("[data-model]")?.getAttribute("data-model"),
+      view.container.textContent,
+    ];
+    view.unmount();
+    return shown;
+  };
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(show("acme", "maker/one")).toEqual(["maker/one", "Acme, Maker"]);
+  expect(show("acme", "maker/two")).toEqual(["maker/two", "Acme"]);
+  expect(show("acme", null)).toEqual(["none", "Acme"]);
+  expect(show("acme", "broken")).toEqual(["broken", "Acme"]);
+  expect(show("other", "maker/one")).toEqual([undefined, "Acme"]);
+  logged.mockRestore();
+});
+
+it("draws a provider's icon as the plugin that added it", () => {
+  const Owner = () => (
+    <svg data-owner={pluginSdkAppImplementation.experimental_usePluginId()} />
+  );
+  register((app) =>
+    app.slots.experimental_providerIcon({
+      providerKind: "agent",
+      providerId: "acme",
+      icon: Owner,
+    }),
+  );
+  const view = render(
+    <ProviderIcon providerKind="agent" provider={{ id: "acme" }} />,
+  );
+  expect(view.container.querySelector('[data-owner="acme"]')).not.toBeNull();
+});
+
+it("scopes the header control and identity to an existing thread of the registered agent", () => {
+  register((app) =>
+    app.slots.experimental_providerIcon({
+      providerId: "acme",
+      providerKind: "agent",
+      icon: ({ threadId }) => <span>{threadId ?? "new"}</span>,
+      threadHeader: ({ threadId }) => <button>{threadId}</button>,
+    }),
+  );
+  const view = render(
+    <>
+      <ProviderIcon providerKind="agent" provider={{ id: "acme" }} />
+      <ProviderIcon
+        providerKind="agent"
+        provider={{ id: "acme" }}
+        threadId="existing"
+      />
+      <ProviderThreadHeader providerId="acme" threadId="existing" />
+      <ProviderThreadHeader providerId="other" threadId="other" />
+    </>,
+  );
+  expect(view.getByText("new")).toBeDefined();
+  expect(view.getAllByText("existing")).toHaveLength(2);
+  expect(view.getByRole("button").textContent).toBe("existing");
+  act(() => removePluginSlotRegistrations("acme"));
+  expect(view.queryByRole("button")).toBeNull();
 });

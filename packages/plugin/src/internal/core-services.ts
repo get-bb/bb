@@ -1,6 +1,15 @@
 // bb's own services, one row for each. A core domain that moves into a plugin
 // provides its contract there and loses its row here.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import {
+  accessCalls,
+  moreOfSystem,
+  pluginCalls,
+  serverMoveService,
+  skillCalls,
+  themeCalls,
+  threadSectionCalls,
+} from "@get-bb/plugin-sdk/internal/graph-server";
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type {
   Consumer,
@@ -12,10 +21,14 @@ import type {
 } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { Client, Service } from "../contract.js";
 import type * as Stable from "../core.js";
-import type * as Experimental from "../experimental.js";
+import type * as BbOnly from "../bb-only/index.js";
+import type * as Tables from "../bb-only/tables.js";
+import type * as More from "../services.js";
 
 export interface CoreScope {
   readonly api: BbPluginApi;
+  /** Ends when the version that uses the service stops. */
+  readonly signal: AbortSignal;
   readonly products: ServerParts["products"];
   readonly background: Client<typeof Stable.Background>;
 }
@@ -28,9 +41,17 @@ type ServerContracts<M> = {
   ]: M[K];
 };
 type Contracts = ServerContracts<typeof Stable> &
-  ServerContracts<typeof Experimental>;
+  ServerContracts<typeof More> &
+  ServerContracts<typeof BbOnly> &
+  ServerContracts<typeof Tables>;
 /** Core contracts that a plugin that ships with bb implements. */
-const moved = ["ai-services", "terminals"] as const;
+const moved = [
+  "agent-skills",
+  "ai-services",
+  "prompt-history",
+  "skill-registry",
+  "terminals",
+] as const;
 type CoreServices = {
   readonly [Id in Exclude<keyof Contracts, (typeof moved)[number]>]: (
     scope: CoreScope,
@@ -45,19 +66,47 @@ function later<T extends object>(open: () => T): T {
   });
 }
 
+function sharingOnServer(api: BbPluginApi): Client<typeof BbOnly.Sharing> {
+  const sharing = later(() => api.sdk.experimental_people);
+  return new Proxy(sharing as Client<typeof BbOnly.Sharing>, {
+    get: (target, key) =>
+      key === "tunnelAccounts"
+        ? () => api.server.experimental_tunnelAccounts()
+        : Reflect.get(target, key),
+  });
+}
+
 const services: CoreServices = {
   threads({ products }) {
     const threads = products["@bb/threads"];
-    return { ...threads, recheckQueue: () => threads.queue.recheck() };
+    return {
+      ...threads,
+      recheckQueue: () => threads.queue.recheck(),
+      sidebarPage: products["@bb/sidebar"].page,
+    };
   },
-  projects: ({ products }) => products["@bb/projects"],
+  projects: ({ products }) => ({
+    ...products["@bb/projects"],
+    sidebarBootstrap: products["@bb/sidebar"].bootstrap,
+  }),
   environments: ({ products }) => products["@bb/environments"],
-  hosts: ({ products }) => products["@bb/hosts"],
+  hosts: ({ api, products }) => ({
+    ...products["@bb/hosts"],
+    pickFolder: (hostId, options) =>
+      products["@bb/dialogs"].pickFolder({ ...options, hostId }),
+    ensureSharedPortTunnel: (hostId) =>
+      api.hosts.ensureSharedPortTunnel(hostId),
+    declareSharedPorts: (hostId, ports) =>
+      api.hosts.declareSharedPorts(hostId, ports),
+  }),
   agents: ({ products }) => products["@bb/agents"],
   providers: ({ products }) => products["@bb/providers"],
   workspace: ({ products }) => products["@bb/workspace"],
   files: ({ products }) => products["@bb/files"],
-  system: ({ products }) => products["@bb/system"],
+  system: ({ api, products, signal }) => ({
+    ...products["@bb/system"],
+    ...moreOfSystem(() => api.sdk, signal),
+  }),
   preferences: ({ products }) => products["@bb/preferences"],
   storage: ({ api: { storage } }) => ({
     kv: storage.kv,
@@ -65,10 +114,30 @@ const services: CoreServices = {
     migrate: (database, statements) => storage.migrate(database, statements),
     directory: () => storage.experimental_directory(),
   }),
+  database: ({ api }) =>
+    api.internal_DO_NOT_USE_database as Client<typeof Tables.Database>,
+  "thread-writes": () => ({}),
   background: ({ background }) => background,
   cli: ({ api }) => api.cli,
   http: ({ products }) => products["@bb/http"],
-  server: ({ products }) => products["@bb/server"],
+  server: ({ api, products }) => {
+    const server = products["@bb/server"];
+    return {
+      get appUrl() {
+        return server.appUrl;
+      },
+      get loopbackBaseUrl() {
+        return server.loopbackBaseUrl;
+      },
+      get dataDir() {
+        return server.dataDir;
+      },
+      get tunnelMarker() {
+        return api.server.experimental_tunnelMarker;
+      },
+    };
+  },
+  people: ({ api }) => api.internal_DO_NOT_USE_people,
   mentions: ({ products }) => products["@bb/mentions"],
   interactions: ({ products }) => products["@bb/interactions"],
   "environment-providers": ({ products }) =>
@@ -76,34 +145,22 @@ const services: CoreServices = {
   "machine-providers": ({ products }) => products["@bb/machineProviders"],
   "server-access": ({ api }) => api.experimental_serverAccess,
   "terminal-shells": ({ api }) => api.internal_DO_NOT_USE_terminalShells,
-  "host-connections": ({ api }) => ({
-    ensureSharedPortTunnel: (hostId) =>
-      api.hosts.ensureSharedPortTunnel(hostId),
-    declareSharedPorts: (hostId, ports) =>
-      api.hosts.declareSharedPorts(hostId, ports),
-    tunnelMarker: () => api.server.experimental_tunnelMarker,
-  }),
-  "machine-environment": ({ products }) => products["@bb/machineEnvironment"],
-  "system-settings": ({ products }) => products["@bb/systemSettings"],
-  platform: ({ products }) => products["@bb/platform"],
-  sidebar: ({ products }) => products["@bb/sidebar"],
-  dialogs: ({ products }) => products["@bb/dialogs"],
   lifecycle: ({ api }) => ({
     onInstall: (handler) => api.onInstall(handler),
     experiment: (key) => api.experimental_experiment(key),
-    recordUse: () => api.internal_DO_NOT_USE_recordPluginUse(),
   }),
-  plugins: ({ api }) => later(() => api.sdk.plugins),
-  skills: ({ api }) => later(() => api.sdk.skills),
-  theme: ({ api }) => later(() => api.sdk.theme),
-  "thread-sections": ({ api }) => later(() => api.sdk.threadSections),
-  status: ({ api }) => later(() => api.sdk.status),
-  "prompt-history": ({ api }) =>
-    later(() => api.sdk.experimental_promptHistory),
+  "plugin-use": ({ api }) => ({
+    record: () => api.internal_DO_NOT_USE_recordPluginUse(),
+  }),
+  plugins: ({ api }) => pluginCalls(() => api.sdk),
+  skills: ({ api }) => skillCalls(() => api.sdk),
+  theme: ({ api }) => themeCalls(() => api.sdk),
+  "thread-sections": ({ api }) => threadSectionCalls(() => api.sdk),
   "desktop-browsers": ({ api }) =>
     later(() => api.sdk.experimental_desktopBrowsers),
-  access: ({ api }) => later(() => api.sdk.experimental_access),
-  "server-move": ({ api }) => later(() => api.sdk.experimental_server),
+  access: ({ api }) => accessCalls(() => api.sdk),
+  sharing: ({ api }) => sharingOnServer(api),
+  "server-move": ({ api }) => serverMoveService(() => api.sdk),
   sdk: ({ api }) => later(() => api.sdk),
 };
 
@@ -121,15 +178,59 @@ export const coreContractIds: ReadonlySet<string> = new Set([
   ...moved,
 ]);
 
+/**
+ * A call that runs when a version stops is cut off with it. Its cleanup can still
+ * call bb: a call that starts after the stop lives until the cleanup is done.
+ */
+function withCleanup(
+  signal: AbortSignal,
+  client: object,
+  duringCleanup: () => object,
+): object {
+  if (
+    Object.getPrototypeOf(client) !== Object.prototype ||
+    !Object.keys(client).length
+  )
+    return client;
+  let last: object | undefined;
+  return Object.defineProperties(
+    {},
+    Object.fromEntries(
+      Object.keys(client).map((key) => [
+        key,
+        {
+          enumerable: true,
+          get: () =>
+            Reflect.get(
+              signal.aborted ? (last ??= duringCleanup()) : client,
+              key,
+            ) as unknown,
+        },
+      ]),
+    ),
+  );
+}
+
 export function coreProvider(
   service: GraphService,
-  scope: (signal: AbortSignal) => CoreScope,
+  scope: (signal: AbortSignal) => Omit<CoreScope, "signal">,
+  released: AbortSignal,
 ): GraphProvider {
-  const make = services[service.id as keyof CoreServices];
+  const make = (signal: AbortSignal) =>
+    services[service.id as keyof CoreServices]({ ...scope(signal), signal });
   return {
     service,
-    client: ({ signal }: Consumer) => make(scope(signal)),
+    client: ({ signal }: Consumer) =>
+      withCleanup(signal, make(signal), () => make(released)),
     listen(member, consumer, listener, options, signal) {
+      if (service.id === "thread-writes")
+        return scope(signal).api.internal_DO_NOT_USE_onThreadWrite(
+          member,
+          (payload) => {
+            if (consumer.live() && !signal.aborted)
+              return Reflect.apply(listener, undefined, [payload]);
+          },
+        );
       if (!consumer.native)
         throw new Error(`"${service.id}/${member}" is not available here`);
       return consumer.native(service, member, listener, options, signal);
@@ -170,18 +271,6 @@ export const coreEvents: CoreEvents = {
   "terminals/typed": "experimental_terminal.input",
   "system/changed": "system.changed",
   "system/configChanged": "system.configChanged",
+  "people/changed": "people.changed",
+  "system/connectionChanged": "connection.changed",
 };
-
-export function coreServiceOf(token: string): string | undefined {
-  const name = /^@bb\/([^/]+)(?:\/.+)?$/.exec(token)?.[1];
-  if (name === undefined) return undefined;
-  if (token.includes("/", 4))
-    return {
-      message: "threads",
-      thread: "threads",
-      agent: "agents",
-      provider: "providers",
-    }[name];
-  const id = name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
-  return coreServiceIds.has(id) ? id : undefined;
-}

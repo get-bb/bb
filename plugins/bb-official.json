@@ -82,6 +82,14 @@
     "category": "agents-and-providers",
     "screenshots": []
   },
+  "dots": {
+    "category": "agents-and-providers",
+    "screenshots": []
+  },
+  "bots": {
+    "category": "agents-and-providers",
+    "screenshots": []
+  },
   "keep-awake": {
     "category": "utilities",
     "screenshots": []
@@ -122,11 +130,19 @@
     "category": "tasks-and-workflows",
     "screenshots": []
   },
+  "share": {
+    "category": "thread-management",
+    "screenshots": []
+  },
   "drafts": {
     "category": "tasks-and-workflows",
     "screenshots": []
   },
   "skills": {
+    "category": "agents-and-providers",
+    "screenshots": []
+  },
+  "skills-marketplace": {
     "category": "agents-and-providers",
     "screenshots": []
   },
@@ -223,6 +239,10 @@
   },
   "environment-modal-sandbox": {
     "category": "cloud-and-remote",
+    "screenshots": []
+  },
+  "prompt-history": {
+    "category": "memory-and-context",
     "screenshots": []
   },
   "prompt-library": {

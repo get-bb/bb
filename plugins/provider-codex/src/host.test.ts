@@ -1,17 +1,14 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  experimental_createHostEntryHarness,
-  startHost,
-} from "@get-bb/plugin/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { CodexAi } from "./ai/host-contract.js";
 import hostEntry from "./host.js";
 
 const tempDirs: string[] = [];
 const host = startHost(hostEntry);
-const harness = experimental_createHostEntryHarness(hostEntry);
+const harness = startHost(hostEntry);
 
 function base64UrlJson(value: object): string {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -54,7 +51,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  await harness.experimental_dispose();
+  await harness.stop();
   await host.stop();
 });
 
@@ -123,7 +120,7 @@ describe("Codex host entry status", () => {
 it("answers the native-roots method the daemon calls by name", async () => {
   const homeDir = await makeTempHome();
   await expect(
-    harness.experimental_call("resolveNativeRoots", {
+    harness.call("resolveNativeRoots", {
       providerId: "codex",
       cwd: null,
     }),

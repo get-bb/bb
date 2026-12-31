@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  accountServersResponseSchema,
   ConnectListError,
   serverUrlForHandle,
   type DesktopSession,
@@ -11,6 +12,7 @@ import {
   type AccountFetchRequest,
 } from "bb-plugin-bb-account/src/client.js";
 import type { AccountFetchResult } from "bb-plugin-bb-account/src/contract.js";
+import type { GateMembers } from "./gate-members.js";
 import { MachineCodeError, type MachineCode } from "./machine-code.js";
 
 export class NotSignedInError extends Error {
@@ -21,16 +23,6 @@ export class NotSignedInError extends Error {
 }
 
 const signedOutBodySchema = z.object({ error: z.literal("signed-out") });
-
-const accountServersResponseSchema = z.object({
-  servers: z.array(
-    z.object({
-      handle: z.string().min(1),
-      name: z.string().min(1),
-      live: z.boolean(),
-    }),
-  ),
-});
 
 const desktopSessionResponseSchema = z.object({
   cookie: z.object({
@@ -110,12 +102,27 @@ export class HostedConnectApi {
       );
     }
     return {
-      servers: parsed.data.servers.map((server) => ({
+      servers: parsed.data.map((server) => ({
         ...server,
         url: serverUrlForHandle(identity.baseUrl, server.handle),
       })),
       selfHandle: identity.handle,
     };
+  }
+
+  async setMembers(members: GateMembers): Promise<void> {
+    const result = await this.send({
+      target: "gate",
+      method: "POST",
+      path: "/api/connect/members",
+      body: {
+        accounts: [...members.accountIds],
+        acceptsJoins: members.acceptsJoins,
+      },
+    });
+    if (result.status < 200 || result.status >= 300) {
+      throw new Error(`bb connect answered ${result.status}`);
+    }
   }
 
   async createDesktopSession(): Promise<DesktopSession> {

@@ -20,21 +20,22 @@ import {
 } from "@/lib/plugin-frontend-boot-state";
 import {
   removePluginSlotRegistrations,
+  setBuiltinPluginIds,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { TerminalHost } from "./TerminalHost";
-import { preloadTerminalModules } from "./terminal-modules";
 import {
   terminalRendererProviderAtom,
   usePreloadTerminal,
 } from "./terminal-renderer";
 
-vi.mock("./ThreadTerminalView", () => ({
-  ThreadTerminalView: () => <p>bb's own terminal</p>,
+vi.mock("@/components/plugin/RequiredPluginNotice", () => ({
+  RequiredPluginNotice: ({ pluginId }: { pluginId: string }) => (
+    <p>Turn on {pluginId}</p>
+  ),
 }));
-vi.mock("./terminal-modules", () => ({ preloadTerminalModules: vi.fn() }));
 vi.mock("@/hooks/queries/system-queries", () => ({
   useSystemConfig: () => ({
     data: { generalSettings: { terminalCopyOnSelect: true } },
@@ -51,8 +52,11 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  removePluginSlotRegistrations("neon");
-  resetCrashedPluginSlots("neon");
+  for (const pluginId of ["neon", "bb--terminals"]) {
+    removePluginSlotRegistrations(pluginId);
+    resetCrashedPluginSlots(pluginId);
+  }
+  setBuiltinPluginIds([]);
   getDefaultStore().set(terminalRendererProviderAtom, "__automatic__");
   vi.restoreAllMocks();
 });
@@ -82,24 +86,15 @@ function show(props: Partial<Parameters<typeof TerminalHost>[0]> = {}) {
   );
 }
 
-it("draws bb's own terminal until a plugin draws it, and again when the user picks it", () => {
-  show();
-  expect(screen.getByText("bb's own terminal")).toBeTruthy();
-  act(() => drawWith(({ session }) => <p>Neon {session.id}</p>));
-  expect(screen.getByText(`Neon ${session.id}`)).toBeTruthy();
-  act(() => getDefaultStore().set(terminalRendererProviderAtom, "__builtin__"));
-  expect(screen.getByText("bb's own terminal")).toBeTruthy();
-});
-
-it("waits for the plugins to load before it draws bb's own terminal", () => {
+it("offers to turn on the Terminals plugin when no plugin draws terminals", () => {
   resetPluginFrontendBootStateForTest();
   show();
-  expect(screen.queryByText("bb's own terminal")).toBeNull();
+  expect(screen.queryByText("Turn on bb--terminals")).toBeNull();
   act(markPluginFrontendsSettled);
-  expect(screen.getByText("bb's own terminal")).toBeTruthy();
+  expect(screen.getByText("Turn on bb--terminals")).toBeTruthy();
 });
 
-it("preloads only the terminal that will be drawn, and survives a broken one", () => {
+it("preloads the terminal that will be drawn, and survives a broken one", () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const preload = vi.fn(() => {
     throw new Error("offline");
@@ -112,18 +107,36 @@ it("preloads only the terminal that will be drawn, and survives a broken one", (
   view.rerender({ isLikely: true });
   expect(preload).toHaveBeenCalledOnce();
   expect(error).toHaveBeenCalledOnce();
-  expect(preloadTerminalModules).not.toHaveBeenCalled();
-  act(() => getDefaultStore().set(terminalRendererProviderAtom, "__builtin__"));
-  expect(preloadTerminalModules).toHaveBeenCalledOnce();
 });
 
-it("goes back to bb's own terminal when the plugin's one crashes", () => {
+it("shows the bundled terminal when an installed one crashes, and a notice when that crashes too", () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
+  let isBundledBroken = false;
+  setBuiltinPluginIds(["bb--terminals"]);
+  setPluginSlotRegistrations(
+    "bb--terminals",
+    makePluginRegistrationSet({
+      terminalRenderers: [
+        {
+          id: "terminal",
+          title: "Terminal",
+          component: () => {
+            if (isBundledBroken) throw new Error("no canvas");
+            return <p>Bundled terminal</p>;
+          },
+        },
+      ],
+    }),
+  );
   drawWith(() => {
     throw new Error("no canvas");
   });
+  const view = show();
+  expect(screen.getByText("Bundled terminal")).toBeTruthy();
+  isBundledBroken = true;
+  view.unmount();
   show();
-  expect(screen.getByText("bb's own terminal")).toBeTruthy();
+  expect(screen.getByText("Turn on bb--terminals")).toBeTruthy();
 });
 
 it("gives the plugin the user's setting and the panel's links and message box", () => {

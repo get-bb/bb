@@ -1,7 +1,7 @@
 import {
-  experimental_hostToolchain as hostToolchain,
-  experimental_spawnHostProcess as spawn,
-} from "@get-bb/plugin-sdk/process";
+  hostToolchain,
+  spawnHostProcess as spawn,
+} from "@get-bb/plugin/process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   constants,
@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { experimental_sliceUtf16Tail as sliceUtf16Tail } from "@get-bb/plugin-sdk/host";
+import { sliceUtf16Tail } from "@get-bb/plugin";
 
 export const runtimePlatforms = [
   "linux-x64",

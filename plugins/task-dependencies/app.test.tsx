@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { fakeService } from "@get-bb/plugin/testing";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
-import { Tasks, TasksView } from "bb-plugin-tasks/contract";
+import { Tasks, TasksView } from "@get-bb/plugins/tasks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TaskDependencies, type LinkedTask } from "./contract.js";
 import { makeTask } from "./test-task.js";

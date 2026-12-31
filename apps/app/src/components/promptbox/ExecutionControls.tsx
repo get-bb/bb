@@ -70,6 +70,7 @@ export interface ExecutionAgentOptionsConfig {
 }
 
 export interface ExecutionControlsProps {
+  threadId?: string;
   providerRouting?: SystemProvidersQuery;
   provider: ExecutionProviderConfig;
   model: ExecutionModelConfig;
@@ -81,6 +82,7 @@ export interface ExecutionControlsProps {
 }
 
 export const ExecutionControls = memo(function ExecutionControls({
+  threadId,
   provider,
   providerRouting,
   model,
@@ -111,6 +113,7 @@ export const ExecutionControls = memo(function ExecutionControls({
     <>
       {showModelPicker ? (
         <ModelReasoningPicker
+          threadId={threadId}
           providerOptions={provider.options ?? []}
           providerRouting={providerRouting}
           selectedProviderId={selectedProviderId}

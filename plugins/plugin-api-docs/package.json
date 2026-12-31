@@ -6,14 +6,14 @@
   "description": "Browse the bb plugin API as an annotated map of the product.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Plugin Guide",
     "description": "Browse the bb plugin API as an annotated map of the product.",
     "branding": {
       "icon": "./icons/ai-generative.svg",
-      "experimental_icons": {
+      "icons": {
         "guide": "./icons/ai-generative.svg"
       }
     },

@@ -1,12 +1,14 @@
-import type { MachineBootstrapRequest } from "@get-bb/plugin/experimental";
-import type { PluginMachineProviderResource } from "@get-bb/plugin-sdk/machine-provider";
+import type {
+  MachineBootstrapRequest,
+  MachineProviderResource,
+} from "@get-bb/plugin";
 import type { ModalContext } from "../context.js";
 import { errorMessage } from "../error-message.js";
 import type { SandboxBackend } from "./sandbox-backend.js";
 
 export function registerSandboxBackend<
   Inputs,
-  Resource extends PluginMachineProviderResource,
+  Resource extends MachineProviderResource,
 >(
   ctx: Pick<ModalContext, "environmentProviders" | "machineProviders">,
   backend: SandboxBackend<Inputs, Resource>,

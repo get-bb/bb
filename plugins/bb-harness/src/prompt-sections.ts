@@ -22,7 +22,10 @@ import {
   type CodeMode,
 } from "./code-mode.js";
 import { PI_CONTEXT } from "./harness.js";
-import { splitInstructionSections } from "./system-prompt.js";
+import {
+  splitInstructionSections,
+  type InstructionSection,
+} from "./system-prompt.js";
 
 export const CORE_SECTION_KEY = "bb-core";
 const CORE_EXTENSION_NAME = "bb.prompt-core";
@@ -233,7 +236,7 @@ export interface PreparePromptTurnArgs {
   model: ModelRef;
   mode: CodeMode;
   core: string;
-  more: string;
+  more: string | readonly InstructionSection[];
   toolExtensions: readonly Extension[];
 }
 
@@ -383,7 +386,10 @@ export function createPromptSections(args: PromptSectionsArgs): PromptSections {
     coreExtension,
 
     async prepareTurn(turn) {
-      const split = splitInstructionSections(turn.more);
+      const split =
+        typeof turn.more === "string"
+          ? splitInstructionSections(turn.more)
+          : turn.more;
       const liveOrder = split.map((entry) => entry.key);
       const liveSections: Record<string, string> = {};
       for (const entry of split) {
@@ -425,6 +431,11 @@ export function createPromptSections(args: PromptSectionsArgs): PromptSections {
         selectedKeys = liveOrder;
       } else if (
         !hasBaseline ||
+        (!previous?.live &&
+          Object.hasOwn(
+            replaySectionsFromMessages(view.messages),
+            "instructions",
+          )) ||
         (previous?.frozen !== null &&
           previous?.frozen !== undefined &&
           previous.frozen.mode !== undefined &&

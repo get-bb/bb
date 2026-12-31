@@ -9,7 +9,9 @@ import {
   PROMPT_STACK_CARD_ROW_HEIGHT,
   PromptStackCard,
 } from "@/components/promptbox/banner/PromptStackCard";
+import { ExpandableLine } from "@/components/ui/expandable-line";
 import { LiveDurationText } from "@/components/thread/timeline/LiveDurationText";
+import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
@@ -130,17 +132,19 @@ function BackgroundScriptDetails({ row }: { row: TimelineWorkflowWorkRow }) {
     output === null;
   return (
     <div
-      className="ml-5 flex min-w-0 flex-col gap-0.5 pb-1 pr-3 text-xs text-muted-foreground"
+      className="flex min-w-0 flex-col gap-0.5 pl-8 pr-3 text-xs text-muted-foreground pointer-coarse:-mt-1"
       aria-label={`What ${row.description} is doing`}
     >
       {script.currentCall === null ? null : (
         <div className="flex min-w-0 items-baseline gap-1.5">
           <span className="shrink-0 text-subtle-foreground">Waiting for</span>
-          <span
-            className="min-w-0 truncate font-mono text-2xs"
-            title={script.currentCall}
-          >
-            {script.currentCall}
+          <span className="min-w-0 flex-1 font-mono text-2xs">
+            <ExpandableLine
+              fullText={script.currentCall}
+              collapsedClassName="truncate pointer-coarse:-my-1.5 pointer-coarse:py-1.5"
+            >
+              {script.currentCall}
+            </ExpandableLine>
           </span>
         </div>
       )}
@@ -155,7 +159,7 @@ function BackgroundScriptDetails({ row }: { row: TimelineWorkflowWorkRow }) {
       {output === null ? null : (
         <pre
           ref={outputRef}
-          className="max-h-24 min-w-0 overflow-auto whitespace-pre-wrap break-all rounded-sm bg-muted/40 px-2 py-1 font-mono text-2xs leading-snug text-muted-foreground"
+          className="max-h-24 min-w-0 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-muted/40 px-2 py-1 font-mono text-2xs leading-snug text-muted-foreground"
           aria-label={`Output of ${row.description}`}
         >
           {output}
@@ -215,7 +219,7 @@ function BackgroundActivitySummary({ row }: { row: TimelineWorkflowWorkRow }) {
       {model ? (
         <span
           className={cn(
-            "shrink-0 whitespace-nowrap font-mono text-2xs",
+            "shrink-0 whitespace-nowrap font-mono text-xs",
             activityMetaClass("active"),
           )}
           title={`Model: ${model}`}
@@ -236,14 +240,15 @@ function StopBackgroundActivityButton({
 }) {
   const label = backgroundActivityDisplay(row).label.toLowerCase();
   return (
-    <button
+    <Button
       type="button"
-      className="relative cursor-pointer rounded-sm text-muted-foreground underline decoration-transparent underline-offset-2 transition-colors after:absolute after:-inset-x-1.5 after:-inset-y-2 after:content-[''] hover:text-destructive-text hover:decoration-current focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      variant="ghost"
+      className="relative -my-1 -mr-1 size-6 shrink-0 p-0 text-muted-foreground hover:text-destructive-text pointer-coarse:-ml-3 pointer-coarse:-mr-3 pointer-coarse:size-11 pointer-coarse:justify-end pointer-coarse:pr-3 [&_[data-icon-root]]:size-4"
       aria-label={`Stop ${label}: ${row.description}`}
       onClick={() => onStop(row)}
     >
-      Stop
-    </button>
+      <Icon name="StopCircle" aria-hidden="true" />
+    </Button>
   );
 }
 
@@ -255,15 +260,16 @@ function BackgroundActivityTrailing({
   onStop: (row: TimelineWorkflowWorkRow) => void;
 }) {
   return (
-    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-subtle-foreground">
-      <span className="tabular-nums">
-        <LiveDurationText startedAt={row.script?.startedAt ?? row.startedAt} />
+    <span className="flex h-[1lh] shrink-0 items-center gap-1 whitespace-nowrap text-subtle-foreground">
+      <span className="text-xs">
+        <span className="font-mono leading-none tabular-nums">
+          <LiveDurationText
+            startedAt={row.script?.startedAt ?? row.startedAt}
+          />
+        </span>
       </span>
       {row.stoppable ? (
-        <>
-          <span aria-hidden="true">·</span>
-          <StopBackgroundActivityButton row={row} onStop={onStop} />
-        </>
+        <StopBackgroundActivityButton row={row} onStop={onStop} />
       ) : null}
     </span>
   );
@@ -327,6 +333,7 @@ function BackgroundCommandsCard({
   const { triggerRef, collapseRef, onTriggerClick, onCollapseClick } =
     useDisclosureFocusHandoff(isExpanded, onToggle);
   const isCompact = isCompactCard ?? isCompactViewport;
+  const showRowIcons = sharedBackgroundActivityKind(commands) === null;
   const hasScript = commands.some(
     (row) => backgroundActivityKind(row) === "script",
   );
@@ -435,37 +442,33 @@ function BackgroundCommandsCard({
           collapseRef={collapseRef}
           onCollapse={onCollapseClick}
         >
-          <div className="flex flex-col gap-0.5 py-1">
+          <div className="flex flex-col gap-1 py-1.5 pointer-coarse:gap-0 pointer-coarse:py-0">
             {commands.map((row) => {
               const display = backgroundActivityDisplay(row);
               const model = backgroundActivityModel(row);
               return (
                 <div key={row.id} className="flex min-w-0 flex-col">
-                  <div
-                    className={cn(
-                      "flex min-w-0 gap-1.5 px-3 py-0.5 text-xs",
-                      isCompact ? "items-start" : "items-center",
-                    )}
-                  >
-                    <span className="flex h-[1lh] shrink-0 items-center">
-                      <Icon
-                        name={display.icon}
-                        className="size-3.5 text-muted-foreground/60"
-                        aria-hidden="true"
-                      />
+                  <div className="flex min-w-0 items-start gap-1.5 px-3 py-0.5 text-xs pointer-coarse:py-3.5">
+                    <span className="flex h-[1lh] w-3.5 shrink-0 items-center">
+                      {showRowIcons ? (
+                        <Icon
+                          name={display.icon}
+                          className="size-3.5 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      ) : null}
                     </span>
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 text-muted-foreground",
-                        isCompact ? "line-clamp-2 break-all" : "truncate",
-                      )}
-                      title={row.description}
-                    >
-                      {row.description}
+                    <span className="min-w-0 flex-1 text-foreground">
+                      <ExpandableLine
+                        fullText={row.description}
+                        collapsedClassName="truncate pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
+                      >
+                        {row.description}
+                      </ExpandableLine>
                     </span>
                     {model ? (
                       <span
-                        className="shrink-0 whitespace-nowrap font-mono text-2xs text-subtle-foreground"
+                        className="shrink-0 whitespace-nowrap font-mono text-xs text-subtle-foreground"
                         title={`Model: ${model}`}
                       >
                         {model}

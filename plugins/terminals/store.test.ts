@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import type { TerminalRecord } from "@get-bb/plugin/experimental";
+import type { TerminalRecord } from "@get-bb/plugin/bb-only";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   createTerminalStore,
@@ -113,6 +113,24 @@ describe("terminal store", () => {
     expect(from()).toBe(0);
     from();
     expect(asked).toEqual([0, 700, 800, 800]);
+  });
+
+  it("remembers the newest update in a large import regardless of order", () => {
+    const seed = add("seed");
+    const history = Array.from({ length: 160_000 }, (_, index) => ({
+      ...seed,
+      id: String(index),
+      updatedAt: index === 1 ? 500_000 : now + index,
+    }));
+
+    expect(store.import(() => history)).toBe(history.length);
+    expect(store.count({ kind: "host_path", hostId: "host" })).toBe(
+      history.length + 1,
+    );
+    store.import((since) => {
+      expect(since).toBe(500_000);
+      return [];
+    });
   });
 
   it("forgets ended terminals, by what was deleted or by age", () => {

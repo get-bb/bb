@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin/testing/host";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
+import { startHost } from "@get-bb/plugin/testing/host";
 import piPlugin from "./server.js";
 import hostEntry from "./src/host.js";
 
@@ -32,10 +35,10 @@ describe("the pi plugin's skill roots", () => {
   });
 
   it("answers the native-roots method the daemon calls by name", async () => {
-    const harness = experimental_createHostEntryHarness(hostEntry);
+    const harness = startHost(hostEntry);
     try {
       await expect(
-        harness.experimental_call("resolveNativeRoots", {
+        harness.call("resolveNativeRoots", {
           providerId: "pi",
           cwd: null,
         }),
@@ -44,7 +47,7 @@ describe("the pi plugin's skill roots", () => {
         commands: expect.any(Array),
       });
     } finally {
-      await harness.experimental_dispose();
+      await harness.stop();
     }
   });
 });

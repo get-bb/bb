@@ -13,7 +13,7 @@ import {
 } from "./ai/host-contract.js";
 import { CodexNativeRoots, resolveCodexNativeRoots } from "./native-roots.js";
 
-export { experimental_providerBridge } from "./bridge/bridge.js";
+export { providerBridge } from "./bridge/bridge.js";
 
 async function textResult(work: Promise<string>): Promise<CodexAiTextResult> {
   try {

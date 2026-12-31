@@ -517,6 +517,39 @@ describe("keeping a sign-in alive", () => {
     expect(made.auth.tokenRequests("refresh_token")).toHaveLength(1);
   });
 
+  it("asks Google for a refresh token, on the first sign-in and the next, and keeps it when a renewal sends no new one", async () => {
+    const made = rig({
+      auth: { issuer: "https://accounts.google.com", refresh: "google" },
+    });
+    for (const round of [1, 2]) {
+      await made.signIn();
+      expect(made.manager.summaries().get(made.connection.id)?.renews).toBe(
+        true,
+      );
+      const before = made.auth.tokenRequests("refresh_token").length;
+      for (const hour of [1, 2]) {
+        made.clock.now += 3_600_000;
+        expect(await made.echo(`${round}.${hour}`)).toBe(
+          `echo(modern): ${round}.${hour}`,
+        );
+        expect(made.auth.tokenRequests("refresh_token")).toHaveLength(
+          before + hour,
+        );
+      }
+    }
+    expect(made.lapsed).toEqual([]);
+  });
+
+  it.each(["http://auth.localhost", "https://accounts.google.com.evil.test"])(
+    "sends no Google parameters to %s",
+    async (issuer) => {
+      const made = rig({ auth: { issuer } });
+      const url = await made.begin();
+      expect(url.origin).toBe(issuer);
+      expect(url.searchParams.has("access_type")).toBe(false);
+    },
+  );
+
   it("says needs sign-in once the refresh token has expired", async () => {
     const made = rig();
     await made.signIn();

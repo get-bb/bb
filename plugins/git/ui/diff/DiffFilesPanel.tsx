@@ -6,10 +6,8 @@ import {
   useRef,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-  useCanOpenFileExternally,
-  type LiveFileTarget,
-} from "@get-bb/plugin/experimental-ui";
+import { Navigate } from "@get-bb/plugin";
+import { type LiveFileTarget } from "@get-bb/plugin/ui";
 import { getDiffShadowRoots } from "@bb/shared-ui/git-diff/patch-text";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import type { RequestDiffFileContents } from "@bb/shared-ui/git-diff/card-body";
@@ -473,7 +471,7 @@ function DiffFileRow({
   onOpenFilePreview,
   onRequestFileContents,
 }: DiffFileRowProps) {
-  const canOpenFileExternally = useCanOpenFileExternally(
+  const canOpenFileExternally = Navigate.useCanOpenFile(
     resolveFileTarget(entry.path),
   );
 

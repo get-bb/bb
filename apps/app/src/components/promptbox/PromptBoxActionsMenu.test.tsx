@@ -13,7 +13,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { render } from "@/test/render-with-query-client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   collectPluginAppRegistrations,
   definePluginApp,
@@ -40,6 +40,7 @@ import {
   resetPluginLogoStoreForTest,
   setPluginLogoUrls,
 } from "@/lib/plugin-logos";
+import { registerComposerPlugin } from "@/test/fixtures/composer-plugin";
 import { loadComposerMenus } from "@/test/fixtures/composer-plugin-modules";
 
 vi.mock("@/hooks/usePromptMentions", async () =>
@@ -54,6 +55,8 @@ vi.mock("@/hooks/useCommandSuggestions", async () =>
 installPluginRuntime();
 const { ComposerPlusMenuSlot, ComposerSendMenu, PromptBoxActionsMenu } =
   await loadComposerMenus();
+
+beforeEach(registerComposerPlugin);
 
 afterEach(() => {
   cleanup();

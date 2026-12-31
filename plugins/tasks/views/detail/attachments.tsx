@@ -1,4 +1,5 @@
-import { saveFile } from "@get-bb/plugin/experimental-ui";
+import { useService } from "@get-bb/plugin/app";
+import { Device } from "@get-bb/plugin";
 import { useEffect, useState } from "react";
 import { attachmentDownloadUrl } from "../../shared/attachments.js";
 import type { Attachment } from "../../shared/contract.js";
@@ -131,6 +132,34 @@ function RemovalSpinner() {
   );
 }
 
+function AttachmentLink({ attachment }: { attachment: Attachment }) {
+  const device = useService(Device);
+  return (
+    <a
+      href={attachmentDownloadUrl(attachment.id)}
+      download={attachment.fileName}
+      onClick={(event) => {
+        event.preventDefault();
+        void device.saveFile({
+          url: attachmentDownloadUrl(attachment.id),
+          fileName: attachment.fileName,
+        });
+      }}
+      className="flex min-w-0 items-center gap-2 rounded-sm hover:bg-state-hover"
+    >
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-secondary text-muted-foreground">
+        <Icon name="File" className="size-3.5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block max-w-48 truncate">{attachment.fileName}</span>
+        <span className="block text-2xs text-muted-foreground">
+          {formatFileSize(attachment.sizeBytes)}
+        </span>
+      </span>
+    </a>
+  );
+}
+
 export function AttachmentsGrid({
   attachments,
   onRemove,
@@ -196,28 +225,7 @@ export function AttachmentsGrid({
       key={attachment.id}
       className="flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-sm shadow-2xs"
     >
-      <a
-        href={attachmentDownloadUrl(attachment.id)}
-        download={attachment.fileName}
-        onClick={(event) => {
-          event.preventDefault();
-          void saveFile({
-            url: attachmentDownloadUrl(attachment.id),
-            fileName: attachment.fileName,
-          });
-        }}
-        className="flex min-w-0 items-center gap-2 rounded-sm hover:bg-state-hover"
-      >
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-secondary text-muted-foreground">
-          <Icon name="File" className="size-3.5" />
-        </span>
-        <span className="min-w-0">
-          <span className="block max-w-48 truncate">{attachment.fileName}</span>
-          <span className="block text-2xs text-muted-foreground">
-            {formatFileSize(attachment.sizeBytes)}
-          </span>
-        </span>
-      </a>
+      <AttachmentLink attachment={attachment} />
       {removeButton(attachment, "file")}
     </div>
   );

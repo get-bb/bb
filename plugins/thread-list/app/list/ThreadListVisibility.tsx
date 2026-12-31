@@ -19,7 +19,7 @@ import { ActionMenuSeparator } from "@/components/ui/action-menu-items";
 import { SidebarOverflowScrollArea } from "../ui/sidebar.js";
 import { reorderStoredOrder } from "../model/stored-order.js";
 import { sidebarHiddenGroupsAtom } from "../preferences/atoms.js";
-import { ThreadStatusGlyph } from "@get-bb/plugin/experimental-ui";
+import { ThreadsView } from "@get-bb/plugin";
 import {
   useHiddenThreadsStatus,
   usePluginThreadRowStatusForThreads,
@@ -278,7 +278,12 @@ function GroupActivity({ threads }: { threads: readonly SidebarThread[] }) {
     threads,
     pluginStatus,
   );
-  return <ThreadStatusGlyph indicator={indicator} rowStatus={rowStatus} />;
+  return (
+    <ThreadsView.ThreadStatusGlyph
+      indicator={indicator}
+      rowStatus={rowStatus}
+    />
+  );
 }
 
 function HiddenGroup({

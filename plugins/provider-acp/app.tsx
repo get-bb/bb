@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import { Shell } from "@get-bb/plugin";
+import { Ui, Shell } from "@get-bb/plugin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,7 +137,7 @@ function AcpRegistrySettings() {
               <SettingsListItem
                 key={agent.id}
                 leading={
-                  <Icon
+                  <Ui.Icon
                     name={agent.icon ?? "Toolbox"}
                     className="size-4 text-muted-foreground"
                   />
@@ -217,7 +216,7 @@ function AcpRegistrySettings() {
 }
 
 export default definePlugin({
-  inject: [AcpRegistry, Shell],
+  inject: [Ui, AcpRegistry, Shell],
   apply(ctx) {
     ctx.shell.settingsSection.add({
       id: "registry",

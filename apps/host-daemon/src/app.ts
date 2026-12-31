@@ -64,6 +64,7 @@ import {
   disposeParcelWatcherBackend,
   type HostWatcher,
 } from "@bb/host-watcher";
+import { disposeFolderWalker } from "./folder-walker.js";
 import { PluginHostManager } from "./plugin-host-manager.js";
 import {
   createMachineFactsReader,
@@ -153,6 +154,7 @@ interface CreateHostDaemonAppOptions {
   devAppPort?: number;
   logger: HostDaemonLogger;
   autoUpdate?: boolean;
+  retryConnectOnStartup?: boolean;
   supervised?: boolean;
   releaseLock: () => Promise<void>;
   localApiConfig: HostDaemonLocalApiConfig | null;
@@ -359,6 +361,9 @@ export async function createHostDaemonApp(
       }
       return sessionState.value;
     },
+    canSendEventBatch: () => connection.canSendEventBatch(),
+    sendEventBatch: (sessionId, requestId, groups) =>
+      connection.postEventBatch(sessionId, requestId, groups),
     beforeInteractiveRequestRegistrationAttempt: flushThreadEvents,
     fetchFn: options.fetchFn,
   });
@@ -505,6 +510,7 @@ export async function createHostDaemonApp(
   eventSink = createEventSink({
     isSessionOpen: () => sessionState.value !== null,
     logger: options.logger,
+    pendingBatchId: serverClient.pendingEventBatchId,
     postEvents: (events) =>
       runSessionRequest({
         source: "postEvents",
@@ -951,6 +957,7 @@ export async function createHostDaemonApp(
   let requestDaemonRestart = (): void => undefined;
   let requestMachineShutdown = async (): Promise<void> => undefined;
   const connection = new ServerConnection({
+    retryConnectOnStartup: options.retryConnectOnStartup,
     routes,
     hostKey: options.hostKey,
     hostId: options.hostId,
@@ -989,6 +996,7 @@ export async function createHostDaemonApp(
         interactiveRequests: interactiveRequestRegistry.listOpenRequests(),
       }),
     getLoadedEnvironments: () => runtimeManager.listLoadedEnvironments(),
+    getRunningTerminalIds: () => terminalManager.listRunningTerminalIds(),
     onHostRpcRequest: async (message) => {
       const response = await router.handleOnlineRpcRequest(message);
       sendServerMessage(response);
@@ -1114,6 +1122,7 @@ export async function createHostDaemonApp(
       connectTunnel.shutdown();
       await watchManager.shutdown();
       disposeParcelWatcherBackend();
+      disposeFolderWalker();
       await terminalManager.shutdownAll();
       terminalManager.dispose();
       await cancelEnvironmentHooks(runtimeManager);

@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { experimental_hostToolchain as hostToolchain } from "@get-bb/plugin-sdk/process";
+import { hostToolchain } from "@get-bb/plugin/process";
 import { startHost } from "@get-bb/plugin/testing/host";
 import { runGit } from "bb-environment-provider-host/git";
 import {
@@ -381,36 +381,57 @@ describe("pull request lookup for differently named upstream branches", () => {
     );
   });
 
-  it("looks up a fork clone's branch in the upstream repository, as gh does", async () => {
-    const workspacePath = await createRepository("bb-pr-fork-clone-");
-    await runGit(["remote", "set-url", "origin", forkRemoteUrl], {
-      cwd: workspacePath,
-    });
-    await runGit(["remote", "add", "upstream", "git@github.com:acme/bb.git"], {
-      cwd: workspacePath,
-    });
-    await runGit(["update-ref", `refs/remotes/origin/${localBranch}`, "HEAD"], {
-      cwd: workspacePath,
-    });
-    await runGit(
-      ["branch", "--set-upstream-to", `origin/${localBranch}`, localBranch],
-      { cwd: workspacePath },
-    );
-    const gh = await installFakeGh(found);
+  it.each(["fork-owner", "fork-owner_team"])(
+    "looks up a fork clone's branch in the upstream repository for %s",
+    async (owner) => {
+      const workspacePath = await createRepository("bb-pr-fork-clone-");
+      await runGit(
+        ["remote", "set-url", "origin", `git@github.com:${owner}/bb.git`],
+        {
+          cwd: workspacePath,
+        },
+      );
+      await runGit(
+        ["remote", "add", "upstream", "git@github.com:acme/bb.git"],
+        {
+          cwd: workspacePath,
+        },
+      );
+      await runGit(
+        ["update-ref", `refs/remotes/origin/${localBranch}`, "HEAD"],
+        {
+          cwd: workspacePath,
+        },
+      );
+      await runGit(
+        ["branch", "--set-upstream-to", `origin/${localBranch}`, localBranch],
+        { cwd: workspacePath },
+      );
+      const gh = await installFakeGh(
+        branchLookup(
+          [owner, "other-owner"].map((login, index) => ({
+            number: 1236 + index,
+            headRefName: localBranch,
+            isCrossRepository: true,
+            headRepositoryOwner: { login },
+          })),
+        ),
+      );
 
-    await expect(
-      view({
-        path: workspacePath,
-        refresh: true,
-      }),
-    ).resolves.toMatchObject({
-      outcome: "found",
-      pullRequest: { number: 1236 },
-    });
-    const query = (await gh.readQueries())[0]!;
-    expect(query).toContain('repository(owner: "acme", name: "bb")');
-    expect(query).toContain(`headRefName: "${localBranch}"`);
-  });
+      await expect(
+        view({
+          path: workspacePath,
+          refresh: true,
+        }),
+      ).resolves.toMatchObject({
+        outcome: "found",
+        pullRequest: { number: 1236 },
+      });
+      const query = (await gh.readQueries())[0]!;
+      expect(query).toContain('repository(owner: "acme", name: "bb")');
+      expect(query).toContain(`headRefName: "${localBranch}"`);
+    },
+  );
 
   it("uses the repository gh resolved for the workspace", async () => {
     const workspacePath = await createTrackedForkWorkspace();

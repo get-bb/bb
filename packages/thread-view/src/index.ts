@@ -36,6 +36,8 @@ export type {
   TimelineTitleSegmentAccent,
   TimelineTitleTone,
 } from "./timeline-row-title.js";
+export { isProviderInputRow } from "./provider-input-row.js";
+export { TIMELINE_PROJECTION_VERSION } from "./timeline-projection-version.js";
 export { THREAD_TIMELINE_EXCLUDED_EVENT_TYPES } from "./timeline-noise-events.js";
 export {
   extractShellCommandFromString,
@@ -46,10 +48,17 @@ export { formatShellCommandForDisplay } from "./shell-command-display.js";
 export {
   buildThreadTimelineFromEvents,
   buildThreadTimelineFromProjection,
+  type ThreadTimelineLiveStatus,
   projectThreadTimelineEvents,
   startThreadTimelineProjectionFold,
   buildThreadTimelineTurnDetailsFromEvents,
+  collectSteerRequestSettlements,
+  type SteerRequestSettlement,
 } from "./build-thread-timeline.js";
+export {
+  ThreadTimelineProjector,
+  type ThreadTimelineProjectorOptions,
+} from "./timeline-projector.js";
 export { extractThreadTimelineActivePlanTurn } from "./active-prompt-mode-extraction.js";
 export {
   extractThreadExtensionStates,

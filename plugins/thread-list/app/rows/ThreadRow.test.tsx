@@ -25,6 +25,7 @@ import type {
   SidebarThread,
   SidebarThreadRowStatus,
   ProvidersState,
+  ThreadActionEntry,
 } from "@get-bb/plugin/ui";
 import {
   loadPluginApp,
@@ -33,8 +34,7 @@ import {
   type TestThreadActionsResolver,
   type TestThreadBulkActionsResolver,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
-import type { PluginThreadActionEntry } from "@get-bb/plugin-sdk/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import {
   makeSidebarEnvironment,
   makeSidebarThread,
@@ -316,7 +316,7 @@ function hostThreadActions({
       run: () => Promise<void> = async () => {
         ran.push({ key, threadId: thread.id });
       },
-    ): PluginThreadActionEntry => ({
+    ): ThreadActionEntry => ({
       key,
       pluginId: key.split("/")[0] ?? "bb--core",
       group: "2_organize",
@@ -629,6 +629,38 @@ describe("ThreadRow", () => {
       expect(renderedIndicators()).toEqual(["working-draft"]);
     },
   );
+
+  it("draws and names the provider for the thread's model", () => {
+    const provider: ProvidersState["providers"][number] = {
+      id: "acme",
+      pluginId: "acme",
+      displayName: "Acme",
+      logoUrl: null,
+      maintenance: { health: false, usage: false, installation: false },
+      capabilities: {
+        supportsThreadArchive: false,
+        supportsThreadRename: false,
+        supportsServiceTier: false,
+        supportsNativeUserQuestion: false,
+        permissionModes: ["full"],
+        supportsFork: false,
+        supportsSessionRewind: false,
+        modelCatalogScope: "workspace",
+      },
+      composerActions: [],
+      completedTurnDisplay: "collapse",
+      available: true,
+    };
+    renderThreadRow({
+      thread: createThread({ providerId: "acme", model: "maker/model-1" }),
+      providers: [provider],
+    });
+    expect(
+      screen
+        .getByRole("img", { name: "Acme, maker/model-1" })
+        .querySelector("[data-provider-model='maker/model-1']"),
+    ).not.toBeNull();
+  });
 
   it("clocks a thread with queued work, and drops the clock once it runs", () => {
     const { rerenderThreadRow } = renderThreadRow({

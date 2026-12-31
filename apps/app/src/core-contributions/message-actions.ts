@@ -75,11 +75,12 @@ function useForkable({ threadId }: ExperimentalMessageActionDataInput) {
   const { providers } = useProviders();
   return (
     thread !== null &&
-    thread.environmentId !== null &&
     thread.archivedAt === null &&
     providers.some(
       (provider) =>
-        provider.id === thread.providerId && provider.capabilities.supportsFork,
+        provider.id === thread.providerId &&
+        provider.capabilities.supportsFork &&
+        (thread.environmentId !== null || provider.placement === "server"),
     )
   );
 }

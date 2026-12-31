@@ -38,8 +38,7 @@ export function useEnvironmentPullRequest(
     loaded: row !== undefined,
     refetch: async () => refresh(),
     refreshOnShow: () => {
-      if (shown !== null)
-        status.refresh({ environmentId: shown }).catch(() => {});
+      if (shown !== null) status.refresh(shown).catch(() => {});
     },
   });
 
@@ -69,7 +68,7 @@ function useEnvironmentPullRequests(
     refetch: async () => refresh(),
     refreshOnShow: () => {
       for (const environmentId of environmentIds) {
-        status.refresh({ environmentId }).catch(() => {});
+        status.refresh(environmentId).catch(() => {});
       }
     },
   });
@@ -102,7 +101,7 @@ export function useThreadPullRequests(
       : undefined,
   );
   const made = useEnvironmentPullRequests(
-    state?.thread?.workEnvironmentIds ?? NO_ENVIRONMENTS,
+    state?.data?.workEnvironmentIds ?? NO_ENVIRONMENTS,
   );
   return useMemo(() => {
     if (thread.environment === null) return made;
@@ -174,12 +173,12 @@ export function usePullRequestActions(environmentId: string) {
     markReady: () =>
       runWithToast(
         { loading: "Marking pull request ready", ...UPDATE_FAILURE },
-        () => markReady.run({ environmentId }),
+        () => markReady.run(environmentId),
       ),
     markDraft: () =>
       runWithToast(
         { loading: "Converting pull request to draft", ...UPDATE_FAILURE },
-        () => markDraft.run({ environmentId }),
+        () => markDraft.run(environmentId),
       ),
     merge: (method: PullRequestMergeMethod) => {
       window.localStorage.setItem(MERGE_METHOD_STORAGE_KEY, method);
@@ -190,7 +189,7 @@ export function usePullRequestActions(environmentId: string) {
           failure: "Failed to merge pull request",
           fallback: "Pull request was not merged",
         },
-        () => merge.run({ environmentId, method }),
+        () => merge.run(environmentId, { method }),
       );
     },
   };

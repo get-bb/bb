@@ -6,7 +6,7 @@ import {
 import type { DiscoveredSkill } from "@bb/host-daemon-contract";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { hostPathDirname } from "../lib/host-path.js";
-import { listNativeRootSkills } from "../providers/native-roots.js";
+import { listSharedRootSkills } from "../providers/native-roots.js";
 import type { SharedInjectedSkillSource } from "./injected-skills.js";
 import type { SkillRegistration } from "./skill-listing.js";
 
@@ -75,8 +75,7 @@ export async function resolveSharedSkills(
   if (providerNativeRootsAreEmpty(roots)) {
     return { runtimeSources: [], summaries: [], identities: new Map() };
   }
-  const result = await listNativeRootSkills(deps, {
-    registrations: [],
+  const result = await listSharedRootSkills(deps, {
     sharedRoots: roots,
     hostId: args.hostId,
     cwd: args.cwd,

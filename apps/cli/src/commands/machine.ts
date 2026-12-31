@@ -18,6 +18,7 @@ import type {
   HostProviderCliInstallResult,
 } from "@bb/sdk";
 import { createCliBbSdk } from "../client.js";
+import { resolveContextThreadId } from "../context-env.js";
 import {
   outputJson,
   printJsonResult,
@@ -200,6 +201,19 @@ function describeMachines(hosts: readonly Host[]): string {
   return hosts.map((host) => `${host.name} (${host.id})`).join(", ");
 }
 
+function describeAvailableMachines(hosts: readonly Host[]): string {
+  const threadId = resolveContextThreadId();
+  const shown = hosts.filter(
+    (host) =>
+      host.type !== "ephemeral" ||
+      (threadId !== undefined && host.ownerThreadId === threadId),
+  );
+  const hidden = hosts.length - shown.length;
+  return hidden === 0
+    ? `${describeMachines(shown)}.`
+    : `${describeMachines(shown)}. Not listed: ${hidden} ${hidden === 1 ? "sandbox" : "sandboxes"}; run \`bb machine list --all\` to see every machine.`;
+}
+
 export type MachineScope = "persistent" | "all";
 
 export function selectMachines(
@@ -227,7 +241,7 @@ export function resolveMachineId(
     );
   }
   throw new Error(
-    `Machine '${trimmedTarget}' was not found. Available machines: ${describeMachines(hosts)}.`,
+    `Machine '${trimmedTarget}' was not found. Available machines: ${describeAvailableMachines(hosts)}`,
   );
 }
 

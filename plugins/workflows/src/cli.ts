@@ -1,4 +1,4 @@
-import type { Cli, Client } from "@get-bb/plugin";
+import type { Cli, Client, People } from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,
@@ -39,6 +39,27 @@ function jsonLines(records: readonly unknown[]): CliResult {
   return {
     exitCode: 0,
     stdout: `${records.map((record) => JSON.stringify(record)).join("\n")}\n`,
+  };
+}
+
+export function runAccess(
+  people: Client<typeof People>,
+  service: Pick<WorkflowService, "get">,
+) {
+  return {
+    async require(role: "viewer" | "editor", runId: string | null) {
+      const run = runId === null ? null : service.get(runId);
+      if (run === null) return;
+      if ((await people.role({ thread: run.originThreadId })) === null)
+        throw new Error(`Unknown workflow run ${runId}`);
+      await people.require(role, { thread: run.originThreadId });
+    },
+    async visible(runs: readonly WorkflowRunRow[]) {
+      const roles = await Promise.all(
+        runs.map((run) => people.role({ thread: run.originThreadId })),
+      );
+      return runs.filter((_, index) => roles[index] !== null);
+    },
   };
 }
 
@@ -309,10 +330,12 @@ export function registerWorkflowCli(
   cli: Client<typeof Cli>,
   services: SourceServices,
   service: WorkflowService,
+  access: ReturnType<typeof runAccess>,
 ): void {
   cli.register(
     defineCli({
       name: "workflows",
+      access: "everyone",
       summary: "Run and inspect durable BB workflows",
       description:
         "Workflows run in the background: start one, then poll the compact status summary and read bounded JSONL history pages.",
@@ -343,6 +366,7 @@ export function registerWorkflowCli(
               context,
               sourceInput(input.options, ctx.cwd),
             );
+            await access.require("viewer", input.options.resume ?? null);
             const run = await service.start({
               projectId: context.projectId,
               originThreadId: context.threadId,
@@ -386,6 +410,7 @@ export function registerWorkflowCli(
           async run(input, ctx) {
             const context = requireContext(ctx);
             const runId = input.positionals["run-id"];
+            await access.require("viewer", runId);
             const page = service.inspectPage(runId, -1, 1);
             if (page === null || page.run.projectId !== context.projectId) {
               throw new Error(`Unknown workflow run ${runId}`);
@@ -419,6 +444,7 @@ export function registerWorkflowCli(
             const runId = input.positionals["run-id"];
             const { cursor, limit } = input.options;
             const context = requireContext(ctx);
+            await access.require("viewer", runId);
             const page = service.inspectPage(runId, cursor - 1, limit + 1);
             if (page === null || page.run.projectId !== context.projectId) {
               throw new Error(`Unknown workflow run ${runId}`);
@@ -461,11 +487,8 @@ export function registerWorkflowCli(
           },
           async run(input, ctx) {
             const context = requireContext(ctx);
-            return success(
-              service
-                .list(context.projectId, input.options.limit)
-                .map(listRunSummary),
-            );
+            const runs = service.list(context.projectId, input.options.limit);
+            return success((await access.visible(runs)).map(listRunSummary));
           },
         }),
         stop: cliCommand({
@@ -477,6 +500,7 @@ export function registerWorkflowCli(
           async run(input, ctx) {
             const context = requireContext(ctx);
             const runId = input.positionals["run-id"];
+            await access.require("editor", runId);
             const run = service.get(runId);
             if (run === null || run.projectId !== context.projectId) {
               throw new Error(`Unknown workflow run ${runId}`);

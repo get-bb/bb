@@ -2,8 +2,11 @@
 
 ## Moving a V1 plugin to `@get-bb/plugin`
 
-You can move one entry at a time. An entry on `bb.*` or on the
-`@get-bb/plugin-sdk/next` preview works next to one on the new API.
+The new API is a preview and still changes, so move a plugin only when the user
+asks for it. Plugins on `@get-bb/plugin-sdk` keep working as they are.
+
+You can move one entry at a time. An entry on `bb.*` works next to one on the new
+API.
 
 1. Start with a working build. If the plugin vendors declarations, run
    `bb plugin migrate` first.
@@ -22,8 +25,7 @@ You can move one entry at a time. An entry on `bb.*` or on the
 6. Install or reload. `bb plugin list` says what a plugin waits for.
    `bb plugin graph --json` shows what each server entry provides, needs and
    lacks; the SDK has the same in
-   `(await bb.sdk.plugins.list()).plugins[n].context`. `bb plugin graph
-   --legacy` lists preview entries that still use the whole `bb` object.
+   `(await bb.sdk.plugins.list()).plugins[n].context`.
 
 Doctor, build and `bb plugin publish --check` reject a missing
 `@get-bb/plugin` dependency and a low `engines.bbPluginSdk`. They read

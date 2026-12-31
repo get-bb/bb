@@ -1,5 +1,8 @@
 import { serve } from "@hono/node-server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { HttpError } from "@get-bb/plugin/server";
 import type { JsonValue } from "@get-bb/plugin/ui";
 import { generateKeyPairSync } from "node:crypto";
@@ -9,7 +12,7 @@ import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "./cards.js";
 import type { FoundServer, ImportService } from "./import/contract.js";
 import type { SignInPrompt } from "./manage.js";
-import { EXPERIMENT_KEY, gatewayEntry } from "./server.js";
+import { gatewayEntry } from "./server.js";
 import { connectionSchema } from "./service.js";
 import { createFakeServer } from "./testing/fake-server.js";
 
@@ -62,7 +65,6 @@ async function load(
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments: [EXPERIMENT_KEY],
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => [

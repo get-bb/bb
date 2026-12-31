@@ -1,10 +1,5 @@
 # Backend foundation
 
-## Server Context preview
-
-See [Plugin SDK Next](backend-context.md) for optional server and host
-Context entries, local services, effects and typed remote calls.
-
 ## The backend factory
 
 ```ts

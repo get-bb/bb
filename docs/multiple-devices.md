@@ -96,7 +96,8 @@ experiment (`serverRoutes`), which is on for early adopters. Turn it on in
 Settings → Experiments (or `bb settings experiment serverRoutes true`) to add
 Settings → Devices. There, **Require sign-in** (or
 `bb access require-sign-in on|off`) decides whether other devices must sign in.
-Sign-in is enforced only while both are on. Require sign-in is off by default,
+The **Sharing with other people** experiment (`sharing`) adds the same page.
+Sign-in is enforced only while Require sign-in and one of the two are on. Require sign-in is off by default,
 and then bb works as it always has: anyone who can reach the server can use it,
 and a stale or foreign sign-in is ignored rather than refused. Turning the
 experiment off, or on again, also turns Require sign-in off, including when

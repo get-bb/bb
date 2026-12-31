@@ -42,6 +42,7 @@ function renderCommandSuggestions() {
         commandScope: "thread",
         skillsTriggers: ["/", "$"],
         environmentId: "env-1",
+        threadId: "thread-1",
         activeTrigger: trigger,
         query: text,
       }),
@@ -61,6 +62,12 @@ describe("useCommandSuggestions", () => {
     rerender({ trigger: "/", text: "" });
 
     expect(sdk.projects.commands).toHaveBeenCalledTimes(1);
+    expect(sdk.projects.commands).toHaveBeenCalledWith(
+      expect.objectContaining({
+        environmentId: "env-1",
+        threadId: "thread-1",
+      }),
+    );
     expect(result.current).toMatchObject({
       isLoading: true,
       suggestions: [],

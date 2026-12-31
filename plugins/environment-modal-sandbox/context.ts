@@ -7,11 +7,9 @@ import {
   Storage,
   Terminals,
   Threads,
-} from "@get-bb/plugin";
-import {
   EnvironmentProviders,
   MachineProviders,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
 import type { SETTING_DESCRIPTORS } from "./configuration.js";
 import { ModalSandbox } from "./contract.js";

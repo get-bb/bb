@@ -1,4 +1,4 @@
-import type { ServerAccessListening } from "@get-bb/plugin/experimental";
+import type { ServerAccessListening } from "@get-bb/plugin";
 import { describe, expect, it } from "vitest";
 import { createLocalNetwork, detectAddresses } from "./network.js";
 

@@ -6,7 +6,7 @@
   "description": "bb's terminals: the list of them, and how one looks and works.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.333"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Terminals",

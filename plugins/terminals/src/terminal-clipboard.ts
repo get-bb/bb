@@ -1,4 +1,4 @@
-import { matchesShortcutKey } from "@get-bb/plugin/experimental-ui";
+import { matchesShortcutKey } from "@get-bb/plugin/ui";
 import { isImeComposing } from "@/lib/ime-keyboard";
 import type { Terminal } from "@xterm/xterm";
 

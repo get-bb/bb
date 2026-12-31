@@ -14,7 +14,6 @@ import {
 import {
   SkillTreeRegistry,
   resolveProjectSkillSourceFromContent,
-  resolveSkillCatalogEntries,
 } from "../../../src/services/skills/injected-skills.js";
 import {
   buildExecutionOptions,
@@ -35,6 +34,7 @@ import {
   type TestAppHarness,
 } from "../../helpers/test-app.js";
 import { createNoopTelemetryService } from "../../../src/services/system/telemetry.js";
+import { resolveSkillCatalogEntries } from "../../helpers/agent-skills.js";
 
 const logger = testLogger as unknown as Logger;
 
@@ -214,12 +214,16 @@ describe("plugin agent contributions reach thread runtime config", () => {
     pluginsDir = await mkdtemp(join(tmpdir(), "bb-plugin-runtime-test-"));
   });
 
-  it("isolates resolver failures and timeouts", async () => {
-    const db = createMigratedConnection();
+  async function withEnvPlugin(
+    run: (
+      service: ReturnType<typeof createPluginService>,
+      pluginId: string,
+    ) => Promise<void>,
+  ) {
     const service = createPluginService({
       aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
-      db,
+      db: createMigratedConnection(),
       hub: {
         getDaemonSessionIdForHost: () => null,
         notifyPluginChanged: () => {},
@@ -228,39 +232,85 @@ describe("plugin agent contributions reach thread runtime config", () => {
         notifySystem: () => {},
       },
       logger,
-      dataDir: join(pluginsDir, "timeout-data"),
+      dataDir: join(pluginsDir, "provider-env-data"),
       appVersion: "0.9.0",
       loadTimeoutMs: 2_000,
       providerEnvResolveTimeoutMs: 10,
     });
     try {
-      const root = await writePlugin(pluginsDir, {
-        name: "bb-plugin-env-failures",
-        serverSource: `
-          export default function plugin(bb) {
-            bb.providers.experimental_contributeEnv("codex", () => {
-              throw new Error("resolver exploded");
-            });
-            bb.providers.experimental_contributeEnv("claude-code", () => new Promise(() => {}));
-          }
-        `,
-      });
-      await service.installPath(root);
-      const context = {
-        threadId: "thread-timeout",
-        projectId: "project-timeout",
-        hostId: "host-timeout",
-      };
-
-      await expect(
-        service.resolveProviderEnv({ providerId: "codex", context }),
-      ).resolves.toEqual({ entries: [] });
-      await expect(
-        service.resolveProviderEnv({ providerId: "claude-code", context }),
-      ).resolves.toEqual({ entries: [] });
+      const plugin = await service.installPath(
+        await writePlugin(pluginsDir, {
+          name: "bb-plugin-env",
+          serverSource: `
+            export default function plugin(bb) {
+              bb.providers.experimental_contributeEnv("throws", () => {
+                throw new Error("resolver exploded");
+              });
+              bb.providers.experimental_contributeEnv("hangs", () => new Promise(() => {}));
+              bb.providers.experimental_contributeEnv("invalid", () => [{ name: "not valid" }]);
+              bb.providers.experimental_contributeEnv("answers", () => [
+                { name: "POOL_TOKEN", value: "pooled", reason: "Replaces the local login" },
+              ]);
+            }
+          `,
+        }),
+      );
+      await run(service, plugin.id);
     } finally {
       await service.stop();
     }
+  }
+  const threadEnvContext = {
+    threadId: "thr_1",
+    projectId: "proj_1",
+    hostId: "host_1",
+  };
+  const environmentRefusal = {
+    status: 503,
+    body: {
+      code: "provider_environment_unavailable",
+      message: expect.stringContaining('Plugin "env" did not supply'),
+      retryable: true,
+    },
+  };
+
+  it.each(["throws", "hangs", "invalid"])(
+    "refuses a thread's environment when the resolver %s",
+    async (providerId) => {
+      await withEnvPlugin(async (service) => {
+        await expect(
+          service.resolveProviderEnv({ providerId, context: threadEnvContext }),
+        ).rejects.toMatchObject(environmentRefusal);
+        await expect(
+          service.resolveProviderEnv({
+            providerId,
+            context: { threadId: null, projectId: null, hostId: "host_1" },
+          }),
+        ).resolves.toEqual({ entries: [] });
+      });
+    },
+  );
+
+  it("refuses a thread's environment while its plugin is not running, unless the plugin is disabled", async () => {
+    await withEnvPlugin(async (service, pluginId) => {
+      const resolve = () =>
+        service.resolveProviderEnv({
+          providerId: "answers",
+          context: threadEnvContext,
+        });
+      const pooled = {
+        entries: [expect.objectContaining({ value: "pooled" })],
+      };
+      await expect(resolve()).resolves.toEqual(pooled);
+
+      await service.suspendPlugins({ keep: () => false });
+      await expect(resolve()).rejects.toMatchObject(environmentRefusal);
+      await service.resumeSuspendedPlugins();
+      await expect(resolve()).resolves.toEqual(pooled);
+
+      await service.setEnabled(pluginId, false);
+      await expect(resolve()).resolves.toEqual({ entries: [] });
+    });
   });
 
   afterEach(async () => {

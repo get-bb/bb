@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render as renderElement,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeService } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import {
   SignInsService,
   type SignInProvider,
@@ -520,4 +525,26 @@ describe("bb harness's settings page", () => {
       slot.queryByRole("button", { name: "Add another account" }),
     ).toBeNull();
   });
+});
+
+it("shows the model's maker, or the bb icon alone when it doesn't know it", () => {
+  const registered = app.providerIcons.find(
+    ({ providerId }) => providerId === "bb-harness",
+  );
+  if (registered === undefined) throw new Error("No icon for bb harness");
+  const { icon: ProviderMark, modelLabel } = registered;
+  const makerFor = (model?: string) => {
+    const view = renderElement(<ProviderMark model={model} />);
+    const maker = view.container
+      .querySelector("[data-model-maker]")
+      ?.getAttribute("data-model-maker");
+    view.unmount();
+    return maker;
+  };
+  const claude = "openrouter/anthropic/claude-sonnet-4.5";
+  expect(makerFor(claude)).toBe("claude");
+  expect(modelLabel?.(claude)).toBe("Claude");
+  expect(makerFor("openai/some-new-model")).toBeUndefined();
+  expect(modelLabel?.("openai/some-new-model")).toBeNull();
+  expect(makerFor()).toBeUndefined();
 });

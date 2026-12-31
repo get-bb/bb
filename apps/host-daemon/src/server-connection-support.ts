@@ -51,6 +51,8 @@ export type HostDaemonServerTerminalMessage = Exclude<
   | { type: "interactive-requests.end" }
   | { type: "server.moved" }
   | { type: "session-close" }
+  | { type: "events.policy" }
+  | { type: "events.result" }
   | { type: "heartbeat-ack" }
   | { type: "machine-environment.replace" }
   | { type: "provider-session-policy.replace" }
@@ -97,6 +99,7 @@ export interface ServerConnectionOptions {
   getLoadedEnvironments?: () =>
     | HostDaemonLoadedEnvironment[]
     | Promise<HostDaemonLoadedEnvironment[]>;
+  getRunningTerminalIds?: () => string[];
   onTerminalMessage?: (
     message: HostDaemonServerTerminalMessage,
   ) => void | Promise<void>;
@@ -125,6 +128,7 @@ export interface ServerConnectionOptions {
   onServerMoved?: (move: ServerMovedNotice) => Promise<void>;
   createWebSocket?: CreateReconnectingWebSocket;
   startupTimeoutMs?: number;
+  retryConnectOnStartup?: boolean;
 }
 
 export const DEFAULT_MIN_RECONNECTION_DELAY = 1_000;

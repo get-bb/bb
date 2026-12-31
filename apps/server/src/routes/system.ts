@@ -16,7 +16,7 @@ import {
 } from "../request-access.js";
 import { serverAccessOverview } from "../services/machines/server-access.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
-import { turnSignInOffIfServerRoutesFlips } from "./access.js";
+import { turnSignInOffWithItsExperiments } from "./access.js";
 import {
   getAppSettings,
   listRunningThreads,
@@ -34,6 +34,7 @@ import {
   applyAppKeybindingOverrides,
   appSettingsSchema,
   customThemeNameSchema,
+  graduatedExperiments,
   isBuiltInThemeId,
   PERSONAL_PROJECT_ID,
   resolveCodeTheme,
@@ -62,6 +63,8 @@ import {
   listMachineProviders,
 } from "../services/plugins/plugin-machine-provider-registry.js";
 import type { ServerAppDeps, ServerRuntimeConfig } from "../types.js";
+import { viewDeps } from "../services/access/access-check.js";
+import { getRequestUser } from "../request-context.js";
 import type { PluginService } from "../services/plugins/plugin-service.js";
 import { ApiError } from "../errors.js";
 import { readMultipartFormData } from "./multipart-form-data.js";
@@ -165,7 +168,9 @@ export function registerSystemRoutes(
   });
 
   get(routes.attention, (context) =>
-    context.json({ hasAttention: hasActiveThreadAttention(deps.db) }),
+    context.json({
+      hasAttention: hasActiveThreadAttention(viewDeps(context, deps).db),
+    }),
   );
 
   function readAppKeybindingOverrides(): AppKeybindingOverrides {
@@ -220,7 +225,7 @@ export function registerSystemRoutes(
       ),
       defaultKeybindings: DEFAULT_APP_KEYBINDINGS,
       keybindingOverrides,
-      experiments: getExperiments(deps.db),
+      experiments: { ...getExperiments(deps.db), ...graduatedExperiments },
       requireSignIn: isSignInRequired(deps.db),
       performanceDiagnosticsAvailable:
         deps.config.performanceDiagnosticsAvailable,
@@ -307,7 +312,7 @@ export function registerSystemRoutes(
     context.header("cache-control", "no-store");
     return context.json({
       confirmDesktopQuit: getAppSettings(deps.db).confirmDesktopQuit,
-      runningAgentCount: listRunningThreads(deps.db).length,
+      runningAgentCount: listRunningThreads(viewDeps(context, deps).db).length,
     });
   });
 
@@ -339,6 +344,7 @@ export function registerSystemRoutes(
       confirmDesktopQuit:
         settings.confirmDesktopQuit ?? current.confirmDesktopQuit,
       earlyAdopter: settings.earlyAdopter ?? current.earlyAdopter,
+      mutedMcpSignIns: settings.mutedMcpSignIns ?? current.mutedMcpSignIns,
       onboardingCompletedAt:
         settings.onboardingCompletedAt === undefined
           ? current.onboardingCompletedAt
@@ -350,7 +356,7 @@ export function registerSystemRoutes(
           ? showUnhandledProviderEvents
           : diagnosticValue,
     });
-    turnSignInOffIfServerRoutesFlips(context, deps, () =>
+    turnSignInOffWithItsExperiments(context, deps, () =>
       setAppSettings(deps.db, updatedSettings),
     );
     if (current.telemetryEnabled && !updatedSettings.telemetryEnabled) {
@@ -386,12 +392,15 @@ export function registerSystemRoutes(
   });
 
   put(routes.experiments, async (context, payload) => {
-    turnSignInOffIfServerRoutesFlips(context, deps, () =>
+    turnSignInOffWithItsExperiments(context, deps, () =>
       setExperiments(deps.db, payload),
     );
     await pluginService.experimentsChanged();
     deps.hub.notifySystem(["config-changed"]);
-    return context.json(getExperiments(deps.db));
+    return context.json({
+      ...getExperiments(deps.db),
+      ...graduatedExperiments,
+    });
   });
 
   async function requireKnownTheme(themeId: string): Promise<void> {
@@ -690,7 +699,9 @@ export function registerSystemRoutes(
   );
 
   get(routes.executionOptions, async (context, query) =>
-    context.json(await resolveSystemExecutionOptions(deps, query)),
+    context.json(
+      await resolveSystemExecutionOptions(deps, query, getRequestUser(context)),
+    ),
   );
 
   get(routes.aiServices, async (context) =>

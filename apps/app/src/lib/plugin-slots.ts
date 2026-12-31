@@ -1,8 +1,15 @@
 import coreThreadInfo from "@/core-contributions/thread-info";
 import coreMessageTime from "@/core-contributions/message-time";
 import { collectCoreContributionSlots } from "@/lib/core-contributions";
+import { coreSettingsSlots } from "@/settings-sections";
 import { setAppIcons } from "@bb/shared-ui/icon-registry";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { PluginContext } from "@/components/plugin/plugin-context";
+import {
+  createElement,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
 import type {
   ExperimentalTabRegistration,
@@ -147,12 +154,21 @@ export type PluginNavTabSlot = Extract<
   PluginTabSlot,
   { context: { kind: "nav-panel" } }
 >;
+export type PluginAnyPanelTabSlot = Extract<
+  PluginTabSlot,
+  { context: { kind: "panel" } }
+>;
 export type PluginThreadFixedTabSlot = Extract<
   PluginThreadTabSlot,
   { availability: "fixed" }
 >;
 export function isThreadTab(tab: PluginTabSlot): tab is PluginThreadTabSlot {
   return tab.context.kind === "thread";
+}
+export function isAnyPanelTab(
+  tab: PluginTabSlot,
+): tab is PluginAnyPanelTabSlot {
+  return tab.context.kind === "panel";
 }
 export function isNavTab(tab: PluginTabSlot): tab is PluginNavTabSlot {
   return tab.context.kind === "nav-panel";
@@ -216,7 +232,7 @@ export interface PluginMessageMetadataSlot
 export type PluginCommandPaletteActionSlot =
   CollectedPluginCommandRegistration & PluginSlotBase;
 interface PluginIconSlot extends ExperimentalIconRegistration, PluginSlotBase {}
-interface PluginProviderIconSlot
+export interface PluginProviderIconSlot
   extends CollectedPluginProviderIconRegistration, PluginSlotBase {}
 export interface PluginTimelineRendererSlot
   extends PluginTimelineRendererRegistration, PluginSlotBase {}
@@ -269,7 +285,7 @@ export interface PluginSlotSnapshot {
 }
 
 export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
-  appSlots: [],
+  appSlots: coreSettingsSlots,
   homepageSections: [],
   settingsSections: [],
   appOverlays: [],
@@ -518,6 +534,9 @@ function collectKind<K extends SlotKind>(
   pluginIds: readonly string[],
 ): PluginSlotSnapshot[K][number][] {
   const collected: PluginSlotSnapshot[K][number][] = [];
+  if (kind === "appSlots") {
+    for (const slot of coreSettingsSlots) collected.push(slot);
+  }
   if (kind === "tabs") {
     for (const slot of coreTabs) collected.push(slot);
   }
@@ -620,6 +639,21 @@ function rebuildIfStale(): void {
   if (snapshot !== previous) notifyPending = true;
 }
 
+const drawnIcons = new WeakMap<PluginIconSlot, PluginIconSlot["component"]>();
+function iconDrawnAsPlugin(icon: PluginIconSlot): PluginIconSlot["component"] {
+  let drawn = drawnIcons.get(icon);
+  if (drawn === undefined) {
+    drawn = (props) =>
+      createElement(
+        PluginContext.Provider,
+        { value: icon.pluginId },
+        createElement(icon.component, props),
+      );
+    drawnIcons.set(icon, drawn);
+  }
+  return drawn;
+}
+
 function flushChange(): void {
   if (batchFlushTimer !== null) {
     clearTimeout(batchFlushTimer);
@@ -648,7 +682,7 @@ function flushChange(): void {
         [...icons].map(([name, icon]) => [
           name,
           {
-            component: icon.component,
+            component: iconDrawnAsPlugin(icon),
             key: `${icon.pluginId}:${icon.generation}:${name}`,
           },
         ]),

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import type { PluginShellSummary, TerminalSession } from "@bb/server-contract";
+import type { ExperimentalTabContext } from "@get-bb/plugin-sdk";
 import { getEnvironmentFilePreviewSourceRef } from "@bb/client-core";
 import { COARSE_POINTER_COMPACT_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { Icon } from "@bb/shared-ui/icon";
 import { PluginIcon, PluginItemIcon } from "@/components/plugin/PluginIcon";
+import type { PluginTabPresentations } from "@/components/plugin/PluginTabPresentations";
 import { resolvePluginDetailKey } from "@/components/plugin/management/installed-plugin-catalog";
 import { parsePluginDetailKey } from "@/components/plugin/plugin-detail-key";
 import {
@@ -30,6 +32,7 @@ export interface PanelTabPresentation {
   label: string;
   leadingVisual: ReactNode;
   statusLabel: string | null;
+  pluginTabContext?: ExperimentalTabContext;
 }
 
 interface PanelTabPluginAction {
@@ -37,6 +40,7 @@ interface PanelTabPluginAction {
   id: string;
   icon?: string | null;
   layout?: "padded" | "flush";
+  context?: ExperimentalTabContext;
 }
 
 export const NO_WORKSPACE_TAGS: ReadonlyMap<string, string> = new Map();
@@ -121,12 +125,14 @@ export function usePanelTabPresenter({
   tabs,
   terminalsById,
   pluginActions,
+  pluginPresentations,
   workspaceTags,
   onPluginDetailTitleResolved,
 }: {
   tabs: readonly SecondaryFileFixedPanelTab[];
   terminalsById: ReadonlyMap<string, TerminalSession>;
   pluginActions: readonly PanelTabPluginAction[];
+  pluginPresentations: PluginTabPresentations;
   workspaceTags: ReadonlyMap<string, string>;
   onPluginDetailTitleResolved: (args: RenamePluginDetailTabArgs) => void;
 }): (tab: SecondaryFileFixedPanelTab) => PanelTabPresentation {
@@ -254,19 +260,23 @@ export function usePanelTabPresenter({
               candidate.pluginId === tab.pluginId &&
               candidate.id === tab.actionId,
           );
+          const presentation = pluginPresentations.get(tab.id);
           return {
             contentFillsRegion:
               tab.fileOpenerOwner !== undefined || action?.layout === "flush",
             isPinned: false,
-            label: tab.title,
+            label: presentation?.title ?? tab.title,
             leadingVisual: (
               <PluginItemIcon
                 pluginId={tab.pluginId}
-                icon={action?.icon ?? null}
+                icon={presentation?.icon ?? action?.icon ?? null}
                 className={COARSE_POINTER_COMPACT_ICON_SIZE_CLASS}
               />
             ),
-            statusLabel: null,
+            statusLabel: presentation?.status ?? null,
+            ...(action?.context?.kind === "panel"
+              ? { pluginTabContext: action.context }
+              : {}),
           };
         }
         case "plugin-detail": {
@@ -288,6 +298,12 @@ export function usePanelTabPresenter({
         }
       }
     },
-    [detailSources, pluginActions, terminalsById, workspaceTags],
+    [
+      detailSources,
+      pluginActions,
+      pluginPresentations,
+      terminalsById,
+      workspaceTags,
+    ],
   );
 }

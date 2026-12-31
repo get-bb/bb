@@ -1,4 +1,5 @@
 import type { PluginDatabase, TasksServices } from "../services";
+import type { TasksAccess } from "../access";
 import type { TasksApiStore } from "../api";
 import {
   escapeLike,
@@ -35,11 +36,15 @@ function searchTasks(
   database: PluginDatabase,
   query: string,
   bbProjectId: string | null,
+  visible: readonly string[] | null,
 ): MentionItem[] {
   const normalizedQuery = query.trim();
   const search = `%${escapeLike(normalizedQuery)}%`;
   const rows = database
-    .prepare<{ bbProjectId: string | null; search: string }, MentionTaskRow>(
+    .prepare<
+      { bbProjectId: string | null; search: string; visible: string | null },
+      MentionTaskRow
+    >(
       `
         SELECT
           t.id,
@@ -49,10 +54,16 @@ function searchTasks(
           t.status
         FROM tasks t
         JOIN projects p ON p.id = t.project_id
-        WHERE @search = '%%'
+        WHERE (
+          @search = '%%'
           OR (p.prefix || '-' || t.number) LIKE @search ESCAPE '\\'
           OR CAST(t.number AS TEXT) LIKE @search ESCAPE '\\'
           OR t.title LIKE @search ESCAPE '\\'
+        )
+          AND (
+            @visible IS NULL
+            OR p.id IN (SELECT value FROM json_each(@visible))
+          )
         ORDER BY
           CASE
             WHEN @bbProjectId IS NOT NULL
@@ -64,7 +75,11 @@ function searchTasks(
         LIMIT ${SEARCH_LIMIT}
       `,
     )
-    .all({ bbProjectId, search });
+    .all({
+      bbProjectId,
+      search,
+      visible: visible === null ? null : JSON.stringify(visible),
+    });
 
   return rows.map((row) => ({
     id: row.id,
@@ -133,11 +148,11 @@ function formatThreads(threads: readonly TaskThread[]): string {
     .join("\n");
 }
 
-function buildTaskContext(
+async function buildTaskContext(
   store: TasksApiStore,
   database: PluginDatabase,
   taskId: string,
-): string {
+): Promise<string> {
   const task = store.tasks.getTask(taskId);
   if (!task) throw new Error(`Task not found: ${taskId}`);
 
@@ -183,7 +198,7 @@ ${formatComments(comments)}
 
 ## Attached threads
 
-${formatThreads(store.tasks.listTaskThreads(task.id))}
+${formatThreads(await store.seenThreads(store.tasks.listTaskThreads(task.id)))}
 
 ## Action contract
 
@@ -194,17 +209,19 @@ You can act on this task with the bb tasks CLI. If you begin working on it, firs
 export function registerMentions(
   services: TasksServices,
   store: TasksApiStore,
+  { visibleProjects, within }: Pick<TasksAccess, "visibleProjects" | "within">,
 ): void {
   const database = services.storage.sqlite();
 
   services.mentions.register({
     id: "task",
     label: "Tasks",
-    search({ query, projectId }) {
-      return searchTasks(database, query, projectId);
-    },
-    resolve(itemId) {
-      return { context: buildTaskContext(store, database, itemId) };
-    },
+    access: "everyone",
+    search: ({ query, projectId }) =>
+      within(() => searchTasks(database, query, projectId, visibleProjects())),
+    resolve: (itemId) =>
+      within(async () => ({
+        context: await buildTaskContext(store, database, itemId),
+      })),
   });
 }

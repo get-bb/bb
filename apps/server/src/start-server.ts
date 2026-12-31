@@ -1,3 +1,6 @@
+import { holdMessagesUntil } from "./services/plugins/plugin-thread-writes.js";
+import { createPromptHistory } from "./services/prompt-history.js";
+import { createStoredTimelines } from "./services/threads/stored-timelines.js";
 import { createDesktopAppUpdateService } from "./services/system/desktop-app-update.js";
 import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
@@ -68,6 +71,8 @@ import {
   appInstallFromServerConfig,
   createTelemetryService,
 } from "./services/system/telemetry.js";
+import { createAgentSkills } from "./services/skills/agent-skills.js";
+import { createSkillRegistry } from "./services/skills/skill-registry.js";
 import { TerminalSessions } from "./services/terminals/terminal-sessions.js";
 import { TerminalShells } from "./services/terminals/terminal-shells.js";
 import { createLifecycleDedupers } from "./lifecycle-dedupers.js";
@@ -290,6 +295,17 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     db,
   });
   const skillTreeRegistry = new SkillTreeRegistry();
+  const agentSkills = createAgentSkills(logger);
+  const skillRegistry = createSkillRegistry();
+  const promptHistory = createPromptHistory();
+  holdMessagesUntil(db, promptHistory.ready());
+  const storedTimelines = createStoredTimelines({
+    config: runtimeConfig,
+    db,
+    hub,
+    logger,
+    providerRegistry,
+  });
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
   const providerLiveCommands = createProviderLiveCommandsCache();
@@ -307,6 +323,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -341,6 +358,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pendingInteractions,
     pluginHostArtifacts,
     providerRegistry,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -432,6 +450,10 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       projectSkillIndexes,
       providerLiveCommands,
       aiServices,
+      skillRegistry,
+      promptHistory,
+      storedTimelines,
+      agentSkills,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -466,6 +488,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       providerRegistry,
       pluginHostArtifacts,
       aiServices,
+      agentSkills,
       skillTreeRegistry,
       telemetry,
       terminalSessions,
@@ -498,6 +521,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pluginHostArtifacts,
     aiServices,
     sharedPorts,
+    agentSkills,
     skillTreeRegistry,
     telemetry,
     terminalSessions,
@@ -515,10 +539,12 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
+    agentSkills,
     skillTreeRegistry,
     pluginSchedules: pluginService,
     plugins: pluginService,
     telemetry,
+    storedTimelines,
     terminalSessions,
     terminalShells,
     walCheckpointer,
@@ -606,6 +632,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       );
       providerRegistry.markRegistrationsSettled();
       terminalSessions.pluginsStarted();
+      agentSkills.pluginsStarted();
+      skillRegistry.pluginsStarted();
+      promptHistory.pluginsStarted();
     } else {
       void startServerPlugins({
         dataDir: serverConfig.BB_DATA_DIR,
@@ -614,6 +643,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         providerRegistry,
       }).finally(() => {
         terminalSessions.pluginsStarted();
+        agentSkills.pluginsStarted();
+        skillRegistry.pluginsStarted();
+        promptHistory.pluginsStarted();
         refreshAdvertisedRoutes();
         void serverMove.handlePluginsStarted();
       });
@@ -632,6 +664,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       "Server started in pending move mode; waiting for the target machine to activate it",
     );
     terminalSessions.pluginsStarted();
+    agentSkills.pluginsStarted();
+    skillRegistry.pluginsStarted();
+    promptHistory.pluginsStarted();
   }
 
   let shutdownPromise: Promise<void> | null = null;
@@ -640,7 +675,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       return shutdownPromise;
     }
     shutdownPromise = (async () => {
-      hub.stopClientChangeNotifications();
+      hub.beginShutdown();
       serverMove.dispose();
       appUpdate.dispose();
       providerModelCatalogPrewarm?.stop();

@@ -74,7 +74,7 @@ bb.providers.register({
   reasoningLevels: [
     // picker options; model/list is precise
     // experimental_icon marks a mutually
-    // exclusive mode button beside the experimental reasoning slider.
+    // exclusive mode button beside the reasoning slider.
     // Example: { id: "persistent", label: "Persistent", experimental_icon: "Infinity" }
     { id: "low", label: "Low" },
     { id: "high", label: "High" },
@@ -168,7 +168,12 @@ Still experimental on the declaration (see api_to_audit.md):
   Use it for immutable launch facts shared by all hosts, not user settings or
   machine-local state. It participates in bridge process identity, so
   changing it starts a new bridge process for the next runtime.
-- `experimental_visibility` — `"always"` (default) or `"installed"`, which
+- `experimental_visibility` (new API: `visibility`) — `"linked"` for a provider whose
+  threads are created by its own plugin, not offered for new conversations.
+  Linked providers must reserve top-level `input.provider` for verified imports
+  from the thread creator. Their timeline presents those as user messages,
+  not system steers. Existing threads and explicit requests still resolve the
+  provider; visibility is not an access check. Other choices are `"always"` (default) or `"installed"`, which
   lists the provider on a host only when its bridge's `provider/health` status
   is not `not_installed`. Such a declaration must support health; bridge
   failures hide only that provider.
@@ -514,10 +519,11 @@ wait for that model's reasoning discovery; the result is cached.
 ## 6. Distribution
 
 Bridges are delivered as content-addressed plugin artifacts. On install or
-reload the server builds `dist/host.js` and records its digest; thread
-commands carry `{pluginId, digest}`, and the host daemon downloads the
-bytes, verifies the digest before caching them, and runs the artifact with
-its own node. It is the same artifact and cache as the plugin's host RPC
+reload the server builds `dist/host.js`, records its digest, and copies it to
+its data directory. Thread commands carry `{pluginId, digest}`, and the host
+daemon downloads the copy, verifies the digest before caching it, and runs the
+artifact with its own node. An upgrade that replaces `dist/host.js` takes
+effect at the next load. It is the same artifact and cache as the plugin's host RPC
 entry. There is no daemon-bundled provider path: a first-party provider ships
 the same way a marketplace provider does. Trust is installation trust,
 identical to every other plugin: a bridge runs only for an installed, enabled

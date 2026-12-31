@@ -23,8 +23,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
-import { Navigate } from "@get-bb/plugin";
+import { Device, Navigate } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import {
@@ -684,6 +683,7 @@ function QuotaDetail({
 type CopyState = "idle" | "copied" | "manual";
 
 function useCopyToClipboard(text: string, selectFallback: () => void) {
+  const device = useService(Device);
   const [copyState, setCopyState] = useState<CopyState>("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -698,7 +698,7 @@ function useCopyToClipboard(text: string, selectFallback: () => void) {
   }, [text]);
 
   const copy = useCallback(() => {
-    void copyToClipboard({ text }).then((copied) => {
+    void device.copyToClipboard({ text }).then((copied) => {
       if (!copied) {
         selectFallback();
         setCopyState("manual");
@@ -708,7 +708,7 @@ function useCopyToClipboard(text: string, selectFallback: () => void) {
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopyState("idle"), 1500);
     });
-  }, [text, selectFallback]);
+  }, [device, text, selectFallback]);
 
   return { copyState, copy };
 }

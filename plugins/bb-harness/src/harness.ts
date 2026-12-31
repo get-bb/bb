@@ -13,6 +13,7 @@ import {
   type ConversationId,
   type ConversationStreamOptions,
   type Extension,
+  type HarnessSettings,
   type ModelRef,
   type Report,
 } from "@earendil-works/pi-durable";
@@ -86,6 +87,7 @@ export interface ServerHarnessArgs {
   directory: string;
   extensions: readonly Extension[];
   resolveModels: () => Models;
+  settings?: Omit<HarnessSettings, "extensions" | "compaction" | "stream">;
   compaction?: CompactionSettings;
   stream?: ConversationStreamOptions;
   onReport: (report: Report, threadId: string | undefined) => void;
@@ -103,6 +105,10 @@ export interface ServerHarness {
   ended(harness: Harness): Promise<"closed" | "failed">;
   conversationOf(threadId: string): Promise<Conversation | undefined>;
   ensureConversation(threadId: string, model: ModelRef): Promise<Conversation>;
+  activatePrepared(
+    threadId: string,
+    conversationId: ConversationId,
+  ): Promise<void>;
   threadOf(conversationId: ConversationId): Promise<string | undefined>;
   forget(threadId: string): Promise<ForgottenThread | undefined>;
   install(extension: Extension): void;
@@ -143,6 +149,7 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
         registry,
         settings: {
           steeringMode: "all",
+          ...args.settings,
           ...(args.compaction === undefined
             ? {}
             : { compaction: args.compaction }),
@@ -313,6 +320,15 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
       });
       creating.set(threadId, created);
       return created;
+    },
+
+    async activatePrepared(threadId, conversationId) {
+      const harness = await current();
+      await harness.commit(async (tx) => {
+        (await tx.doc(ThreadConversationDoc, threadId, null)).conversationId =
+          conversationId;
+      }, PI_CONTEXT);
+      remember(threadId, conversationId);
     },
 
     async threadOf(conversationId) {

@@ -1,11 +1,12 @@
-import { Cli, Storage } from "@get-bb/plugin";
+import { Cli, People, Storage } from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,
   defineCli,
   definePlugin,
+  Refusal,
 } from "@get-bb/plugin/server";
-import { Tasks, type Task } from "bb-plugin-tasks/contract";
+import { Tasks, type Task } from "@get-bb/plugins/tasks";
 import { TaskDependencies, type LinkedTask } from "./contract.js";
 import { createLinks } from "./links.js";
 
@@ -22,7 +23,7 @@ const linked = ({ id, key, title, status }: Task): LinkedTask => ({
 });
 
 export default definePlugin({
-  inject: [Cli, Storage, Tasks],
+  inject: [Cli, People, Storage, Tasks],
   provides: [TaskDependencies],
   apply(ctx) {
     const links = createLinks(ctx.storage.sqlite());
@@ -39,7 +40,12 @@ export default definePlugin({
       return { blockedBy: blockedBy.map(linked), blocks: blocks.map(linked) };
     }
     async function blocked() {
-      const all = links.all();
+      let all = links.all();
+      if (all.length > 0 && (await ctx.people.role("bb")) !== "admin") {
+        const tasks = await existing([...new Set(all.map((l) => l.taskId))]);
+        const seen = new Set(tasks.map((task) => task.id));
+        all = all.filter((link) => seen.has(link.taskId));
+      }
       const blockers = new Map(
         (await existing([...new Set(all.map((link) => link.blockerId))]))
           .filter((task) => !CLOSED.has(task.status))
@@ -56,17 +62,26 @@ export default definePlugin({
       for (const id of new Set(ids)) provided.refresh("links", id);
       provided.refresh("blocked");
     }
+    async function requireEdit(taskId: string) {
+      if (!(await ctx.tasks.canEdit(taskId)))
+        throw new Refusal({
+          code: "forbidden",
+          message: "You can't change this task",
+        });
+    }
     async function add(taskId: string, blockerId: string) {
       if (taskId === blockerId) throw new Error("A task cannot block itself");
       if ((await existing([taskId, blockerId])).length < 2)
         throw new Error("Both tasks must exist");
+      await requireEdit(taskId);
       if (links.dependsOn(blockerId, taskId))
         throw new Error("These tasks would block each other");
       links.add(taskId, blockerId);
       refresh([taskId, blockerId]);
       return null;
     }
-    function remove(taskId: string, blockerId: string) {
+    async function remove(taskId: string, blockerId: string) {
+      await requireEdit(taskId);
       links.remove(taskId, blockerId);
       refresh([taskId, blockerId]);
       return null;
@@ -82,7 +97,8 @@ export default definePlugin({
     ctx.on("tasks/changed", async ({ id }) => {
       const related = [...links.blockersOf(id), ...links.blockedBy(id)];
       if (related.length === 0) return;
-      if ((await ctx.tasks.get(id)) === null) links.forget(id);
+      const task = await ctx.ownWork(() => ctx.tasks.get(id));
+      if (task === null) links.forget(id);
       refresh([id, ...related]);
     });
 
@@ -119,6 +135,7 @@ export default definePlugin({
     ctx.cli.register(
       defineCli({
         name: "task-dependencies",
+        access: "everyone",
         summary: "Say which tasks block which",
         commands: {
           show: cliCommand({
@@ -152,7 +169,7 @@ export default definePlugin({
             async run({ positionals, options }) {
               const task = await byKey(positionals["task-key"]);
               const blocker = await byKey(positionals["blocker-key"]);
-              remove(task.id, blocker.id);
+              await remove(task.id, blocker.id);
               return report(task, options.json);
             },
           }),

@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin",
-  "version": "1.0.0-rc.0",
+  "version": "1.0.0-rc.17",
   "description": "Write bb plugins: contracts, server, app and host entries, and test helpers",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
@@ -43,23 +43,65 @@
       "import": "./dist/ui.js",
       "default": "./dist/ui.js"
     },
-    "./experimental-ui": {
-      "source": "./src/experimental-ui.ts",
-      "types": "./dist/experimental-ui.d.ts",
-      "import": "./dist/experimental-ui.js",
-      "default": "./dist/experimental-ui.js"
-    },
     "./host": {
       "source": "./src/host.ts",
       "types": "./dist/host.d.ts",
       "import": "./dist/host.js",
       "default": "./dist/host.js"
     },
-    "./experimental": {
-      "source": "./src/experimental.ts",
-      "types": "./dist/experimental.d.ts",
-      "import": "./dist/experimental.js",
-      "default": "./dist/experimental.js"
+    "./provider-bridge": {
+      "source": "./src/provider-bridge/index.ts",
+      "types": "./dist/provider-bridge/index.d.ts",
+      "import": "./dist/provider-bridge/index.js",
+      "default": "./dist/provider-bridge/index.js"
+    },
+    "./provider-bridge/acp": {
+      "source": "./src/provider-bridge/acp.ts",
+      "types": "./dist/provider-bridge/acp.d.ts",
+      "import": "./dist/provider-bridge/acp.js",
+      "default": "./dist/provider-bridge/acp.js"
+    },
+    "./provider-bridge/testing": {
+      "source": "./src/provider-bridge/testing.ts",
+      "types": "./dist/provider-bridge/testing.d.ts",
+      "import": "./dist/provider-bridge/testing.js",
+      "default": "./dist/provider-bridge/testing.js"
+    },
+    "./process": {
+      "source": "./src/process.ts",
+      "types": "./dist/process.d.ts",
+      "import": "./dist/process.js",
+      "default": "./dist/process.js"
+    },
+    "./bb-only": {
+      "source": "./src/bb-only/index.ts",
+      "types": "./dist/bb-only/index.d.ts",
+      "import": "./dist/bb-only/index.js",
+      "default": "./dist/bb-only/index.js"
+    },
+    "./bb-only/app": {
+      "source": "./src/bb-only/app.ts",
+      "types": "./dist/bb-only/app.d.ts",
+      "import": "./dist/bb-only/app.js",
+      "default": "./dist/bb-only/app.js"
+    },
+    "./bb-only/tables": {
+      "source": "./src/bb-only/tables.ts",
+      "types": "./dist/bb-only/tables.d.ts",
+      "import": "./dist/bb-only/tables.js",
+      "default": "./dist/bb-only/tables.js"
+    },
+    "./bb-only/testing": {
+      "source": "./src/bb-only/testing/index.ts",
+      "types": "./dist/bb-only/testing/index.d.ts",
+      "import": "./dist/bb-only/testing/index.js",
+      "default": "./dist/bb-only/testing/index.js"
+    },
+    "./bb-only/testing/app": {
+      "source": "./src/bb-only/testing/app.ts",
+      "types": "./dist/bb-only/testing/app.d.ts",
+      "import": "./dist/bb-only/testing/app.js",
+      "default": "./dist/bb-only/testing/app.js"
     },
     "./testing": {
       "source": "./src/testing/index.ts",
@@ -78,6 +120,24 @@
       "types": "./dist/testing/host.d.ts",
       "import": "./dist/testing/host.js",
       "default": "./dist/testing/host.js"
+    },
+    "./testing/vitest-global-setup": {
+      "source": "./src/testing/vitest-global-setup.ts",
+      "types": "./dist/testing/vitest-global-setup.d.ts",
+      "import": "./dist/testing/vitest-global-setup.js",
+      "default": "./dist/testing/vitest-global-setup.js"
+    },
+    "./testing/tables": {
+      "source": "./src/testing/tables.ts",
+      "types": "./dist/testing/tables.d.ts",
+      "import": "./dist/testing/tables.js",
+      "default": "./dist/testing/tables.js"
+    },
+    "./internal/tables": {
+      "source": "./src/internal/tables.ts",
+      "types": "./dist/internal/tables.d.ts",
+      "import": "./dist/internal/tables.js",
+      "default": "./dist/internal/tables.js"
     },
     "./internal/v1-api": {
       "source": "./src/internal/v1-api.ts",
@@ -108,8 +168,11 @@
     "@bb/domain": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
+    "better-sqlite3": "13.0.3",
+    "drizzle-orm": "^0.45.4",
     "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
@@ -122,6 +185,8 @@
   "peerDependencies": {
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.0.0",
+    "better-sqlite3": ">=12.0.0",
+    "drizzle-orm": "^0.45.0",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
@@ -129,6 +194,12 @@
       "optional": true
     },
     "@types/react": {
+      "optional": true
+    },
+    "better-sqlite3": {
+      "optional": true
+    },
+    "drizzle-orm": {
       "optional": true
     },
     "react": {

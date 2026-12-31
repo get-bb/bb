@@ -42,6 +42,7 @@ const THREAD_COLUMN_CHANGES: {
       path: "/tmp/other-environment",
     }).id,
   }),
+  isPrivate: () => ({ isPrivate: true }),
   providerId: () => ({ providerId: "codex" }),
   modelOverride: () => ({ modelOverride: "gpt-5-mini" }),
   reasoningLevelOverride: () => ({ reasoningLevelOverride: "high" }),

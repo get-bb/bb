@@ -1,11 +1,12 @@
 import type { JsonValue } from "@get-bb/plugin-sdk";
-import type { PluginMachineProviderProgress } from "@get-bb/plugin-sdk/machine-provider";
 import {
+  type MachineProviderProgress,
   EnvironmentProviders,
   MachineProviders,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { SandboxBackend } from "./sandbox-backend.js";
@@ -18,7 +19,7 @@ const resourceSchema = z
 type Inputs = z.infer<typeof inputsSchema>;
 type Resource = z.infer<typeof resourceSchema>;
 
-const report: PluginMachineProviderProgress = {
+const report: MachineProviderProgress = {
   step() {},
   log() {},
 };

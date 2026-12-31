@@ -248,6 +248,32 @@ describe("server routes", () => {
     });
   });
 
+  it("does not replace daemon routes during shutdown", async () => {
+    await withTestHarness(async ({ deps, hub }) => {
+      setExperiments(deps.db, { serverRoutes: true });
+      setRequireSignIn(deps.db, true);
+      const { host } = seedHostSession(deps);
+      const send = vi.spyOn(hub, "sendDaemonMessage");
+      const replacements = () =>
+        send.mock.calls.flatMap(([id, message]) =>
+          id === host.id && message.type === "server-routes.replace"
+            ? [message.serverRoutes.routes.map((route) => route.providerId)]
+            : [],
+        );
+
+      installProviders(relay());
+      hub.notifySystem(["config-changed"]);
+      await vi.waitFor(() => expect(replacements()).toEqual([["relay"]]));
+
+      installProviders();
+      hub.notifySystem(["config-changed"]);
+      hub.beginShutdown();
+      hub.notifySystem(["config-changed"]);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(replacements()).toEqual([["relay"]]);
+    });
+  });
+
   it("keeps one server id across reads", async () => {
     await withTestHarness(async ({ db }) => {
       const first = getOrCreateServerId(db);
@@ -497,6 +523,7 @@ describe("server routes", () => {
           turnCommandThreadIds: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
           route: { providerId: "relay", kind: "relay" },
         }),
       });

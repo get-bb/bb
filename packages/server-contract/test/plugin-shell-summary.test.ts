@@ -126,6 +126,7 @@ describe("toPluginShellSummary", () => {
       hasSettings: plugin.hasSettings,
       app: plugin.app,
       update: { tracked: true },
+      published: true,
     });
   });
 

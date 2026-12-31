@@ -1,6 +1,5 @@
+import { Ui, System } from "@get-bb/plugin";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UrlLink } from "@get-bb/plugin/ui";
-import { useExperiment } from "@get-bb/plugin/experimental-ui";
 import type { Client } from "@get-bb/plugin";
 import { useObserve, useRefresh, useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
@@ -288,10 +287,14 @@ function SignInAttempt({
       {step.authUrl === null ? null : (
         <div className="space-y-2">
           <Button type="button" size="sm" asChild>
-            <UrlLink href={step.authUrl.url} target="_blank" rel="noreferrer">
+            <Ui.UrlLink
+              href={step.authUrl.url}
+              target="_blank"
+              rel="noreferrer"
+            >
               Open the {provider.name} sign-in page
               <Icon name="ExternalLink" className="size-3.5" />
-            </UrlLink>
+            </Ui.UrlLink>
           </Button>
           {step.authUrl.instructions === undefined ? null : (
             <p className="text-xs text-muted-foreground">
@@ -304,14 +307,14 @@ function SignInAttempt({
         <div className="space-y-1.5">
           <p className="text-xs text-muted-foreground">
             Enter this code at{" "}
-            <UrlLink
+            <Ui.UrlLink
               href={step.deviceCode.verificationUri}
               target="_blank"
               rel="noreferrer"
               className="underline underline-offset-2"
             >
               {step.deviceCode.verificationUri}
-            </UrlLink>
+            </Ui.UrlLink>
           </p>
           <p
             aria-label="Sign-in code"
@@ -325,7 +328,7 @@ function SignInAttempt({
         <p key={note.message} className="text-xs text-muted-foreground">
           {note.message}
           {(note.links ?? []).map((link) => (
-            <UrlLink
+            <Ui.UrlLink
               key={link.url}
               href={link.url}
               target="_blank"
@@ -333,7 +336,7 @@ function SignInAttempt({
               className="ml-1 underline underline-offset-2"
             >
               {link.label ?? link.url}
-            </UrlLink>
+            </Ui.UrlLink>
           ))}
         </p>
       ))}
@@ -972,7 +975,8 @@ function ProviderRows({
 }
 
 export function ModelSignIns() {
-  if (!useExperiment(EXPERIMENT_KEY)) {
+  const system = useObserve(useService(System).observe());
+  if (system.data?.experiments[EXPERIMENT_KEY] !== true) {
     return (
       <SettingsListMessage>
         bb harness is an early adopter feature and is turned off. Turn on bb

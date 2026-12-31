@@ -1,0 +1,164 @@
+.bots-avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  pointer-events: auto;
+  border-radius: 7px;
+  margin: 0 -4px 0 -3px;
+  position: relative;
+  z-index: 2;
+  -webkit-app-region: no-drag;
+}
+button.bots-avatar {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bots-shimmer {
+  display: block;
+  width: 86%;
+  aspect-ratio: 1;
+  margin: auto;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bots-shimmer {
+    background-image: linear-gradient(
+      105deg,
+      transparent 35%,
+      color-mix(in oklab, var(--foreground) 9%, transparent) 50%,
+      transparent 65%
+    );
+    background-size: 260% 100%;
+    animation: bots-shine 1.45s ease-in-out infinite;
+  }
+  @keyframes bots-shine {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+  .bots-avatar:hover .bots-gaze {
+    animation: none;
+    transform: translate(var(--bots-x, 0px), var(--bots-y, 0px));
+    transition: transform 100ms ease-out;
+  }
+}
+button.bots-avatar:hover,
+.bots-profile button:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.bots-profile {
+  font-size: 13px;
+  word-break: break-word;
+  min-width: 0;
+  line-height: 1.5;
+}
+.bots-profile p {
+  margin-bottom: 9px;
+  white-space: pre-wrap;
+}
+.bots-profile button,
+.bots-profile textarea {
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding: 5px 9px;
+}
+.bots-profile button {
+  cursor: pointer;
+}
+.bots-profile button[type="submit"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.bots-fields label {
+  display: block;
+  margin-bottom: 11px;
+  font-weight: 500;
+}
+.bots-fields textarea {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  font-weight: 400;
+}
+.bots-fields textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+.bots-info-link,
+.bots-access {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.bots-info-link {
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+.bots-info-link:hover {
+  text-decoration: underline;
+}
+.bots-access {
+  margin-left: 5px;
+}
+.bots-learned summary {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.bots-learned summary::marker {
+  color: var(--muted-foreground);
+}
+.bots-learned p {
+  max-height: 12em;
+  overflow: auto;
+}
+.bots-fields input[type="checkbox"] {
+  accent-color: var(--foreground);
+}
+.bots-tools {
+  min-width: 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  padding-bottom: 6px;
+}
+.bots-tools legend {
+  font-weight: 600;
+}
+.bots-tools p {
+  margin: 3px 0 5px;
+}
+.bots-tools label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 -6px;
+  padding: 6px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.bots-tools label:hover {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.bots-tools input {
+  margin-top: 3px;
+  flex: none;
+  cursor: inherit;
+}
+.bots-tools small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+@media (pointer: coarse) {
+  .bots-fields textarea {
+    font-size: 16px;
+  }
+}

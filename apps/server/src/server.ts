@@ -1,4 +1,5 @@
 import {
+  getExperiments,
   getOrCreateServerId,
   listThreadIdsWithProvisioningQueueWaitsForProvider,
 } from "@bb/db";
@@ -26,6 +27,7 @@ import {
   INSTALL_MACHINE_SCRIPT_PATH,
   INSTALL_MACHINE_WINDOWS_SCRIPT_PATH,
 } from "./install-machine-asset.js";
+import { createSocketRpc } from "./ws/socket-rpc.js";
 import { createNodeWebSocket } from "@hono/node-ws";
 import {
   declineSameMachineWebSocketCompression,
@@ -38,6 +40,7 @@ import { extname, join, resolve } from "node:path";
 import { Hono, type Context } from "hono";
 import {
   APP_SHELL_ACCESS_ELEMENT_ID,
+  socketRpcPath,
   APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
   type AppShellAccessState,
   terminalWebSocketQuerySchema,
@@ -45,6 +48,15 @@ import {
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { routePath } from "hono/route";
+import {
+  checkRouteAccess,
+  getCallerIfAny,
+  getRefusal,
+  type CallerReader,
+  getCaller,
+  requireTerminalRole,
+  viewerFor,
+} from "./services/access/access-check.js";
 import type { ServerAppDeps } from "./types.js";
 import { ApiError, createServerErrorHandler } from "./errors.js";
 import { registerEnvironmentRoutes } from "./routes/environments.js";
@@ -116,7 +128,10 @@ import {
   TUNNEL_MARKER_HEADER_NAME,
   UNAUTHENTICATED_MESSAGE,
 } from "./request-access.js";
-import { registerAccessRoutes } from "./routes/access.js";
+import { knownAccess, registerAccessRoutes } from "./routes/access.js";
+import { registerPeopleRoutes } from "./routes/people.js";
+import { closeViewers } from "./services/access/principal.js";
+import { createPeopleService } from "./services/access/people-service.js";
 import { trackCredentialSocket } from "./ws/credential-sockets.js";
 import { runEventLoopWork } from "./services/system/event-loop-work.js";
 import { runWithTelemetryRequest } from "./services/system/telemetry.js";
@@ -141,6 +156,8 @@ import {
   type BbAppArtifactService,
 } from "./services/install/bb-app-artifact.js";
 import {
+  DAEMON_EVENT_BATCH_ID_HEADER,
+  DAEMON_EVENT_SOCKET_HEADER,
   HOST_DAEMON_PROTOCOL_VERSION,
   HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM,
 } from "@bb/host-daemon-contract";
@@ -851,6 +868,7 @@ export function createApp(
       header: TUNNEL_MARKER_HEADER_NAME,
       value: deps.access.tunnelMarker,
     },
+    tunnelAccounts: () => people.tunnelAccounts(),
     sharedPorts: deps.sharedPorts,
     providerRegistry: deps.providerRegistry,
     serverBridges: {
@@ -878,6 +896,9 @@ export function createApp(
     },
     pluginHostArtifacts: deps.pluginHostArtifacts,
     aiServices: deps.aiServices,
+    agentSkills: deps.agentSkills,
+    skillRegistry: deps.skillRegistry,
+    promptHistory: deps.promptHistory,
     terminalSessions: deps.terminalSessions,
     ensureSharedPortTunnel: (hostId) =>
       deps.sharedPorts.ensureTunnelIdentity(hostId, () =>
@@ -995,6 +1016,7 @@ export function createApp(
     if (problem !== null) {
       throw new ApiError(problem.status, problem.code, problem.error);
     }
+    await checkRouteAccess(context, deps);
     return next();
   });
   const pluginCatalogService = createPluginCatalogService({
@@ -1016,7 +1038,15 @@ export function createApp(
   registerEnvironmentRoutes(publicApi, deps, pluginService);
   registerThreadRoutes(publicApi, deps);
   registerQueueRoutes(publicApi, deps);
+  const people = createPeopleService(deps);
   registerSystemRoutes(publicApi, deps, pluginService);
+  const stopSharingWatch = deps.hub.onChangedMessage((message) => {
+    if (
+      message.entity === "system" &&
+      message.changes.includes("config-changed")
+    )
+      people.sharingChanged();
+  });
   registerUiPreferenceRoutes(publicApi, deps);
   const pluginInstallJobs = createPluginInstallJobs({
     notifyChanged: () => deps.hub.notifySystem(["plugin-install-jobs-changed"]),
@@ -1043,6 +1073,7 @@ export function createApp(
   registerServerMoveRoutes(publicApi, deps, serverMove);
   registerServerSweepRoutes(publicApi, deps);
   registerAccessRoutes(publicApi, deps);
+  registerPeopleRoutes(publicApi, deps, people, pluginService);
   app.route("/api/v1", publicApi);
   app.use("/api/v1/*", () => {
     throw new ApiError(404, "not_found", "Not found");
@@ -1069,6 +1100,19 @@ export function createApp(
   registerInternalInteractiveRequestRoutes(internalApi, deps);
   app.route("/internal", internalApi);
 
+  const opensPlugin = (pluginId: string): boolean =>
+    pluginService.isOpenToEveryone(pluginId);
+
+  const shellSummaryFor = (context: CallerReader) => {
+    const summary = pluginService.shellSummary();
+    return getCallerIfAny(context)?.limited
+      ? {
+          ...summary,
+          plugins: summary.plugins.filter(({ id }) => opensPlugin(id)),
+        }
+      : summary;
+  };
+
   const assertBrowserWebSocketAllowed = (
     context: Parameters<typeof browserRequestProblem>[0],
   ): void => {
@@ -1079,13 +1123,61 @@ export function createApp(
   };
 
   app.get(
+    socketRpcPath,
+    upgradeWebSocket((context) => {
+      assertBrowserWebSocketAllowed(context);
+      const access = getRequestAccess(context);
+      const until = Number(context.req.header("x-bb-gate-rpc-until"));
+      const origin = context.req.header("origin");
+      if (
+        access.kind !== "owner" ||
+        access.via !== "connect" ||
+        !getExperiments(deps.db).connectWebSockets ||
+        !origin ||
+        !Number.isSafeInteger(until) ||
+        until <= Date.now()
+      ) {
+        throw new ApiError(
+          403,
+          "forbidden",
+          "A fresh Connect owner session is required",
+        );
+      }
+      const rpc = createSocketRpc(
+        until,
+        () => getExperiments(deps.db).connectWebSockets,
+        async (path, body, signal) =>
+          app.request(new URL(path, context.req.url), {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin,
+              [TUNNEL_MARKER_HEADER_NAME]: deps.access.tunnelMarker,
+              "x-bb-gate-auth": "session",
+            },
+            signal,
+            body,
+          }),
+      );
+      return {
+        onOpen: (_event, socket) => rpc.open(socket),
+        onMessage: (event, socket) => rpc.message(socket, event.data),
+        onClose: () => rpc.dispose(),
+        onError: () => rpc.dispose(),
+      };
+    }),
+  );
+
+  app.get(
     "/ws",
     upgradeWebSocket((context) => {
       assertBrowserWebSocketAllowed(context);
       const credentialSocket = trackCredentialSocket(deps.access, context);
+      const viewer = viewerFor(deps.db, getCaller(context), opensPlugin);
       return {
         onOpen: (_event, socket) => {
           credentialSocket.opened(socket);
+          deps.hub.identify(socket, viewer);
           onClientSocketOpen(deps.hub, socket);
         },
         onMessage: (event, socket) =>
@@ -1100,7 +1192,7 @@ export function createApp(
 
   app.get(
     "/ws/terminals/:terminalId",
-    upgradeWebSocket((context) => {
+    upgradeWebSocket(async (context) => {
       assertBrowserWebSocketAllowed(context);
       declineSameMachineWebSocketCompression(context);
       const terminalId = context.req.param("terminalId");
@@ -1119,9 +1211,18 @@ export function createApp(
         );
       }
       const credentialSocket = trackCredentialSocket(deps.access, context);
+      const caller = getCaller(context);
+      if (caller.limited)
+        requireTerminalRole(
+          deps.db,
+          caller,
+          await deps.terminalSessions.getTerminal({ terminalId }),
+        );
+      const viewer = viewerFor(deps.db, caller, opensPlugin);
       return {
         onOpen: (_event, socket) => {
           credentialSocket.opened(socket);
+          deps.hub.identify(socket, viewer);
           onTerminalSocketOpen(deps, {
             outputAcks: query.data.outputAcks,
             socket,
@@ -1137,6 +1238,7 @@ export function createApp(
           }),
         onClose: (_event, socket) => {
           credentialSocket.closed();
+          deps.hub.forget(socket);
           onTerminalSocketClose(deps, {
             socket,
             terminalId,
@@ -1157,11 +1259,27 @@ export function createApp(
           context.req.query(HOST_DAEMON_WS_RESUME_FROM_QUERY_PARAM) ?? null,
         sessionId: context.req.query("sessionId") ?? null,
       });
+      const auth = context.req.header("authorization");
       const events = createDaemonSocketEvents(
         deps,
         target,
         pluginService,
         serverMove,
+        context.req.header(DAEMON_EVENT_SOCKET_HEADER) === "v1" && auth
+          ? async (id, groups) =>
+              app.request("/internal/session/events", {
+                method: "POST",
+                headers: {
+                  authorization: auth,
+                  "content-type": "application/json",
+                  [DAEMON_EVENT_BATCH_ID_HEADER]: id,
+                },
+                body: JSON.stringify({
+                  sessionId: target.sessionId,
+                  eventGroups: JSON.parse(groups),
+                }),
+              })
+          : undefined,
       );
       return {
         onOpen: (_event, socket) => events.onOpen(socket),
@@ -1173,14 +1291,16 @@ export function createApp(
 
   if (options?.staticDir) {
     registerStaticAppRoutes(app, options.staticDir, (context) => {
-      const authenticated = isAuthenticatedAccess(getRequestAccess(context));
+      const authenticated = isAuthenticatedAccess(knownAccess(context));
+      const problem = getRefusal(context);
       const accessState = renderJsonScriptElement(APP_SHELL_ACCESS_ELEMENT_ID, {
         authenticated,
+        ...(problem === null ? {} : { problem }),
       } satisfies AppShellAccessState);
       return authenticated
         ? `${accessState}${renderJsonScriptElement(
             APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
-            pluginService.shellSummary(),
+            shellSummaryFor(context),
           )}`
         : accessState;
     });
@@ -1191,6 +1311,9 @@ export function createApp(
   return {
     app,
     closeWebSockets: () => {
+      people.stop();
+      stopSharingWatch();
+      closeViewers(deps.db);
       endDaemonSessionChannels(
         deps.hub,
         WEB_SOCKET_SHUTDOWN_CODE,

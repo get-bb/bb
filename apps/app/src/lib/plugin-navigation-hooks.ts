@@ -32,7 +32,7 @@ import {
   getSettingsTargetPath,
   isSettingsSectionId,
   type SettingsTarget,
-} from "@/components/settings/settings-sections";
+} from "@/lib/settings-sections";
 import {
   useAppNavigationHost,
   type ResolvedAppNavigationHostCapabilities,

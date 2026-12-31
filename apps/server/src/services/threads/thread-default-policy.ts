@@ -478,13 +478,13 @@ export async function resolveCreateThreadEnvironment(
     environment.type === "provider" &&
     environment.environmentProviderId ===
       DEFAULT_ENVIRONMENT_PROVIDER_ID.projectCheckout &&
-    args.requestedEnvironment.type === "project-default"
+    args.requestedEnvironment.type === "project-default" &&
+    getEnvironmentProvider(DEFAULT_ENVIRONMENT_PROVIDER_ID.gitWorktree) !==
+      undefined
   ) {
     return {
       type: "provider",
-      environmentProviderId: requireDefaultEnvironmentProvider(
-        DEFAULT_ENVIRONMENT_PROVIDER_ID.gitWorktree,
-      ),
+      environmentProviderId: DEFAULT_ENVIRONMENT_PROVIDER_ID.gitWorktree,
       machine: environment.machine,
       inputs: worktreeProviderInputs({ kind: "default" }),
     };

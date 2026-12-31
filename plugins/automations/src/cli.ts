@@ -1184,6 +1184,7 @@ export function registerAutomationCli(args: {
   bb.cli.register(
     defineCli({
       name: "automation",
+      access: "everyone",
       summary: "Inspect and manage automations (scheduled agent/script runs)",
       description: DESCRIPTION,
       root: cliCommand({
@@ -1213,7 +1214,7 @@ export function registerAutomationCli(args: {
           ],
           run: async (input, ctx) => {
             const targetThreadId = input.options["target-thread"];
-            const result = service.list(
+            const result = await service.list(
               targetThreadId === undefined
                 ? {
                     projectId: requireProjectId(input.options.project, ctx),
@@ -1354,7 +1355,7 @@ export function registerAutomationCli(args: {
           positionals: [AUTOMATION_ID_POSITIONAL],
           options: { project: PROJECT_OPTION, json: JSON_OPTION },
           run: async (input, ctx) => {
-            const updated = service.pause({
+            const updated = await service.pause({
               projectId: requireProjectId(input.options.project, ctx),
               automationId: input.positionals.automationId,
             });
@@ -1371,7 +1372,7 @@ export function registerAutomationCli(args: {
           positionals: [AUTOMATION_ID_POSITIONAL],
           options: { project: PROJECT_OPTION, json: JSON_OPTION },
           run: async (input, ctx) => {
-            const updated = service.resume({
+            const updated = await service.resume({
               projectId: requireProjectId(input.options.project, ctx),
               automationId: input.positionals.automationId,
             });
@@ -1435,7 +1436,7 @@ export function registerAutomationCli(args: {
             json: JSON_OPTION,
           },
           run: async (input, ctx) => {
-            const result = service.runs({
+            const result = await service.runs({
               projectId: requireProjectId(input.options.project, ctx),
               automationId: input.positionals.automationId,
               limit: input.options.limit,

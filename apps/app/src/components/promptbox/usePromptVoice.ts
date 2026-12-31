@@ -59,6 +59,7 @@ export function usePromptVoice(
     onTranscript,
     onTranscribe: requestVoiceTranscription,
     getPromptContext,
+    getDraft: draft?.getCurrent,
     playCompletionTransition,
   });
 

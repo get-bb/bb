@@ -10,6 +10,7 @@ export function resolveBridgeLaunchForProviderId(
   const registration = deps.providerRegistry.get(providerId);
   if (
     registration === null ||
+    registration.placement === "server" ||
     deps.providerRegistry.disabledProviderIds().has(providerId)
   ) {
     return null;

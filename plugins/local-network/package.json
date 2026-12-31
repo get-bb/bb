@@ -6,7 +6,7 @@
   "description": "Lets devices on your own network reach this bb, once you add Local network in Settings → Machines",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.334"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Local network",

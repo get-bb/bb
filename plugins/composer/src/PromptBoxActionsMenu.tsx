@@ -8,12 +8,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ComposerView } from "@get-bb/plugin";
 import {
-  useComposerContributions,
   type ComposerContributions,
   type ComposerMenuSelection,
   type ComposerPromptAction as PromptBoxAction,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { COARSE_POINTER_PROMPT_ICON_ACTION_BUTTON_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@/components/ui/chrome-style-tokens";
@@ -30,7 +30,7 @@ interface PromptBoxActionsMenuProps {
 export function ComposerPlusMenuSlot(
   props: Omit<PromptBoxActionsMenuProps, "plugins">,
 ) {
-  const plugins = useComposerContributions();
+  const plugins = ComposerView.useContributions();
   return <PromptBoxActionsMenu {...props} plugins={plugins} />;
 }
 

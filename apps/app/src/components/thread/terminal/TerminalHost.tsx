@@ -14,13 +14,14 @@ import {
   useAppCommandKeyDispatch,
   useAppCommandRunner,
 } from "@/components/commands/AppCommandProvider";
-import { PluginReplacementSlot } from "@/components/plugin/PluginReplacementSlot";
+import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
+import { RequiredPluginNotice } from "@/components/plugin/RequiredPluginNotice";
 import type { MarkdownPreviewLinkHandler } from "@/components/ui/markdown-link";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
+import type { PluginTerminalRendererSlot } from "@/lib/plugin-slots";
 import { getNativeShell } from "@/lib/native-shell/native-shell";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
-import { ThreadTerminalView } from "./ThreadTerminalView";
 import { useTerminalAppearance } from "./terminal-appearance";
 import {
   connectTerminal,
@@ -29,6 +30,7 @@ import {
 import { useTerminalRendererReplacement } from "./terminal-renderer";
 
 const TERMINAL_RENDERER_SLOT_KIND = "terminalRenderer";
+export const TERMINALS_PLUGIN_ID = "bb--terminals";
 
 interface TerminalHostProps {
   autoFocus: boolean;
@@ -44,6 +46,53 @@ interface TerminalHostProps {
 function tapFeedback(): void {
   const shell = getNativeShell();
   if (shell?.has("haptic")) shell.post({ type: "haptic", kind: "selection" });
+}
+
+function terminalKey(slot: PluginTerminalRendererSlot): string {
+  return `${slot.pluginId}/${slot.id}/${slot.generation}`;
+}
+
+export function TerminalMissing() {
+  return (
+    <RequiredPluginNotice
+      pluginId={TERMINALS_PLUGIN_ID}
+      part="terminal"
+      className="p-4"
+    />
+  );
+}
+
+function TerminalRenderer({
+  slot,
+  fallback,
+  rendererProps,
+}: {
+  slot: PluginTerminalRendererSlot;
+  fallback: PluginTerminalRendererSlot | null;
+  rendererProps: ExperimentalTerminalRendererProps;
+}) {
+  const Renderer = slot.component;
+  return (
+    <PluginSlotMount
+      pluginId={slot.pluginId}
+      slotKind={TERMINAL_RENDERER_SLOT_KIND}
+      slotId={slot.id}
+      crashFallback={
+        fallback === null ? (
+          <TerminalMissing />
+        ) : (
+          <TerminalRenderer
+            key={terminalKey(fallback)}
+            slot={fallback}
+            fallback={null}
+            rendererProps={rendererProps}
+          />
+        )
+      }
+    >
+      <Renderer {...rendererProps} />
+    </PluginSlotMount>
+  );
 }
 
 export function TerminalHost(props: TerminalHostProps) {
@@ -171,13 +220,16 @@ export function TerminalHost(props: TerminalHostProps) {
       className="h-full min-h-0"
       onKeyDownCapture={handleKeyDownCapture}
     >
-      <PluginReplacementSlot
-        slotKind={TERMINAL_RENDERER_SLOT_KIND}
-        replacement={replacement}
-        original={<ThreadTerminalView {...rendererProps} />}
-      >
-        {({ component: Renderer }) => <Renderer {...rendererProps} />}
-      </PluginReplacementSlot>
+      {replacement.kind === "loading" ? null : replacement.kind === "plugin" ? (
+        <TerminalRenderer
+          key={terminalKey(replacement.registration)}
+          slot={replacement.registration}
+          fallback={replacement.fallback}
+          rendererProps={rendererProps}
+        />
+      ) : (
+        <TerminalMissing />
+      )}
     </div>
   );
 }

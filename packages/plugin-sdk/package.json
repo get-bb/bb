@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin-sdk",
-  "version": "0.6.334",
+  "version": "0.6.361",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
   "bugs": {
@@ -12,6 +12,17 @@
     "directory": "packages/plugin-sdk"
   },
   "type": "module",
+  "sideEffects": [
+    "./src/**",
+    "./dist/app.js",
+    "./dist/environment-provider.js",
+    "./dist/index.js",
+    "./dist/machine-provider.js",
+    "./dist/provider-bridge*",
+    "./dist/replay-provider-child.mjs",
+    "./dist/internal/**",
+    "./dist/testing/**"
+  ],
   "publishConfig": {
     "access": "public"
   },
@@ -63,30 +74,6 @@
       "import": "./dist/machine-provider.js",
       "default": "./dist/machine-provider.js"
     },
-    "./next/system": {
-      "source": "./src/next-system.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next-system.d.ts",
-      "import": "./dist/next-system.js",
-      "default": "./dist/next-system.js"
-    },
-    "./next/app": {
-      "source": "./src/slot-contracts.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next-app.d.ts",
-      "import": "./dist/next-app.js",
-      "default": "./dist/next-app.js"
-    },
-    "./next/react": {
-      "source": "./src/next-react.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next-react.d.ts",
-      "import": "./dist/next-react.js",
-      "default": "./dist/next-react.js"
-    },
-    "./next": {
-      "source": "./src/next.ts",
-      "types": "./bundled-types/bb-plugin-sdk-next.d.ts",
-      "import": "./dist/next.js",
-      "default": "./dist/next.js"
-    },
     "./app": {
       "source": "./src/app.ts",
       "types": "./bundled-types/bb-plugin-sdk-app.d.ts",
@@ -111,11 +98,29 @@
       "import": "./dist/internal/composer-draft-transforms.js",
       "default": "./dist/internal/composer-draft-transforms.js"
     },
+    "./internal/plain-names": {
+      "source": "./src/internal/plain-names.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-plain-names.d.ts",
+      "import": "./dist/internal/plain-names.js",
+      "default": "./dist/internal/plain-names.js"
+    },
     "./internal/composer-handle": {
       "source": "./src/internal/composer-handle.ts",
       "types": "./bundled-types/bb-plugin-sdk-internal-composer-handle.d.ts",
       "import": "./dist/internal/composer-handle.js",
       "default": "./dist/internal/composer-handle.js"
+    },
+    "./internal/text": {
+      "source": "./src/internal/text.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-text.d.ts",
+      "import": "./dist/internal/text.js",
+      "default": "./dist/internal/text.js"
+    },
+    "./internal/core-parts": {
+      "source": "./src/internal/core-parts.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-core-parts.d.ts",
+      "import": "./dist/internal/core-parts.js",
+      "default": "./dist/internal/core-parts.js"
     },
     "./internal/composer-view": {
       "source": "./src/internal/composer-view.ts",

@@ -182,7 +182,7 @@ describe("plugin load that fails after the factory ran", () => {
       join(root, "server.ts"),
       `
       export default {
-        apiVersion: "context-preview.999",
+        apiVersion: "plugin.999",
         apply() { globalThis.__failedLoadProbe.generation++ }
       }
     `,

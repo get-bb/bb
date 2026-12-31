@@ -2,18 +2,22 @@ import { definePlugin, HttpError } from "@get-bb/plugin/server";
 import { Hosts, Providers } from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { expect, it, vi } from "vitest";
 import { createUsageSource } from "./usage-source.js";
 import {
-  UsageSource,
-  usageListMethod,
-  usageFetchMethod,
   usageMeasurementSchema,
-  usageResourceListSchema,
+  UsageSources,
+} from "@get-bb/plugins/provider-usage";
+import {
+  UsageSource,
+  usageFetchMethod,
+  usageListMethod,
 } from "./usage-contract.js";
+
+const usageResourceListSchema = UsageSources.members.list.output;
 
 const plugin = definePlugin({
   inject: [Hosts, Providers],

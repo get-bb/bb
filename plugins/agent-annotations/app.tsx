@@ -4,17 +4,13 @@ import { COARSE_POINTER_HEADER_ICON_BUTTON_CLASS } from "@/components/ui/coarse-
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
-  useComposer,
   type ComposerDraftSnapshot,
   type JsonValue,
-} from "@get-bb/plugin/ui";
-import {
-  usePluginId,
   type BrowserPage,
   type BrowserToolbarActionProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import { Shell } from "@get-bb/plugin";
+import { Composer, Shell } from "@get-bb/plugin";
 import {
   ANNOTATION_MENTION_PROVIDER_ID,
   annotationMentionLabel,
@@ -104,8 +100,8 @@ function withoutAnnotation(
 }
 
 export function AnnotateAction({ url, page }: BrowserToolbarActionProps) {
-  const composer = useComposer();
-  const pluginId = usePluginId();
+  const composer = Composer.useCurrent();
+  const pluginId = Shell.usePluginId();
   const annotations = useService(AgentAnnotations);
   const pendingSaves = useRef(Promise.resolve());
   const [state, setState] = useState<PageState>(INACTIVE_STATE);
@@ -259,7 +255,7 @@ export function AnnotateAction({ url, page }: BrowserToolbarActionProps) {
 }
 
 export default definePlugin({
-  inject: [AgentAnnotations, Shell],
+  inject: [Composer, AgentAnnotations, Shell],
   apply(ctx) {
     ctx.shell.browserToolbarAction.add({
       id: "annotate",

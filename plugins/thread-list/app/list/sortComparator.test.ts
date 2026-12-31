@@ -361,7 +361,7 @@ describe("getThreadSidebarExpansion", () => {
           host: {
             id: "host_a",
             name: "host_a",
-            experimental_icon: "machine:unknown",
+            icon: "machine:unknown",
           },
         }),
       }),

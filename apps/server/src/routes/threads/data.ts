@@ -1,3 +1,4 @@
+import type { PromptHistoryEntry } from "@bb/domain";
 import {
   getAppSettings,
   getDatabaseDataVersion,
@@ -45,12 +46,19 @@ import {
   THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
   THREAD_TIMELINE_SEGMENT_LIMIT_MAX,
 } from "../../services/threads/timeline.js";
+import {
+  listStoredConversationOutline,
+  readStoredThreadMessage,
+} from "../../services/threads/stored-timeline-messages.js";
+import { readKeptTurnDetails } from "../../services/threads/stored-timeline-turn-details.js";
+import type { TimelineRowSource } from "../../services/threads/timeline-row-source.js";
 import type {
   ThreadTimelinePageKind,
   ThreadTimelinePageRequest,
 } from "../../services/threads/timeline-pagination.js";
 import {
   createThreadTimelineWindows,
+  readsKeptRows,
   resolveThreadCompletedTurnDisplay,
   resolveThreadProviderDisplayName,
 } from "../../services/threads/thread-timeline-windows.js";
@@ -59,7 +67,6 @@ import {
   getLatestTurnFinalOutput,
   listThreadEventRows,
 } from "../../services/threads/thread-data.js";
-import { listThreadPromptHistory } from "../../services/prompt-history.js";
 import { tryResolveExistingThreadExecutionPlan } from "../../services/threads/thread-execution-plan.js";
 import {
   parseBoundedPositiveOptionalInteger,
@@ -72,6 +79,7 @@ import {
   THREAD_STORAGE_PATH_LIST_INCLUDE_HIDDEN,
 } from "../path-list-policy.js";
 import { parseFileListLimit } from "../file-list-query.js";
+import { runForCaller } from "../../services/plugins/plugin-actor.js";
 import { createThreadDerivedCache } from "../../services/threads/thread-derived-cache.js";
 import { toThreadResponseFromThread } from "../../services/threads/thread-runtime-display.js";
 
@@ -177,6 +185,30 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     };
   };
 
+  const requireCaughtUpThread = async (
+    threadId: string,
+    usesKeptRows: boolean,
+  ): Promise<Thread> => {
+    const thread = requirePublicThread(deps.db, threadId);
+    const catchingUp = usesKeptRows
+      ? deps.storedTimelines.catchUp(threadId)
+      : null;
+    if (catchingUp === null) return thread;
+    await catchingUp;
+    return requirePublicThread(deps.db, threadId);
+  };
+
+  const conversationUsesKeptRows = () =>
+    !getAppSettings(deps.db).showDiagnosticEvents;
+
+  const answerFromKeptRows = <T>(
+    thread: Thread,
+    answerFrom: (rows: TimelineRowSource) => T,
+  ): T | null =>
+    conversationUsesKeptRows()
+      ? deps.storedTimelines.answer(thread, answerFrom)
+      : null;
+
   get(routes.pluginMetadata.get, (context, query) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
     const { metadata, corrupt } = getThreadPluginMetadata(
@@ -239,58 +271,84 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
-  get(routes.timeline, (context, query) => {
-    const thread = requirePublicThread(deps.db, context.req.param("id"));
+  get(routes.timeline, async (context, query) => {
+    const shape = {
+      deferContent: query.deferContent === "true",
+      includeNestedRows: query.includeNestedRows === "true",
+    };
+    const thread = await requireCaughtUpThread(
+      context.req.param("id"),
+      readsKeptRows(shape),
+    );
     return context.json(
       timelineWindows.read(
         thread,
-        {
-          deferContent: query.deferContent === "true",
-          includeNestedRows: query.includeNestedRows === "true",
-          page: parseThreadTimelinePage(query),
-        },
+        { ...shape, page: parseThreadTimelinePage(query) },
         query.afterTag,
       ),
     );
   });
 
-  get(routes.conversationOutline, (context, query) => {
-    const thread = requirePublicThread(deps.db, context.req.param("id"));
+  get(routes.conversationOutline, async (context, query) => {
+    const thread = await requireCaughtUpThread(
+      context.req.param("id"),
+      conversationUsesKeptRows(),
+    );
     const selectItems = (items: ThreadConversationOutlineResponse["items"]) =>
       query.role === undefined
         ? items
         : items.filter((item) => item.role === query.role);
 
-    const outlineSequence = getLatestStoredConversationOutlineSequence(
-      deps.db,
-      { threadId: thread.id },
-    );
     const outlineOptions = resolveConversationRowsOptions(thread);
     const { maxSeq } = outlineOptions;
-    const items = conversationOutlineCache.getOrBuild({
-      slot: thread.id,
-      threadId: thread.id,
-      revision: JSON.stringify([
-        getDatabaseDataVersion(deps.db),
-        buildThreadConversationOutlineProjectionKey(
-          thread,
-          outlineSequence,
-          outlineOptions,
+    const readOutline = (
+      from: "events" | "kept-rows",
+      sequence: number,
+      build: () => ThreadConversationOutlineResponse["items"],
+    ) =>
+      conversationOutlineCache.getOrBuild({
+        slot: thread.id,
+        threadId: thread.id,
+        revision: JSON.stringify([
+          getDatabaseDataVersion(deps.db),
+          from,
+          buildThreadConversationOutlineProjectionKey(
+            thread,
+            sequence,
+            outlineOptions,
+          ),
+        ]),
+        build: () => ({ expiresAt: null, value: build() }),
+      });
+    const readOutlineFromEvents = () => {
+      const outlineSequence = getLatestStoredConversationOutlineSequence(
+        deps.db,
+        { threadId: thread.id },
+      );
+      return readOutline(
+        "events",
+        outlineSequence,
+        () =>
+          loadThreadConversationOutline(deps.db, thread, {
+            ...outlineOptions,
+            outlineSequence,
+          }).items,
+      );
+    };
+    const items =
+      answerFromKeptRows(thread, (rows) =>
+        readOutline("kept-rows", rows.maxSequence, () =>
+          listStoredConversationOutline(rows),
         ),
-      ]),
-      build: () => ({
-        expiresAt: null,
-        value: loadThreadConversationOutline(deps.db, thread, {
-          ...outlineOptions,
-          outlineSequence,
-        }).items,
-      }),
-    });
+      ) ?? readOutlineFromEvents();
     return context.json({ items: selectItems(items), maxSeq });
   });
 
-  get(routes.message, (context, query) => {
-    const thread = requirePublicThread(deps.db, context.req.param("id"));
+  get(routes.message, async (context, query) => {
+    const thread = await requireCaughtUpThread(
+      context.req.param("id"),
+      conversationUsesKeptRows(),
+    );
     const seq = context.req.param("seq");
     if (!/^\d+$/.test(seq)) {
       throw new ApiError(
@@ -299,24 +357,46 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
         "Message seq must be a non-negative integer",
       );
     }
+    const selection = {
+      seq: parseInteger(seq, "seq"),
+      before: parseOptionalInteger(query.before, "before") ?? 0,
+      after: parseOptionalInteger(query.after, "after") ?? 0,
+    };
     return context.json(
-      getThreadMessage(deps.db, thread, {
-        ...resolveConversationRowsOptions(thread),
-        seq: parseInteger(seq, "seq"),
-        before: parseOptionalInteger(query.before, "before") ?? 0,
-        after: parseOptionalInteger(query.after, "after") ?? 0,
-      }),
+      answerFromKeptRows(thread, (rows) =>
+        readStoredThreadMessage(rows, thread.id, selection),
+      ) ??
+        getThreadMessage(deps.db, thread, {
+          ...resolveConversationRowsOptions(thread),
+          ...selection,
+        }),
     );
   });
 
-  get(routes.timelineTurnSummaryDetails, (context, query) => {
-    const thread = requirePublicThread(deps.db, context.req.param("id"));
+  get(routes.timelineTurnSummaryDetails, async (context, query) => {
+    const deferContent = query.deferContent === "true";
+    const thread = await requireCaughtUpThread(
+      context.req.param("id"),
+      deferContent,
+    );
     const settings = getAppSettings(deps.db);
+    const selection = {
+      itemId: query.itemId ?? null,
+      sourceSeqEnd: parseInteger(query.sourceSeqEnd, "sourceSeqEnd"),
+      sourceSeqStart: parseInteger(query.sourceSeqStart, "sourceSeqStart"),
+      turnId: query.turnId,
+    };
     return context.json(
       buildTimelineTurnSummaryDetails(deps.db, thread, {
+        ...selection,
         beforeCursor: query.beforeCursor,
-        deferContent: query.deferContent === "true",
-        itemId: query.itemId ?? null,
+        deferContent,
+        readKeptRows: () =>
+          deferContent
+            ? deps.storedTimelines.answer(thread, (rows) =>
+                readKeptTurnDetails(deps.db, thread, selection, rows),
+              )
+            : null,
         completedTurnDisplay: resolveThreadCompletedTurnDisplay(
           deps,
           settings,
@@ -328,9 +408,6 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
           deps,
           thread.providerId,
         ),
-        turnId: query.turnId,
-        sourceSeqStart: parseInteger(query.sourceSeqStart, "sourceSeqStart"),
-        sourceSeqEnd: parseInteger(query.sourceSeqEnd, "sourceSeqEnd"),
       }),
     );
   });
@@ -350,7 +427,7 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
-  get(routes.promptHistory, (context, query) => {
+  get(routes.promptHistory, async (context, query) => {
     const threadId = context.req.param("id");
     requirePublicThread(deps.db, threadId);
     const limit = parseBoundedPositiveOptionalInteger({
@@ -361,10 +438,12 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
     });
 
     return context.json(
-      listThreadPromptHistory(deps, {
-        threadId,
-        limit,
-      }),
+      await runForCaller(context, () =>
+        deps.promptHistory.use<PromptHistoryEntry[]>(
+          (history) => history.ofThread(threadId, { limit }),
+          () => [],
+        ),
+      ),
     );
   });
 

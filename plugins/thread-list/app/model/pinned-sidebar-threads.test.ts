@@ -34,13 +34,13 @@ describe("buildPinnedSidebarState", () => {
           id: "older",
           parentThreadId: "parent",
           createdAt: 1,
-          experimental_statusChangedAt: 30,
+          statusChangedAt: 30,
         }),
         createThread({
           id: "newer",
           parentThreadId: "parent",
           createdAt: 2,
-          experimental_statusChangedAt: 20,
+          statusChangedAt: 20,
         }),
       ],
     });

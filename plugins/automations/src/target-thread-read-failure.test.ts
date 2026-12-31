@@ -1,6 +1,9 @@
 import { Threads, type Client } from "@get-bb/plugin";
 import { definePlugin, HttpError } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { describe, expect, it, vi } from "vitest";
 import { createScriptRunScope } from "./script-runner.js";
 import entry from "./server.js";

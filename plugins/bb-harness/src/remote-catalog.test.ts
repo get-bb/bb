@@ -22,7 +22,7 @@ const extra = {
 };
 const catalog = catalogSchema.parse({
   version: 1,
-  piVersion: "1.11.0",
+  piVersion: "1.12.0",
   groups: [
     { provider: "anthropic", api: original.api, models: [base, extra] },
     {

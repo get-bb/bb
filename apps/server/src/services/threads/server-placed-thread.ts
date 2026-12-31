@@ -6,6 +6,7 @@ import {
   listNonDeletedThreadIdsForProviderInStatuses,
   listThreadIdsWithTurnRequestsForHost,
 } from "@bb/db";
+import { threadScope } from "@bb/domain";
 import type {
   ClientTurnRequestId,
   PromptInput,
@@ -31,6 +32,8 @@ import type { TurnRequestAnswer } from "./lifecycle/machine.js";
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
 import { buildServerPlacedExecutionOptions } from "./thread-commands.js";
 import {
+  appendThreadEvent,
+  appendThreadEventInTransaction,
   createClientTurnRequestId,
   requireDispatchableProviderThreadId,
   type TurnRequestRetryMarker,
@@ -39,6 +42,7 @@ import {
   resolvePermissionEscalation,
   resolveServerPlacedRuntimeConfig,
 } from "./thread-runtime-config.js";
+import type { ThreadForkDescriptor } from "./thread-startup-store.js";
 import {
   appendAndQueueSendThreadMessageInTransaction,
   recordSentTurnRequestInTransaction,
@@ -54,6 +58,7 @@ interface SendServerPlacedThreadMessageArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  replacementProviderThreadId?: string;
   retryOf?: TurnRequestRetryMarker;
   senderUserId: string | null;
   steer: ServerPlacedSteer | null;
@@ -140,24 +145,39 @@ const submissionsInOrder = new WeakMap<
   Map<string, Promise<void>>
 >();
 
-function submitServerPlacedTurnInOrder(
-  deps: ServerPlacedDeps,
-  args: SubmitServerPlacedTurnArgs,
-): Promise<void> {
-  const ofBridge =
-    submissionsInOrder.get(args.bridge) ?? new Map<string, Promise<void>>();
-  submissionsInOrder.set(args.bridge, ofBridge);
-  const threadId = args.thread.id;
-  const submitted = (ofBridge.get(threadId) ?? Promise.resolve()).then(() =>
-    submitServerPlacedTurn(deps, args),
+function submissionsOf(
+  bridge: ServerBridgeRuntime,
+): Map<string, Promise<void>> {
+  const ofBridge = submissionsInOrder.get(bridge) ?? new Map();
+  submissionsInOrder.set(bridge, ofBridge);
+  return ofBridge;
+}
+
+function holdSubmissionsUntil(
+  bridge: ServerBridgeRuntime,
+  threadId: string,
+  work: Promise<unknown>,
+): void {
+  const ofBridge = submissionsOf(bridge);
+  const settled = Promise.allSettled([ofBridge.get(threadId), work]).then(
+    () => undefined,
   );
-  const settled = submitted.catch(() => undefined);
   ofBridge.set(threadId, settled);
   void settled.then(() => {
     if (ofBridge.get(threadId) === settled) {
       ofBridge.delete(threadId);
     }
   });
+}
+
+function submitServerPlacedTurnInOrder(
+  deps: ServerPlacedDeps,
+  args: SubmitServerPlacedTurnArgs,
+): Promise<void> {
+  const threadId = args.thread.id;
+  const earlier = submissionsOf(args.bridge).get(threadId) ?? Promise.resolve();
+  const submitted = earlier.then(() => submitServerPlacedTurn(deps, args));
+  holdSubmissionsUntil(args.bridge, threadId, submitted);
   return submitted;
 }
 
@@ -246,14 +266,12 @@ export function sendServerPlacedThreadMessage(
 ): number {
   const { thread } = args;
   const bridge = requireServerBridge(deps, thread.providerId);
-  const providerThreadId = requireDispatchableProviderThreadId(deps, thread.id);
-  const steer = providerThreadId === null ? null : args.steer;
-  const kind =
-    providerThreadId === null
-      ? "thread-start"
-      : steer === null
-        ? "new-turn"
-        : "steer";
+  const providerThreadId =
+    args.replacementProviderThreadId ??
+    requireDispatchableProviderThreadId(deps, thread.id);
+  const opening = providerThreadId === null || thread.status === "pending";
+  const steer = opening ? null : args.steer;
+  const kind = opening ? "thread-start" : steer === null ? "new-turn" : "steer";
   const requestId = createClientTurnRequestId();
   const queued = appendAndQueueSendThreadMessageInTransaction({
     ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
@@ -267,6 +285,16 @@ export function sendServerPlacedThreadMessage(
     originPluginId: args.originPluginId,
     senderUserId: args.senderUserId,
     queueInTransaction: ({ tx }) => {
+      if (args.replacementProviderThreadId !== undefined) {
+        appendThreadEventInTransaction(tx, {
+          threadId: thread.id,
+          environmentId: null,
+          providerThreadId: args.replacementProviderThreadId,
+          type: "thread/identity",
+          scope: threadScope(),
+          data: { providerThreadId: args.replacementProviderThreadId },
+        });
+      }
       const lifecycleDeps = { db: tx, hub: deps.hub, logger: deps.logger };
       if (thread.status === "pending") {
         const prepared = runThreadLifecycleInTransaction(
@@ -296,7 +324,7 @@ export function sendServerPlacedThreadMessage(
     systemNotice: args.systemNotice ?? undefined,
     target:
       steer === null
-        ? { kind: providerThreadId === null ? "thread-start" : "new-turn" }
+        ? { kind: opening ? "thread-start" : "new-turn" }
         : { kind: steer.mode, expectedTurnId: steer.expectedTurnId },
     thread,
   });
@@ -329,6 +357,114 @@ export function sendServerPlacedThreadMessage(
   return queued.request.sequence;
 }
 
+export async function forkServerPlacedSession(
+  deps: ServerPlacedDeps,
+  args: {
+    copyHistory: (() => Promise<void>) | null;
+    descriptor: ThreadForkDescriptor;
+    sourceThreadId: string;
+    thread: Thread;
+  },
+): Promise<void> {
+  const { thread } = args;
+  const { threadFork } = requireServerBridge(deps, thread.providerId);
+  const { sourceProviderCheckpointId, sourceProviderThreadId } =
+    args.descriptor;
+  let providerThreadId: string | undefined;
+  try {
+    providerThreadId = (
+      await threadFork?.({
+        threadId: thread.id,
+        sourceThreadId: args.sourceThreadId,
+        sourceProviderThreadId,
+        ...(sourceProviderCheckpointId === undefined
+          ? {}
+          : { providerCheckpointId: sourceProviderCheckpointId }),
+      })
+    )?.providerThreadId;
+  } catch (error) {
+    throw new ApiError(
+      400,
+      "fork_source_session_unavailable",
+      `Cannot fork: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (providerThreadId === undefined) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `Provider "${thread.providerId}" does not support thread forks`,
+    );
+  }
+  await args.copyHistory?.();
+  appendThreadEvent(deps, {
+    threadId: thread.id,
+    environmentId: null,
+    providerThreadId,
+    type: "thread/identity",
+    scope: threadScope(),
+    data: { providerThreadId },
+  });
+}
+
+export function recordIdleServerPlacedFork(
+  deps: ServerPlacedDeps,
+  args: {
+    execution: ResolvedThreadExecutionOptions;
+    input: PromptInput[];
+    originPluginId: string | null;
+    senderUserId: string | null;
+    sourceThreadId: string;
+    thread: Thread;
+  },
+): void {
+  const { thread } = args;
+  const seeded = args.input.length > 0;
+  const recorded = appendAndQueueSendThreadMessageInTransaction({
+    db: deps.db,
+    environmentId: null,
+    execution: args.execution,
+    initiator: seeded ? "agent" : "user",
+    input: args.input,
+    opening: true,
+    originPluginId: args.originPluginId,
+    queueInTransaction: ({ tx }) => {
+      const lifecycleDeps = { db: tx, hub: deps.hub, logger: deps.logger };
+      runThreadLifecycleInTransaction(lifecycleDeps, thread.id, {
+        type: "provisioning.started",
+      });
+      const lifecycle = runThreadLifecycleInTransaction(
+        lifecycleDeps,
+        thread.id,
+        { type: "provisioning.seeded" },
+      );
+      if (lifecycle.refusal !== null) {
+        throw new ApiError(
+          409,
+          "invalid_request",
+          `Thread ${thread.id} cannot start (${lifecycle.refusal})`,
+        );
+      }
+      return { lifecycle };
+    },
+    requestId: createClientTurnRequestId(),
+    senderThreadId: seeded ? args.sourceThreadId : null,
+    senderUserId: args.senderUserId,
+    systemNotice: undefined,
+    target: { kind: "thread-start" },
+    thread,
+  });
+  deps.hub.notifyThread(
+    thread.id,
+    recorded.request.notificationChanges,
+    recorded.request.notificationMetadata,
+  );
+  finishThreadLifecycleInBackground(deps, {
+    ...recorded.lifecycle,
+    statusChanged: true,
+  });
+}
+
 export async function stopServerPlacedThread(
   deps: ServerPlacedDeps,
   thread: Pick<Thread, "id" | "providerId">,
@@ -338,9 +474,9 @@ export async function stopServerPlacedThread(
   let stopped = bridge !== null;
   if (bridge !== null) {
     try {
-      ({ providerCheckpointId } = await bridge.stopThread({
-        threadId: thread.id,
-      }));
+      const stopping = bridge.stopThread({ threadId: thread.id });
+      holdSubmissionsUntil(bridge, thread.id, stopping);
+      ({ providerCheckpointId } = await stopping);
     } catch (error) {
       stopped = false;
       deps.logger.warn(

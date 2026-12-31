@@ -1,4 +1,17 @@
-import { Composer, Navigate, ThreadsView } from "@get-bb/plugin";
+import {
+  Workspace,
+  Ui,
+  Shell,
+  Composer,
+  Environments,
+  Hosts,
+  Navigate,
+  Projects,
+  Providers,
+  Threads,
+  ThreadsView,
+  ThreadSections,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import type { ThreadListProps } from "@get-bb/plugin/ui";
 import { Layout } from "./shared/layout.js";
@@ -41,7 +54,21 @@ function ThreadListReveal() {
 }
 
 export default definePlugin({
-  inject: [Composer, Layout, Navigate, ThreadsView],
+  inject: [
+    Workspace,
+    Ui,
+    Shell,
+    Composer,
+    Environments,
+    Hosts,
+    Layout,
+    Navigate,
+    Projects,
+    Providers,
+    Threads,
+    ThreadSections,
+    ThreadsView,
+  ],
   apply(ctx) {
     ctx.threadsView.list.add({
       id: "thread-list",

@@ -1,11 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import {
-  experimental_makeActionContext,
-  fakeService,
-} from "@get-bb/plugin/testing";
+import { fakeService, makeActionContext } from "@get-bb/plugin/testing";
 import type { ThreadAction, ThreadActionTarget } from "@get-bb/plugin/ui";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Notifications, threadLevelTag } from "./contract.js";
@@ -194,8 +191,6 @@ function Probe({
     threadIds,
     threads: [],
   });
-  const sdk = useSdk();
-  const navigate = useBbNavigate();
   const panel = experimental_useAppPanel();
   useLayoutEffect(() => {
     onItem(
@@ -203,13 +198,13 @@ function Probe({
         notificationsThreadAction.item({
           thread,
           data,
-          ...experimental_makeActionContext({ sdk, navigate, panel }),
+          ...makeActionContext({ panel }),
         }),
       (threads) =>
         notificationsThreadAction.bulkItem?.({
           threads,
           data,
-          ...experimental_makeActionContext({ sdk, navigate, panel }),
+          ...makeActionContext({ panel }),
         }) ?? null,
     );
   });

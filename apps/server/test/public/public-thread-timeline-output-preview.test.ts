@@ -174,6 +174,7 @@ describe("GET /threads/:id/timeline inline output preview", () => {
 
       const big = findCommandRow(timeline.rows, "big");
       expect(big.outputPreview).toEqual({
+        fullOutputAvailability: "available",
         experimental_fullOutputAvailability: "available",
         totalChars: BIG_OUTPUT.length,
       });
@@ -387,6 +388,7 @@ describe("GET /threads/:id/timeline inline output preview", () => {
       const preview = findNestedCommandRow(delegation.childRows ?? [], command);
       expect(preview.output).not.toBe(output);
       expect(preview.outputPreview).toEqual({
+        fullOutputAvailability: "available",
         experimental_fullOutputAvailability: "available",
         totalChars: output.length,
       });
@@ -866,6 +868,7 @@ describe("GET /threads/:id/timeline retained output details", () => {
       expect(row.output.endsWith(output.slice(-2_048))).toBe(true);
       expect(row.output).toContain("output truncated by retention policy");
       expect(row.outputPreview).toEqual({
+        fullOutputAvailability: "detail-limit",
         experimental_fullOutputAvailability: "detail-limit",
         totalChars: output.length,
       });
@@ -914,6 +917,7 @@ describe("GET /threads/:id/timeline retained output details", () => {
         "cat expired retained details",
       );
       expect(timelineRow.outputPreview).toEqual({
+        fullOutputAvailability: "retention-expired",
         experimental_fullOutputAvailability: "retention-expired",
         totalChars: output.length,
       });
@@ -929,6 +933,7 @@ describe("GET /threads/:id/timeline retained output details", () => {
         "cat expired retained details",
       );
       expect(detailRow.outputPreview).toEqual({
+        fullOutputAvailability: "retention-expired",
         experimental_fullOutputAvailability: "retention-expired",
         totalChars: output.length,
       });
@@ -1275,6 +1280,7 @@ describe("GET /threads/:id/timeline delegated rows", () => {
         TIMELINE_INLINE_OUTPUT_PREVIEW_THRESHOLD_CHARS,
       );
       expect(runningCommand.outputPreview).toEqual({
+        fullOutputAvailability: "available",
         experimental_fullOutputAvailability: "available",
         totalChars: BIG_OUTPUT.length,
       });

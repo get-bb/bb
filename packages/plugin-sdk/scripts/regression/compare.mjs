@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -50,13 +50,11 @@ async function snapshot(dir, ref) {
     .toString()
     .trim();
   const tree = mkdtempSync(join(dir, sha.slice(0, 10) + "-"));
-  const pluginApi =
-    git("ls-tree", "--name-only", sha, "packages/plugin/src").length > 0;
   const archive = git(
     "archive",
     sha,
     "packages/plugin-sdk/src",
-    ...(pluginApi ? ["packages/plugin/src"] : []),
+    "packages/plugin/src",
     "plugins/push-notifications",
     "plugins/thread-list",
     "plugins/provider-usage",
@@ -106,20 +104,14 @@ async function snapshot(dir, ref) {
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
      export { makeHostResponse,makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
-     export { definePlugin } from "./packages/plugin-sdk/src/next.ts";
-     import { testFactory as previewFactory } from "./packages/plugin-sdk/src/next.ts";
-     ${
-       pluginApi
-         ? `import { startPlugin } from "./packages/plugin/src/testing/index.ts";
+     import { startPlugin } from "./packages/plugin/src/${existsSync(join(tree, "packages/plugin/src/bb-only/testing")) ? "bb-only/" : ""}testing/index.ts";
      export const testFactory = (plugin) =>
        plugin.apiVersion === "plugin.1"
          ? async (bb) => {
              const { stop } = await startPlugin(plugin, { bb });
              bb.onDispose(stop);
            }
-         : previewFactory(plugin);`
-         : "export const testFactory = previewFactory;"
-     }
+         : plugin;
    `,
       resolveDir: tree,
     },
@@ -137,20 +129,17 @@ async function snapshot(dir, ref) {
           join(tree, "packages/environment-provider-host/src/" + name + ".ts"),
         ]),
       ),
-      ...(pluginApi
-        ? Object.fromEntries(
-            ["server", "host", "experimental", "index"].map((entry) => [
-              entry === "index" ? "@get-bb/plugin" : "@get-bb/plugin/" + entry,
-              join(tree, "packages/plugin/src", entry + ".ts"),
-            ]),
-          )
-        : {}),
+      ...Object.fromEntries(
+        ["server", "host", "process", "experimental", "index"].map((entry) => [
+          entry === "index" ? "@get-bb/plugin" : "@get-bb/plugin/" + entry,
+          join(tree, "packages/plugin/src", entry + ".ts"),
+        ]),
+      ),
       "@get-bb/plugin-sdk/internal": join(src, "internal"),
       "@get-bb/plugin-sdk/testing": join(src, "testing/index.ts"),
       "@get-bb/plugin-sdk/provider-bridge": join(src, "provider-bridge.ts"),
       "@get-bb/plugin-sdk/host": join(src, "host.ts"),
       "@get-bb/plugin-sdk/process": join(src, "process.ts"),
-      "@get-bb/plugin-sdk/next": join(src, "next.ts"),
       "@get-bb/plugin-sdk": join(src, "index.ts"),
     },
     banner: {
@@ -162,6 +151,7 @@ async function snapshot(dir, ref) {
       join(root, "plugins/git/node_modules"),
       join(root, "plugins/workflows/node_modules"),
       join(root, "plugins/docs/node_modules"),
+      join(root, "packages/plugins/node_modules"),
     ],
     external: ["better-sqlite3", "hono", "cron-parser", "zod"],
     bundle: true,
@@ -424,92 +414,6 @@ async function guide({
   }
 }
 
-async function resources({ createFakePluginHost, definePlugin, testFactory }) {
-  const { bb, harness } = createFakePluginHost({ pluginId: "resources" });
-  const trace = [];
-  const controller = new AbortController();
-  const route = { hostId: "h", signal: controller.signal };
-  const calls = [
-    ["threads.send", "threadId", "t"],
-    ["threads.queuedMessages.send", "threadId", "t"],
-    ["threads.queue.list", "threadId", "t"],
-    ["threads.queuedMessages.list", "threadId", "t"],
-    ["projects.branches", "projectId", "p"],
-    ["environments.experimental_repos", "environmentId", "e"],
-    ["hosts.experimental_providerCliInstallJobs.wait", "hostId", "h"],
-    ["terminals.output", "terminalId", "s"],
-    ["providers.models", "providerId", "demo"],
-    ["providers.models", "providerId", undefined],
-  ];
-  for (const method of new Set(calls.map(([name]) => name))) {
-    harness.sdk.stub(method, async ({ signal, ...input }) => {
-      const [name, key, id] = calls[trace.length];
-      assert.equal(name, method);
-      assert.equal(input[key], id);
-      trace.push([method, input, signal?.aborted]);
-      return input;
-    });
-  }
-  let ctx;
-  const entry = definePlugin({
-    inject: [
-      "threads",
-      "projects",
-      "environments",
-      "hosts",
-      "terminals",
-      "providers",
-    ],
-    apply(context) {
-      ctx = context;
-    },
-  });
-  try {
-    await testFactory(entry)(bb);
-    const { threads, projects, environments, hosts, terminals, providers } =
-      ctx;
-    const legacy = "byId" in threads;
-    const job = { jobId: "install" };
-    const output = { sinceSeq: 12 };
-    if (legacy) {
-      const thread = threads.byId("t");
-      await thread.send("hello");
-      await thread.queue.send("q", "steer");
-      await threads.queue.list({ threadId: "t" });
-      await thread.queue.list();
-      await projects.byId("p").branches(route);
-      await environments.byId("e").repos();
-      await hosts.byId("h").providerCli.jobs.wait(job);
-      await terminals.byId("s").output(output);
-      await providers.byId("demo").models(route);
-    } else {
-      await threads.send("t", "hello");
-      await threads.queue.send("t", "q", "steer");
-      await threads.queue.list({ threadId: "t" });
-      await threads.queue.list("t");
-      await projects.branches("p", route);
-      await environments.repos("e");
-      await hosts.providerCli.jobs.wait("h", job);
-      await terminals.output("s", output);
-      await providers.models("demo", route);
-    }
-    await providers.models(route);
-    controller.abort();
-    await assert.rejects(
-      legacy
-        ? projects.byId("p").branches(route)
-        : projects.branches("p", route),
-      { name: "AbortError" },
-    );
-    assert.equal(trace.length, calls.length);
-    assert.equal(trace[1][1].mode, "steer");
-    assert.equal(trace[1][1].queuedMessageId, "q");
-    return trace;
-  } finally {
-    await harness.dispose();
-  }
-}
-
 const dir = mkdtempSync(join(pkg, ".replay-"));
 try {
   const reference = await snapshot(dir, base);
@@ -533,7 +437,6 @@ try {
     pullRequestStatus,
     workflowRuns,
     guide,
-    resources,
   ]) {
     const expected = await scenario(reference);
     const actual = await scenario(candidate);

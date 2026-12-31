@@ -5,7 +5,6 @@ import {
   type KeyboardEventHandler,
   type MouseEvent,
   type MouseEventHandler,
-  type PointerEventHandler,
   type ReactNode,
 } from "react";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
@@ -28,7 +27,6 @@ import {
 import type { ConsumeDragClickSuppression } from "@/components/ui/use-drag-click-suppression";
 import {
   SIDEBAR_STANDARD_ROW_PADDING_CLASS,
-  SIDEBAR_CONTROL_STATE_CLASS,
   SIDEBAR_GROUP_TEXT_CLASS,
 } from "@/components/ui/sidebar-row-classes";
 import {
@@ -36,7 +34,7 @@ import {
   useSectionDropTargetState,
 } from "../dnd/useSectionDropTargetState.js";
 import type { SidebarSortableDragBindings } from "@/components/ui/sortable-motion";
-import { ThreadStatusGlyph } from "@get-bb/plugin/experimental-ui";
+import { ThreadsView } from "@get-bb/plugin";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import {
   NO_HIDDEN_THREADS,
@@ -137,7 +135,7 @@ export function TopLevelSidebarSection({
           isWorking={rollup.isWorking}
         />
       ) : (
-        <ThreadStatusGlyph
+        <ThreadsView.ThreadStatusGlyph
           indicator={rollup.indicator}
           rowStatus={rollup.rowStatus}
         />
@@ -170,11 +168,6 @@ export function TopLevelSidebarSection({
     },
     [collapseControl, isCollapsed, scrollArea, stickyHeader],
   );
-  const stopCollapseControlPointerDown = useCallback<
-    PointerEventHandler<HTMLButtonElement>
-  >((event) => {
-    event.stopPropagation();
-  }, []);
   const stopCollapseControlKeyDown = useCallback<
     KeyboardEventHandler<HTMLButtonElement>
   >((event) => {
@@ -182,6 +175,23 @@ export function TopLevelSidebarSection({
       event.stopPropagation();
     }
   }, []);
+
+  const handleLabelDoubleClick = onRename
+    ? (event: MouseEvent<HTMLSpanElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onRename();
+      }
+    : undefined;
+  const labelText = (
+    <span
+      className="min-w-0 truncate"
+      title={label}
+      onDoubleClick={handleLabelDoubleClick}
+    >
+      {label}
+    </span>
+  );
 
   return (
     <SidebarStickyGroup
@@ -216,56 +226,45 @@ export function TopLevelSidebarSection({
         {...(dragBindings?.listeners ?? {})}
       >
         <span className="relative z-10 flex min-w-0 flex-1 items-center gap-1 text-left">
-          {labelEditor ?? (
-            <span
-              className="min-w-0 truncate"
-              title={label}
-              onDoubleClick={
-                onRename
-                  ? (event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      onRename();
-                    }
-                  : undefined
-              }
-            >
-              {label}
-            </span>
-          )}
+          {labelEditor ?? (collapseControl ? null : labelText)}
           {collapseControl ? (
             <button
               type="button"
               disabled={Boolean(labelEditor)}
               data-sidebar-rename-anchor=""
               aria-expanded={!collapseControl.isCollapsed}
-              data-sidebar-hover-actions-mobile={
-                SIDEBAR_HOVER_ACTIONS_MOBILE_ALWAYS_VALUE
-              }
               aria-label={
                 collapseControl.isCollapsed
                   ? `Expand ${label} section`
                   : `Collapse ${label} section`
               }
               className={cn(
-                !collapseControl.isCollapsed && SIDEBAR_HOVER_ACTIONS_CLASS,
-                "relative z-20 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none ring-sidebar-ring focus-visible:ring-2",
-                SIDEBAR_CONTROL_STATE_CLASS,
+                "inline-flex h-6 min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md text-left outline-none ring-sidebar-ring hover:text-sidebar-foreground focus-visible:ring-2",
                 LIST_HOVER_TRANSITION,
                 labelEditor && "hidden",
               )}
               onClick={handleCollapseControlClick}
-              onPointerDown={stopCollapseControlPointerDown}
               onKeyDown={stopCollapseControlKeyDown}
             >
-              <Icon
-                name="ChevronRight"
+              {labelText}
+              <span
+                data-sidebar-hover-actions-mobile={
+                  SIDEBAR_HOVER_ACTIONS_MOBILE_ALWAYS_VALUE
+                }
                 className={cn(
-                  "size-3 transition-transform duration-150",
-                  !collapseControl.isCollapsed && "rotate-90",
+                  !collapseControl.isCollapsed && SIDEBAR_HOVER_ACTIONS_CLASS,
+                  "inline-flex size-6 shrink-0 items-center justify-center",
                 )}
-                aria-hidden="true"
-              />
+              >
+                <Icon
+                  name="ChevronRight"
+                  className={cn(
+                    "size-3 transition-transform duration-150",
+                    !collapseControl.isCollapsed && "rotate-90",
+                  )}
+                  aria-hidden="true"
+                />
+              </span>
             </button>
           ) : null}
         </span>

@@ -1,5 +1,6 @@
 import type { PromptInput } from "@bb/domain";
 import { ApiError } from "../../errors.js";
+import type { ActingFor } from "../access/principal.js";
 import { resolvePluginMention } from "./plugin-agent-contributions.js";
 
 type PluginMentionResource = Extract<
@@ -38,6 +39,7 @@ function collectPluginMentions(input: readonly PromptInput[]): PluginMention[] {
 
 export async function resolvePluginMentionContextInputs(
   input: readonly PromptInput[],
+  sender: ActingFor | null,
 ): Promise<PromptInput[]> {
   const mentions = collectPluginMentions(input);
   if (mentions.length === 0) return [];
@@ -46,6 +48,7 @@ export async function resolvePluginMentionContextInputs(
     const result = await resolvePluginMention({
       pluginId: resource.pluginId,
       itemId: resource.itemId,
+      sender,
     });
     if (!result.ok) {
       throw new ApiError(

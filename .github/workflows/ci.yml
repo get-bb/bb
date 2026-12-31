@@ -651,7 +651,7 @@ jobs:
           # with -e, which would abort the step before the exit-2 check.
           set +e
           failed=0
-          for args in "" "--api"; do
+          for args in "" "--api" "--contracts"; do
             node packages/plugin-sdk/scripts/check-npm-version-guard.mjs $args
             guard_exit=$?
             if [[ "$guard_exit" -eq 2 ]]; then
@@ -673,14 +673,6 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           node packages/plugin-sdk/scripts/regression/compare.mjs --base "$BASE_SHA"
-
-      - name: Check SDK migration and runtime budgets
-        if: ${{ fromJSON(needs.plan.outputs.selection).pluginRegression }}
-        env:
-          BASE_SHA: ${{ needs.plan.outputs.base }}
-        run: |
-          pnpm exec turbo run build:types --filter=@get-bb/plugin-sdk --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --concurrency=4
-          node packages/plugin-sdk/scripts/regression/budgets.mjs --base "$BASE_SHA"
 
       - name: Build
         if: ${{ fromJSON(needs.plan.outputs.selection).buildNeeded }}
@@ -1276,3 +1268,57 @@ jobs:
 
       - name: Bound saved Turbo cache
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb ${{ runner.os == 'macOS' && '256' || '1024' }} --keep-run-summaries .turbo/runs
+
+  # publish-bb-app.yml builds bb-app on Node 24 and relies on this CI run for its
+  # tests, while the other test jobs use Node 22.
+  node-24-tests:
+    name: Node 24 tests (${{ matrix.shard }}/2, ubuntu-latest)
+    needs: plan
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace tools
+        uses: ./.github/actions/setup-workspace-tools
+        with:
+          node-version: "24.x"
+          pnpm-version: ${{ env.PNPM_VERSION }}
+
+      - name: Restore workspace caches
+        id: cache
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-workspace
+        with:
+          node-version: "24.x"
+          cache-prefix: node-24-tests-${{ matrix.shard }}
+
+      - name: Restore pnpm cache
+        id: pnpm-cache
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-pnpm
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        env:
+          TURBO_CACHE_RESTORE_OUTCOME: ${{ steps.cache.outcome }}
+          PNPM_CACHE_RESTORE_OUTCOME: ${{ steps.pnpm-cache.outcome }}
+        run: bash .github/actions/setup-workspace/install-dependencies.sh --filter '!@bb/mobile'
+
+      - name: Test
+        env:
+          BB_CI_TEST_SHARD: ${{ matrix.shard }}/2
+          VITEST_MAX_WORKERS: "4"
+        run: pnpm exec turbo run test --filter=@bb/server --filter=@bb/config --filter=bb-app --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4
+
+      - name: Bound saved Turbo cache
+        run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 1024

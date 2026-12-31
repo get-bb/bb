@@ -73,6 +73,7 @@ export default definePlugin({
   apply(ctx) {
     ctx.agents.tool({
       name: TOOL_NAME,
+      access: "everyone",
       description: TOOL_DESCRIPTION,
       alwaysListed: true,
       presentation: {

@@ -1,11 +1,21 @@
-import { Navigate, Threads, ThreadsView, type Client } from "@get-bb/plugin";
+import {
+  Device,
+  Ui,
+  Shell,
+  Workspace,
+  Navigate,
+  Threads,
+  ThreadsView,
+  type Client,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { GitDiff, PullRequestStatus } from "./contract";
+import { GitDiff } from "bb-plugin-bb--git/contract";
+import { PullRequestStatus } from "./contract";
 import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
   THREAD_INFO_ROW_GROUPS,
   THREAD_INFO_SECTION_GROUPS,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import {
   PullRequestSegmentAction,
   PullRequestSegmentSummary,
@@ -23,13 +33,22 @@ import {
 } from "./ui/PullRequestRowMetadata";
 
 export default definePlugin({
-  inject: [GitDiff, Navigate, PullRequestStatus, Threads, ThreadsView],
+  inject: [
+    Device,
+    Ui,
+    Shell,
+    Workspace,
+    Navigate,
+    PullRequestStatus,
+    Threads,
+    ThreadsView,
+  ],
+  optional: [GitDiff],
   apply(ctx) {
     registerPullRequests(ctx.threadsView);
-    ctx.bbGitDiff.actions.add({
-      id: "pull-request",
-      component: DiffPullRequest,
-    });
+    ctx.inject([GitDiff], ({ bbGitDiff }) =>
+      bbGitDiff.actions.add({ id: "pull-request", component: DiffPullRequest }),
+    );
   },
 });
 

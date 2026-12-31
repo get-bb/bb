@@ -9,8 +9,8 @@ function NotYetLoaded() {
   return null;
 }
 
-function FailedToLoad(): never {
-  throw new Error("lazy component failed to load");
+function FailedToLoad({ error }: { error: unknown }): never {
+  throw error;
 }
 
 export function lazyComponent<T extends ComponentType<any>>(
@@ -20,8 +20,7 @@ export function lazyComponent<T extends ComponentType<any>>(
   sequence += 1;
   const Split = defineSplit<P>({
     id: `lazy-component-${sequence}`,
-    load: () =>
-      load().then((module): ComponentType<P> => module.default),
+    load: () => load().then((module): ComponentType<P> => module.default),
     loading: NotYetLoaded,
     error: FailedToLoad,
     tier: "preload",

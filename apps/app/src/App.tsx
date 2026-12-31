@@ -31,6 +31,8 @@ import { usePluginFrontendBoot } from "./hooks/usePluginFrontendBoot";
 import { useCodeRendererPreloads } from "./hooks/useCodeRendererPreloads";
 import { ScreenPaintSignal } from "./components/ScreenPaintSignal";
 import { useRememberPluginNavPanelChrome } from "@/lib/plugin-nav-panel-chrome";
+import { useMembershipSync } from "./hooks/queries/people-queries";
+import { useIsMember } from "./lib/membership";
 import { useWebSocket } from "./hooks/useWebSocket";
 import {
   AUTH_CALLBACK_ROUTE_PATH,
@@ -91,12 +93,13 @@ import { PluginJobsHost } from "./components/plugin/PluginJobsHost";
 import { RouteLoadingSkeleton } from "./components/ui/route-loading-skeleton";
 import { ThreadTimelineLoadingSkeleton } from "./components/thread/timeline/ThreadTimelineLoadingSkeleton";
 import { trackCriticalLoad } from "./lib/split-prefetch";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
+import { loadSettingsViews } from "@/settings-sections/parts";
 
 const SettingsView = lazy(() =>
-  import("./views/SettingsView").then((m) => ({
-    default: m.SettingsView,
-  })),
+  Promise.all([import("./views/SettingsView"), loadSettingsViews()]).then(
+    ([m]) => ({ default: m.SettingsView }),
+  ),
 );
 const PluginsView = lazy(() =>
   import("./views/ToolsView").then((m) => ({
@@ -511,6 +514,7 @@ export function AppRoutes() {
 function PluginsRoute() {
   const { pluginId } = useParams<{ pluginId?: string }>();
   const { search } = useLocation();
+  if (useIsMember()) return <Navigate to={APP_ROOT_ROUTE_PATH} replace />;
   return (
     <PluginsView
       detailKey={
@@ -548,6 +552,7 @@ function LegacyMarketplaceRedirect() {
 
 export function App() {
   useWebSocket();
+  useMembershipSync();
   useDesktopThemeSync();
   useAppTheme();
   useFaviconColorSync();

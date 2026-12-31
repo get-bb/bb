@@ -1,6 +1,6 @@
 Connect an MCP server to bb once, and its tools are there for your agents. bb keeps the server's address and credentials in one place, so you do not configure each agent on each machine.
 
-This plugin is in early access: it is on for early adopters (Settings → Experiments → Become an early adopter) unless they turn it off, and off for everyone else. Turn it on or off in Settings → Experiments → MCP connections, or with `bb settings experiment mcpGateway true`.
+The plugin is off by default. Turn it on in Settings → Installed plugins, or with `bb plugin enable bb--mcp-gateway`. Turning it off keeps your connections.
 
 ## What you get
 

@@ -5,11 +5,13 @@ import {
   ServerCredentialCache,
   isLive,
   server,
+  serverMember,
   sha256Hex,
   tunnelConnectedLookup,
   type ConnectDb,
   type TunnelConnectedLookup,
   first,
+  user,
 } from "@bb/connect-db";
 import { openGateDb } from "./connect-db.js";
 import {
@@ -31,6 +33,10 @@ import type { Env } from "./tunnel-do.js";
 const serverCredentials = new ServerCredentialCache(
   SERVER_CREDENTIAL_CACHE_TTL_MS,
 );
+
+export function resolvePresentedServer(credential: string, db: ConnectDb) {
+  return serverCredentials.resolve(db, credential);
+}
 
 export async function verifyServerCredential(
   credential: string,
@@ -105,6 +111,14 @@ interface AccountServerListing {
   live: boolean;
 }
 
+const listedColumns = {
+  subdomain: server.subdomain,
+  name: server.name,
+  lastSeenAt: server.lastSeenAt,
+  credentialHash: server.credentialHash,
+  revokedAt: server.revokedAt,
+};
+
 export async function listAccountServers(
   db: ConnectDb,
   userId: string,
@@ -112,16 +126,43 @@ export async function listAccountServers(
   tunnelConnected: TunnelConnectedLookup | null = null,
 ): Promise<AccountServerListing[]> {
   const rows = await db
-    .select({
-      subdomain: server.subdomain,
-      name: server.name,
-      lastSeenAt: server.lastSeenAt,
-      credentialHash: server.credentialHash,
-      revokedAt: server.revokedAt,
-    })
+    .select(listedColumns)
     .from(server)
     .where(eq(server.userId, userId));
+  return listings(rows, now, tunnelConnected);
+}
 
+/** Servers of other people that this account may open. */
+export async function listSharedServers(
+  db: ConnectDb,
+  userId: string,
+  now: number = Date.now(),
+  tunnelConnected: TunnelConnectedLookup | null = null,
+): Promise<(AccountServerListing & { owner: string })[]> {
+  const rows = await db
+    .select({ ...listedColumns, owner: user.name })
+    .from(serverMember)
+    .innerJoin(server, eq(server.id, serverMember.serverId))
+    .innerJoin(user, eq(user.id, server.userId))
+    .where(and(eq(serverMember.userId, userId), isNull(server.revokedAt)));
+  const listed = await listings(rows, now, tunnelConnected);
+  return listed.map((listing, index) => ({
+    ...listing,
+    owner: rows[index]!.owner,
+  }));
+}
+
+function listings(
+  rows: readonly {
+    subdomain: string;
+    name: string;
+    lastSeenAt: Date | null;
+    credentialHash: string | null;
+    revokedAt: Date | null;
+  }[],
+  now: number,
+  tunnelConnected: TunnelConnectedLookup | null,
+): Promise<AccountServerListing[]> {
   return Promise.all(
     rows.map(async (row) => {
       const handle = row.subdomain;
@@ -167,13 +208,13 @@ export async function handleListAccountServers(
     return jsonResponse({ error: "unauthorized" }, 401);
   }
 
-  const servers = await listAccountServers(
-    db,
-    account.userId,
-    Date.now(),
-    tunnelConnectedLookup(env, env.TUNNEL_DO),
-  );
-  return jsonResponse({ servers }, 200);
+  const now = Date.now();
+  const connected = tunnelConnectedLookup(env, env.TUNNEL_DO);
+  const [servers, shared] = await Promise.all([
+    listAccountServers(db, account.userId, now, connected),
+    listSharedServers(db, account.userId, now, connected),
+  ]);
+  return jsonResponse({ servers, shared }, 200);
 }
 
 export async function handleDisconnectServer(

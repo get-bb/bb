@@ -1,14 +1,8 @@
 import type { Terminals } from "../terminals.js";
-import {
-  legacyHandles,
-  resourceId,
-  scopedRequest,
-  type ResolveSdk,
-} from "./resources.js";
+import { resourceId, scopedRequest, type ResolveSdk } from "./resources.js";
 export function terminalService(
   resolve: ResolveSdk,
   signal: AbortSignal,
-  direct: boolean,
 ): Terminals {
   const read = scopedRequest(signal);
   function api() {
@@ -45,14 +39,11 @@ export function terminalService(
       return api().close({ ...options, terminalId });
     },
   };
-  const operations = legacyHandles(methods);
   return {
-    ...(direct ? methods : operations),
+    ...methods,
     async create(options) {
       const initial = await api().create(options);
-      return direct
-        ? { id: resourceId(initial.id), initial }
-        : { ...operations.byId(initial.id), initial };
+      return { id: resourceId(initial.id), initial };
     },
     async list(options) {
       return api().list(read(options));

@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { createServer } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { encodeFrame, type Frame } from "@bb/tunnel-contract";
@@ -8,7 +9,9 @@ describe("tunnel session disposal", () => {
   it.each(["open-http", "open-ws"] as const)(
     "ignores late %s frames while the transport is still open",
     async (type) => {
-      const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+      const origin = createServer();
+      const server = new WebSocketServer({ server: origin });
+      origin.listen(0, "127.0.0.1");
       await once(server, "listening");
       const address = server.address();
       if (address === null || typeof address === "string") {
@@ -21,7 +24,11 @@ describe("tunnel session disposal", () => {
       await once(tunnel, "open");
       const peer = await connected;
       const resolveOrigin = vi.fn((): StreamOriginResult => ({
-        kind: "unregistered",
+        kind: "ok",
+        resolved: {
+          origin: `http://127.0.0.1:${address.port}`,
+          publicOrigin: "https://share.example",
+        },
       }));
       const onActivity = vi.fn();
       const session = new TunnelSession({
@@ -47,6 +54,7 @@ describe("tunnel session disposal", () => {
         });
         expect(session.snapshot(Date.now()).openHttpStreams).toBe(1);
         session.dispose();
+        resolveOrigin.mockClear();
         onActivity.mockClear();
 
         await receive(
@@ -75,6 +83,8 @@ describe("tunnel session disposal", () => {
         session.dispose();
         tunnel.terminate();
         peer.terminate();
+        origin.closeAllConnections();
+        origin.close();
         await new Promise<void>((resolve) => server.close(() => resolve()));
       }
     },

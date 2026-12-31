@@ -3,19 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Browse agent skills from skills.sh and manage the skills available to your agents in bb.",
+  "description": "Give your agents skills, and see and manage them in bb.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Skills",
-    "description": "Browse agent skills from skills.sh and manage the skills available to your agents in bb.",
+    "description": "Give your agents skills, and see and manage them in bb.",
     "branding": {
       "icon": "Zap"
     },
     "server": "./server.ts",
     "app": "./app.tsx"
+  },
+  "exports": {
+    "./agent-skills": "./agent-skills.ts",
+    "./contract": "./contract.ts",
+    "./edit-prompt": "./edit-prompt.ts"
   },
   "keywords": [
     "bb-plugin"
@@ -53,6 +58,7 @@
     "@bb/domain": "workspace:*",
     "@bb/server-contract": "workspace:*",
     "@bb/shared-ui": "workspace:*",
-    "@tanstack/react-query": "^5.108.4"
+    "@tanstack/react-query": "^5.108.4",
+    "zod": "^4.6.7"
   }
 }

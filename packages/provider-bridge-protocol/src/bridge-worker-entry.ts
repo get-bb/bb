@@ -8,7 +8,7 @@ import {
   getBridgeRecorder,
 } from "./bridge-kit/bridge-recorder.js";
 import {
-  PROVIDER_BRIDGE_EXPORT_NAME,
+  exportedProviderBridge,
   parseProviderBridgeEntry,
   type ProviderBridgeEntry,
 } from "./bridge-kit/provider-bridge-entry.js";
@@ -70,11 +70,7 @@ if (recorder !== null) {
 let entry: ProviderBridgeEntry;
 try {
   const imported: unknown = await import(pathToFileURL(bridgeModulePath).href);
-  const parsed = parseProviderBridgeEntry(
-    typeof imported === "object" && imported !== null
-      ? Reflect.get(imported, PROVIDER_BRIDGE_EXPORT_NAME)
-      : undefined,
-  );
+  const parsed = parseProviderBridgeEntry(exportedProviderBridge(imported));
   if (parsed.entry === null) {
     fail(
       `plugin "${pluginId}" cannot run as a provider bridge: its host artifact ${parsed.problem} (${bridgeModulePath})`,

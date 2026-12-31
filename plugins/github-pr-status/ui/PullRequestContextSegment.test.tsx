@@ -7,7 +7,7 @@ import {
   renderHook,
   screen,
 } from "@testing-library/react";
-import type { ThreadContextSegmentReference } from "@get-bb/plugin/experimental-ui";
+import type { ThreadContextSegmentReference } from "@get-bb/plugin/ui";
 import { Fragment, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentPullRequest, PullRequest } from "../contract";
@@ -48,7 +48,7 @@ vi.mock("@get-bb/plugin/app", async (original) => ({
     id
       ? {
           status: "ready",
-          thread: { workEnvironmentIds: sdk.workEnvironmentIds },
+          data: { workEnvironmentIds: sdk.workEnvironmentIds },
         }
       : undefined,
   useObserveKeys: (_state: unknown, keys: readonly string[]) => {
@@ -58,76 +58,92 @@ vi.mock("@get-bb/plugin/app", async (original) => ({
   useRefresh: () => ({ refresh: () => {}, refreshing: false }),
   useMutation: () => ({ run: sdk.mutate, pending: sdk.isPending ? [[]] : [] }),
 }));
-vi.mock("@get-bb/plugin/ui", async (original) => ({
-  ...(await original<typeof import("@get-bb/plugin/ui")>()),
-  useSettings: () => ({ values: sdk.settings, isLoading: false }),
+vi.mock("@get-bb/plugin-sdk/app", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin-sdk/app")>()),
+  experimental_Icon: () => null,
 }));
-vi.mock("@get-bb/plugin-sdk/app", () => ({ experimental_Icon: () => null }));
-vi.mock("@get-bb/plugin/experimental-ui", async (original) => {
+vi.mock("@get-bb/plugin", async (original) => {
+  const actual = await original<typeof import("@get-bb/plugin")>();
   return {
-    ...(await original<typeof import("@get-bb/plugin/experimental-ui")>()),
-    copyToClipboard: async () => true,
-    useEnvironment: (environmentId: string) => {
-      sdk.environmentReads.push(environmentId);
-      const workspaceTag = sdk.tags[environmentId];
-      return workspaceTag === undefined
-        ? { status: "loading", environment: null }
-        : { status: "ready", environment: { workspaceTag } };
+    ...actual,
+    ThreadsView: {
+      ...actual.ThreadsView,
+      ThreadContextCardRow: ({
+        label,
+        title,
+        trailing,
+        action,
+        onClick,
+      }: {
+        label: ReactNode;
+        title?: string;
+        trailing?: ReactNode;
+        action?: ReactNode;
+        onClick?: () => void;
+      }) => (
+        <div data-card-row="" title={title}>
+          <button type="button" onClick={onClick}>
+            {label}
+          </button>
+          {trailing}
+          {action}
+        </div>
+      ),
     },
-    ThreadContextCardRow: ({
-      label,
-      title,
-      trailing,
-      action,
-      onClick,
-    }: {
-      label: ReactNode;
-      title?: string;
-      trailing?: ReactNode;
-      action?: ReactNode;
-      onClick?: () => void;
-    }) => (
-      <div data-card-row="" title={title}>
-        <button type="button" onClick={onClick}>
-          {label}
-        </button>
-        {trailing}
-        {action}
-      </div>
-    ),
-    DetailRow: ({ children }: { children: ReactNode }) => (
-      <div data-detail-row="">{children}</div>
-    ),
-    InfoSection: ({
-      label,
-      count,
-      children,
-    }: {
-      label: string;
-      count?: number;
-      children: ReactNode;
-    }) => (
-      <section aria-label={label} data-count={count}>
-        {children}
-      </section>
-    ),
-    InfoList: <Item,>({
-      items,
-      getKey,
-      renderItem,
-    }: {
-      items: readonly Item[];
-      getKey: (item: Item) => string;
-      renderItem: (item: Item) => ReactNode;
-    }) => (
-      <ul>
-        {items.map((item) => (
-          <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
-        ))}
-      </ul>
-    ),
+    Ui: {
+      ...actual.Ui,
+      DetailRow: ({ children }: { children: ReactNode }) => (
+        <div data-detail-row="">{children}</div>
+      ),
+      InfoSection: ({
+        label,
+        count,
+        children,
+      }: {
+        label: string;
+        count?: number;
+        children: ReactNode;
+      }) => (
+        <section aria-label={label} data-count={count}>
+          {children}
+        </section>
+      ),
+      InfoList: <Item,>({
+        items,
+        getKey,
+        renderItem,
+      }: {
+        items: readonly Item[];
+        getKey: (item: Item) => string;
+        renderItem: (item: Item) => ReactNode;
+      }) => (
+        <ul>
+          {items.map((item) => (
+            <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
+          ))}
+        </ul>
+      ),
+    },
+    Shell: {
+      ...actual.Shell,
+      useSettings: () => ({ values: sdk.settings, isLoading: false }),
+    },
+    Workspace: {
+      ...actual.Workspace,
+      useEnvironment: (environmentId: string) => {
+        sdk.environmentReads.push(environmentId);
+        const workspaceTag = sdk.tags[environmentId];
+        return workspaceTag === undefined
+          ? { status: "loading" }
+          : { status: "ready", data: { workspaceTag } };
+      },
+    },
   };
 });
+vi.mock("@get-bb/plugin/ui", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin/ui")>()),
+  copyToClipboard: async () => true,
+}));
 
 vi.mock("sonner", () => ({
   toast: { loading: vi.fn(), success: vi.fn(), error: vi.fn() },
@@ -354,10 +370,7 @@ describe("pull request context segment of a thread that runs in no environment",
     fireEvent.click(
       alone.find((item) => item.textContent === "Squash merge") as HTMLElement,
     );
-    expect(sdk.mutate).toHaveBeenCalledWith({
-      environmentId: "env_c",
-      method: "squash",
-    });
+    expect(sdk.mutate).toHaveBeenCalledWith("env_c", { method: "squash" });
   });
 
   it("is the usual link, with its actions, when its worktrees have one pull request between them", () => {
@@ -372,10 +385,7 @@ describe("pull request context segment of a thread that runs in no environment",
     expect(container.textContent).not.toContain("PRs");
     renderPart("action", [SELF], null);
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
-    expect(sdk.mutate).toHaveBeenCalledWith({
-      environmentId: "env_a",
-      method: "merge",
-    });
+    expect(sdk.mutate).toHaveBeenCalledWith("env_a", { method: "merge" });
   });
 });
 

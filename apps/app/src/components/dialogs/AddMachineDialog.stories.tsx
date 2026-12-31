@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MachineAccessGate, ManualMachineSetupView } from "./AddMachineDialog";
-import { MachineAccessControlsContent } from "@/components/settings/MachineAccessSettings";
+import { MachineAccessControlsContent } from "@/components/machines/MachineAccessSettings";
 import {
   CONNECT_UNAVAILABLE,
   CONNECT_UNPAIRED,

@@ -7,8 +7,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { experimental_makeActionContext } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { SidebarThread, ThreadActionTarget } from "@get-bb/plugin/ui";
 import { openReply } from "./app";
 
@@ -61,14 +61,14 @@ function sidebarThread(id: string): SidebarThread {
     host: {
       id: "host-one",
       name: "Laptop",
-      experimental_icon: "machine:unknown",
+      icon: "machine:unknown",
     },
     createdAt: 1,
     updatedAt: 1,
     lastReadAt: 1,
     latestAttentionAt: 1,
-    experimental_statusChangedAt: 0,
-    experimental_workEnvironmentIds: [],
+    statusChangedAt: 0,
+    workEnvironmentIds: [],
   };
 }
 
@@ -79,6 +79,7 @@ function mountReply(send: (args: { threadId: string }) => Promise<unknown>) {
     { component: Overlay },
     {},
     {
+      appContext: app,
       sidebarThreads: { threads: [sidebarThread("a"), sidebarThread("b")] },
       sdk: {
         threads: {

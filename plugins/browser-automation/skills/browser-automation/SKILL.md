@@ -1,6 +1,6 @@
 ---
 name: browser-automation
-description: "Drives a real browser, headless or in the bb desktop app. Use to test a web UI, take screenshots, or work on a site that needs clicks or the user's sign-in."
+description: "Drives headless browsers, BB Desktop, or the user's running, signed-in Chrome over CDP with their approval. Use to test web UIs, take screenshots, or work on sites that require sign-in."
 ---
 
 # Browser automation
@@ -25,6 +25,17 @@ bb browser-automation close <session-id>
   for work the user should watch or that needs their signed-in cookies. Find the
   instance with `bb browser instances --host <host> --json`. Add
   `--tab <tab-id>` only when the user asked you to use that open tab.
+- **Running Chrome** (`--backend chrome --machine <host> --port <number>`):
+  when the user explicitly asks to use their signed-in Chrome, open a new
+  page in that profile without copying cookies or signing in again. Confirm
+  the machine and the port shown in `chrome://inspect/#remote-debugging` with
+  them first. Tell them when to click **Allow**. See
+  [Chrome approval](references/sessions.md#chrome-approval) before opening.
+
+When the user must act in a desktop tab, for example to sign in or approve
+something, run `stop` first and then ask. That gives them the tab, and nothing
+you do later closes it. When they are done, go on in the same tab with a new
+`open` and `--tab <tabId>`, using the `tabId` that `open` and `stop` print.
 
 Never switch machine or backend silently. If one is unavailable or its runtime
 fails to install, report that as a setup problem. `--machine` takes an exact
@@ -39,7 +50,7 @@ A headless `open` returns a `previewDirective`, such as
 `::browser-preview{session="<session-id>"}`. Copy it into your next message
 exactly once, on its own line, before you go on. Don't put it in backticks or a
 code fence, and don't change the ID. It becomes a live view of the browser.
-Desktop sessions return none, because the user already sees the tab.
+Desktop and approved Chrome sessions return none.
 
 ## Work in the page
 
