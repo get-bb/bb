@@ -168,6 +168,50 @@ afterEach(() => {
 });
 
 describe("thread-list plugin", () => {
+  it.each([false, true])(
+    "toggles archived descendants with read grouping set to %s",
+    async (groupByReadStatus) => {
+      setPreferencesMirrorStorageForTest(null);
+      renderList(
+        { groupByReadStatus },
+        {
+          sidebarThreads: {
+            projects: [],
+            sections: [],
+            threads: [
+              makeSidebarThread({
+                id: "thr_root",
+                title: "Root",
+                archivedAt: 2,
+              }),
+              makeSidebarThread({
+                id: "thr_leaf",
+                title: "Leaf",
+                parentThreadId: "thr_root",
+                archivedAt: 1,
+              }),
+            ],
+          },
+        },
+      );
+      const section = within(
+        await screen.findByTestId("sidebar-archived-section"),
+      );
+      fireEvent.click(
+        section.getByRole("button", { name: "Expand Archived section" }),
+      );
+      await section.findByText("Leaf");
+      fireEvent.click(
+        section.getByRole("button", { name: "Collapse Root threads" }),
+      );
+      expect(threadIds()).toEqual(["thr_root"]);
+      fireEvent.click(
+        section.getByRole("button", { name: "Expand Root threads" }),
+      );
+      expect(threadIds()).toEqual(["thr_root", "thr_leaf"]);
+    },
+  );
+
   it("shows ten archived threads at first and reveals more in the same list", async () => {
     setPreferencesMirrorStorageForTest(null);
     renderList(
