@@ -54,12 +54,100 @@ export const callSummary = z.object({
   pending: z.boolean(),
 });
 export type CallSummary = z.infer<typeof callSummary>;
+export const fileId = z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/);
+export const postImage = z
+  .string()
+  .max(2048)
+  .regex(
+    /^https:\/\/images\.openai\.com\/static-rsc-\d+\/[A-Za-z0-9_-]+(?:\?purpose=[a-z_-]+)?$/,
+  );
+export const postLink = z
+  .string()
+  .max(512)
+  .regex(/^https:\/\/chatgpt\.com\/s\/[A-Za-z0-9_-]+$/);
+const postItem = z.object({
+  title: z.string(),
+  detail: z.string().nullable(),
+  image: postImage.nullable(),
+  emoji: emoji.nullable(),
+});
+const slider = z.object({
+  label: z.string(),
+  min: z.number(),
+  max: z.number(),
+  step: z.number().positive(),
+  value: z.number(),
+});
+const articleBlock = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("markdown"), text: z.string() }),
+  z.object({ kind: z.literal("illustration"), svg: z.string() }),
+  z.object({
+    kind: z.literal("bars"),
+    label: z.string(),
+    rows: z.array(z.object({ name: z.string(), value: z.number() })),
+  }),
+  z.object({
+    kind: z.literal("checklist"),
+    items: z.array(z.string()),
+    checked: z.array(z.boolean()),
+  }),
+  z.object({
+    kind: z.literal("product"),
+    inputs: z.tuple([slider, slider]),
+    unit: z.string(),
+    digits: z.number().int().min(0).max(6),
+  }),
+]);
+export type ArticleBlock = z.infer<typeof articleBlock>;
+const post = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.enum(["carousel", "list"]),
+    items: z.array(postItem).min(1),
+  }),
+  z.object({
+    kind: z.literal("article"),
+    title: z.string(),
+    subtitle: z.string().nullable(),
+    image: postImage.nullable(),
+    url: postLink.nullable(),
+    blocks: z.array(articleBlock).optional(),
+  }),
+]);
+export type Post = z.infer<typeof post>;
+export const picker = z
+  .object({
+    options: z.array(z.string().trim().min(1).max(500)).min(1).max(50),
+    selected: z.number().int().nonnegative().nullish().default(null),
+  })
+  .refine((p) => p.selected === null || p.selected < p.options.length);
+export const choice = z.object({
+  messageId: id,
+  selection: z.number().int().nonnegative(),
+});
+export type Choice = z.infer<typeof choice>;
+export const attachments = z
+  .object({
+    messageId: id,
+    caption: z.string(),
+    files: z.array(
+      z.object({
+        id: fileId,
+        name: z.string().min(1).max(255),
+        preview: z.boolean(),
+      }),
+    ),
+    posts: z.array(post).min(1).optional(),
+    picker: picker.optional(),
+  })
+  .refine((a) => a.files.length > 0 || a.posts || a.picker);
+export type Attachments = z.infer<typeof attachments>;
 const history = z.array(
   z.object({
     id,
     text: z.string(),
     mine: z.boolean(),
     at: z.number(),
+    attachments: attachments.nullable(),
     reactions,
   }),
 );
@@ -110,9 +198,29 @@ export const Dots = defineService(
     links: state({ output: z.record(z.string(), link) }),
     add: method({ id, output: z.object({ threadId: id }) }),
     list: state({ output: z.array(dot) }),
-    callHistory: state({ id, output: z.record(z.string(), callSummary) }),
-    reactions: state({ id, output: z.record(z.string(), reactions) }),
+    attachments: state({
+      access: { thread: "viewer" },
+      id,
+      output: z.record(z.string(), attachments),
+    }),
+    choose: method({
+      id,
+      input: choice,
+      access: { thread: "editor" },
+      output: z.boolean(),
+    }),
+    callHistory: state({
+      access: { thread: "viewer" },
+      id,
+      output: z.record(z.string(), callSummary),
+    }),
+    reactions: state({
+      access: { thread: "viewer" },
+      id,
+      output: z.record(z.string(), reactions),
+    }),
     typing: state({
+      access: { thread: "viewer" },
       id,
       output: z.object({ emoji, until: z.number() }).nullable(),
     }),
@@ -123,8 +231,12 @@ export const Dots = defineService(
         error: z.string().optional(),
       }),
     }),
-    watch: method({ id, output: z.boolean() }),
-    profile: state({ id, output: dot.nullable() }),
+    watch: method({ access: { thread: "viewer" }, id, output: z.boolean() }),
+    profile: state({
+      access: { thread: "viewer" },
+      id,
+      output: dot.nullable(),
+    }),
     activity: state({
       id,
       output: z
@@ -138,7 +250,7 @@ export const Dots = defineService(
         )
         .nullable(),
     }),
-    recent: state({ id, output: history }),
+    recent: state({ access: { thread: "viewer" }, id, output: history }),
   },
-  { version: "1.1" },
+  { version: "1.3" },
 );

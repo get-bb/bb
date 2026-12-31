@@ -2,7 +2,7 @@
 
 An experimental, built-in TypeScript provider for talking to OpenAI Dots.
 Not an OpenAI product. No enrolled computer, Codex process, Rust, or bb Harness
-installation is required. Use an owner-only bb thread and a personal ChatGPT
+installation is required. Use a personal ChatGPT
 account with Dots. Workspace accounts aren't supported. This experiment
 uses undocumented ChatGPT messaging, voice and connector endpoints. They can change
 or stop working independently of bb. Access with Codex sign-in does not
@@ -25,12 +25,21 @@ establish third-party support or permission from OpenAI.
    credentials. To remove the login, disconnect before turning it off.
    Deleting the bb thread unlinks the conversation without deleting it in ChatGPT.
 
-Keep linked threads private: sharing makes already-stored history readable.
-The plugin checks for other readers before importing or forwarding messages.
+## Share a Dot thread
+
+Dots run on the bb server. Their threads start in Personal. Use **Share** on
+an individual thread to give viewers the imported history and ongoing sync.
+Editors can also send messages using the owner's ChatGPT account. Share only
+with people you trust to ask the Dot to use its connected tools: the Dot's
+ChatGPT grants do not narrow to the editor's bb permissions.
+
+The owner's agents can link and restore Dots, use voice and presence, and
+manage sign-in and bb setup. Sharing a thread doesn't grant management of
+the ChatGPT account, other Dots or the bb connector.
 
 ## Give a Dot access to bb
 
-In a private thread with your own active Dot, open **Info → bb access → Connect to bb**.
+In a thread with your own active Dot, open **Info → bb access → Connect to bb**.
 Opening Info alone checks status. The button turns on bb connect and the inbound
 MCP server, waits for the tunnel and uses your Dots sign-in to register this
 bb as a custom ChatGPT plugin. It doesn't post a message or run your Dot.
@@ -55,7 +64,7 @@ Disconnecting Dots doesn't revoke MCP access or turn off bb connect.
 
 ## Voice calls
 
-In a private thread with your own unpaused Dot, choose **Call** on the
+In a thread with your own unpaused Dot, choose **Call** on the
 right side of the header (in the thread menu in narrow panes). Allow
 microphone access in a secure browser (HTTPS). A floating call card stays
 open while you chat, change threads or navigate in bb. Drag the grip to
@@ -104,16 +113,29 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   (**not encrypted**, 0600 on POSIX; on Windows, protect the data directory with account permissions). Disconnect cancels the local
   sign-in, stops requests, and removes this file. It does not revoke a grant at
   OpenAI, clear backups, or erase messages already saved in bb threads.
-- Text sync: only direct owner messages are forwarded, not instructions,
-  hidden prompts, tool calls or agent messages. Input acceptance means the
-  service acknowledged delivery. Replies arrive as independent turns. Stopping
-  a request cannot recall a delivered message or cancel a Dot's remote work.
+- Text sync: bb forwards visible text from the linked thread to ChatGPT
+  under the owner's account. Agents can use `bb thread tell <thread> 'message'`
+  as usual. The Dot sees the `[bb message from thread:…]` label and replies
+  in the Dot thread, not in the sending agent's thread. Input acceptance means
+  the service acknowledged delivery. Stopping a request cannot recall a
+  delivered message or cancel a Dot's remote work.
 - On first link, bb pages back through all available room messages and
   imports both participants' text chronologically. Native timestamps reflect
   import time. Info shows the latest 20 messages with their original times.
   Linked threads poll for new messages from either side (about once a minute,
   faster after sending). Message IDs and request tokens prevent local echoes.
-  Other attachments are marked rather than downloaded.
+  Received images (PNG, JPEG, GIF, WebP and AVIF) appear inline. Click an
+  image to open it at full size. Other files have download links. Files up
+  to 20 MiB are fetched on demand through bb for viewers of the active
+  linked thread. Only file metadata is saved, not file bytes or signed URLs.
+  Dots carousels, lists and article previews use resolved card data and
+  thumbnails from images.openai.com. Click an article to open it in the thread’s
+  side panel. It shows Markdown, illustrations, simple bar charts and supported
+  local controls (checklists and quantity × price calculators). For other widgets,
+  use **Open in ChatGPT**. bb never runs code from a post. Other unsupported
+  attachments still show a marker.
+- Pick a reply option in the timeline to send it to the Dot (editors only).
+  Completed pickers show the selected answer. Recent messages is read-only.
   Activity reads up to 100 automation entries where permitted; it doesn't edit them.
 - ChatGPT-side owner messages appear as your own user bubbles. Reaction badges
   show the two room participants' emoji on messages from either side. The first
@@ -126,7 +148,8 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   rows during delivery and while waiting for a reply. Failures and requests
   for input remain visible. After a send, bb can show the bubble for up to
   90 seconds without a heartbeat. ChatGPT typing signals take over from
-  there; replies and timeouts clear it.
+  there. After a stop signal, the bubble stays up until the reply arrives
+  or eight seconds pass.
 - No token streaming, attachment uploads, sending reactions, edits, threaded
   reply views, or guaranteed catch-up after remote deletions, a crash or API changes.
   Do not use bb's context reset to start a new ChatGPT conversation: the remote
@@ -134,7 +157,7 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
 - API reference: [Codex TUI Dot transport](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/tui/src/dot/transport.rs).
   The client targets ChatGPT directly. It never follows HTTP redirects or
   reads Codex, browser or Harness session files. The settings panel offers
-  the only interactive sign-in; no raw credentials are exposed to the UI.
+  interactive sign-in; no raw credentials are exposed to the UI.
 - Chat bubble component and styles adapted from get-bb/bb plugins/bots.
   See [the skill](skills/dots/SKILL.md) for commands and service members.
 

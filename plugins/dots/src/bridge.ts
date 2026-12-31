@@ -4,6 +4,7 @@ import type {
   ServerBridgeTurnStartParams,
 } from "@get-bb/plugin";
 
+import type { Choice } from "../contract";
 import { DotsError, reason, type Api, type Binding } from "./api";
 import type { Rooms } from "./store";
 
@@ -13,8 +14,7 @@ export type Dependencies = {
   access: (thread: string) => Promise<Access>;
   original: (
     p: ServerBridgeTurnStartParams,
-    owner: string,
-  ) => Promise<{ text: string; request: string } | null>;
+  ) => Promise<{ text: string; request: string; choice?: Choice } | null>;
   api: (signal: AbortSignal) => Promise<Api>;
   claim: (thread: string, owner: string) => Promise<void>;
   report: (thread: string, error: string | null) => void;
@@ -208,7 +208,7 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
           const b = saved?.binding;
           if (!b) throw new DotsError("No Dot is linked.");
           match(b, p.options.model, p.providerThreadId);
-          const source = await deps.original(p, owner);
+          const source = await deps.original(p);
           function accepted() {
             host.emit(thread, [
               { kind: "input.accepted", clientRequestId: p.clientRequestId },
@@ -233,7 +233,7 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
           remote.active.throwIfAborted();
           const token = rooms.token(thread, request);
           try {
-            const id = await remote.send(b, text, token);
+            const id = await remote.send(b, text, token, source.choice);
             rooms.record(thread, [id]);
           } catch (e) {
             if (remote.active.aborted || e instanceof DotsError) throw e;

@@ -6,6 +6,7 @@ import {
   Shell,
   Threads,
   ThreadsView,
+  Workspace,
   Ui,
 } from "@get-bb/plugin";
 import {
@@ -21,9 +22,10 @@ import {
 } from "@get-bb/plugin/ui";
 import { Dots } from "./contract";
 import { createPhone, Phone, Glyph } from "./src/phone";
-import { Avatar, Shimmer, OrbitMark } from "./src/character";
+import { Avatar, Shimmer, FallbackAvatar } from "./src/character";
 import { clearStills } from "./src/thumbnails";
-import { ChatMessage } from "./src/chat";
+import { ArticlePanel, articleTab } from "./src/article-panel";
+import { ChatMessage, Media } from "./src/chat";
 import "./src/dots.css";
 
 function useEnabled() {
@@ -76,20 +78,15 @@ function Account() {
   const pending = status.data.waiting;
   return (
     <section className="dots-settings">
-      <div className="dots-line">
-        <span className="dots-large">
-          <OrbitMark />
-        </span>
-        <div>
-          <strong>
-            {connected ? "ChatGPT connected" : "Connect your ChatGPT Dots"}
-          </strong>
-          <p>
-            {connected
-              ? "Add a Dot to your thread list. Its conversation history will be copied to bb and kept in sync. Keep the thread private."
-              : "Sign in separately for Dots. This uses Codex device sign-in, without accessing your bb Harness sign-in."}
-          </p>
-        </div>
+      <div>
+        <strong>
+          {connected ? "ChatGPT connected" : "Connect your ChatGPT Dots"}
+        </strong>
+        <p>
+          {connected
+            ? "Adding a Dot imports its history and keeps it in sync. If you share the thread, viewers see that conversation and editors can ask the Dot to use your connected tools."
+            : "Sign in separately for Dots. This uses Codex device sign-in, without accessing your bb Harness sign-in."}
+        </p>
       </div>
       {!connected && (
         <p>
@@ -239,7 +236,7 @@ function Face({ threadId, phone }: FaceProps) {
   return enabled ? (
     <LinkedFace threadId={threadId} phone={phone} />
   ) : (
-    <OrbitMark />
+    <FallbackAvatar />
   );
 }
 function LinkedFace({ threadId, phone }: FaceProps) {
@@ -480,7 +477,13 @@ function Recent({ threadId }: { threadId: string }) {
                   {m.mine ? "You" : profile.data?.name} ·{" "}
                   {new Date(m.at).toLocaleString()}
                 </small>
-                <p>{m.text}</p>
+                {m.attachments ? (
+                  <Media threadId={threadId} media={m.attachments}>
+                    {m.attachments.caption && <p>{m.attachments.caption}</p>}
+                  </Media>
+                ) : (
+                  <p>{m.text}</p>
+                )}
                 <Reactions values={m.reactions} />
               </div>
             ))
@@ -581,7 +584,17 @@ function Indicator({ threadId, working }: FooterProps) {
   ) : null;
 }
 export default definePlugin({
-  inject: [Device, Dots, Navigate, System, Threads, Shell, ThreadsView, Ui],
+  inject: [
+    Device,
+    Dots,
+    Navigate,
+    System,
+    Threads,
+    Shell,
+    ThreadsView,
+    Workspace,
+    Ui,
+  ],
   apply(ctx) {
     const phone = createPhone(
       (input) => ctx.bbDots.voice(input),
@@ -592,9 +605,13 @@ export default definePlugin({
         }),
     );
     function Header({ threadId }: { threadId: string }) {
+      const account = useObserve(ctx.bbDots.status());
       return (
         <span className="dots-header">
-          <Face threadId={threadId} phone={phone} />
+          <Face
+            threadId={threadId}
+            phone={account.data?.connected ? phone : undefined}
+          />
         </span>
       );
     }
@@ -631,6 +648,21 @@ export default definePlugin({
       component: ReactionMetadata,
     });
 
+    ctx.shell.tab.add({
+      ...articleTab,
+      title: "Dot article",
+      icon: "FileText",
+      layout: "flush",
+      component: ArticlePanel,
+      useVisible({ threadId }: { threadId: string }) {
+        const { data } = useObserve(ctx.threads.observe(threadId));
+        return (
+          useEnabled() &&
+          data?.providerId === "bb--dots" &&
+          data.archivedAt === null
+        );
+      },
+    });
     ctx.shell.settingsSection.add({
       id: "account",
       title: "ChatGPT",
@@ -644,11 +676,27 @@ export default definePlugin({
       timelineFooter: Indicator,
       icon: ({ className, threadId }) => (
         <span className={className}>
-          {threadId ? <Face threadId={threadId} /> : <OrbitMark />}
+          {threadId ? <Face threadId={threadId} /> : <FallbackAvatar />}
         </span>
       ),
       threadHeader: Header,
     });
+    function AccountInfo({
+      threadId,
+      card,
+    }: {
+      threadId: string;
+      card: boolean;
+    }) {
+      const account = useObserve(ctx.bbDots.status());
+      if (!account.data?.connected) return null;
+      return (
+        <>
+          {!card && <BbAccess threadId={threadId} />}
+          <Tasks threadId={threadId} />
+        </>
+      );
+    }
     function Panel({
       threadId,
       card = false,
@@ -665,8 +713,7 @@ export default definePlugin({
         return null;
       return (
         <div key={threadId}>
-          {!card && <BbAccess threadId={threadId} />}
-          <Tasks threadId={threadId} />
+          <AccountInfo threadId={threadId} card={card} />
           {!card && <Recent threadId={threadId} />}
         </div>
       );

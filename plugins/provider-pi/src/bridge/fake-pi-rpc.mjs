@@ -491,21 +491,13 @@ async function runPrompt(text) {
       "setTitle",
       "set_editor_text",
     ].includes(spec.method);
-    const response = fireAndForget
+    const pendingResponse = fireAndForget
       ? null
-      : await new Promise((resolve) => {
+      : new Promise((resolve) => {
           extensionUiWaiters.set(uiId, resolve);
-          send({
-            type: "extension_ui_request",
-            id: uiId,
-            method: spec.method,
-            title: spec.title,
-            ...(spec.options ? { options: spec.options } : {}),
-            ...(spec.message ? { message: spec.message } : {}),
-            ...(spec.placeholder ? { placeholder: spec.placeholder } : {}),
-            ...(spec.prefill ? { prefill: spec.prefill } : {}),
-          });
         });
+    send({ ...spec, type: "extension_ui_request", id: uiId });
+    const response = await pendingResponse;
     const reply = `UI said: ${JSON.stringify(response)}`;
     const assistant = {
       role: "assistant",

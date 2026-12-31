@@ -200,10 +200,14 @@ export function createTerminalStore(db: Database, now = Date.now) {
       const terminals = earlier(since);
       if (!terminals.length) return 0;
       db.transaction(() => {
-        for (const terminal of terminals) insert.run(terminal);
+        let through = -Infinity;
+        for (const terminal of terminals) {
+          insert.run(terminal);
+          through = Math.max(through, terminal.updatedAt);
+        }
         db.prepare(
           "INSERT INTO imports VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET through = excluded.through",
-        ).run(Math.max(...terminals.map(({ updatedAt }) => updatedAt)));
+        ).run(through);
       })();
       return terminals.length;
     },

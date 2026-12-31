@@ -551,7 +551,7 @@ function parseNullTerminatedGitConfig(stdout: string): Map<string, string> {
   return values;
 }
 
-const GIT_REMOTE_OWNER_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9-]*$/u;
+const GIT_REMOTE_OWNER_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u;
 const GIT_REMOTE_REPOSITORY_PATTERN = /^[a-zA-Z0-9._-]+$/u;
 
 function parseGitRemoteRepository(

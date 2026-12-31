@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Ui } from "@get-bb/plugin";
 import type { Dot } from "../contract";
 import { portraitSize } from "./orbit";
 import { attach, gesture } from "./renderer";
@@ -6,25 +7,13 @@ import { attach, gesture } from "./renderer";
 export function Shimmer() {
   return <span aria-hidden="true" className="dots-shimmer" />;
 }
-export function OrbitMark() {
+export function FallbackAvatar() {
   return (
-    <svg
-      viewBox="0 0 32 32"
+    <Ui.Icon
+      name="MessageSquare"
       className="dots-portrait dots-mark"
-      aria-hidden="true"
-    >
-      <circle cx="16" cy="16" r="7" fill="currentColor" />
-      <ellipse
-        cx="16"
-        cy="16"
-        rx="15"
-        ry="6.5"
-        transform="rotate(-38 16 16)"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        fill="none"
-      />
-    </svg>
+      aria-hidden
+    />
   );
 }
 export function Avatar({
@@ -35,7 +24,7 @@ export function Avatar({
   live?: boolean;
 }) {
   if (dot === undefined) return <Shimmer />;
-  if (!dot?.portrait) return <OrbitMark />;
+  if (!dot?.portrait) return <FallbackAvatar />;
   return (
     <Character
       key={dot.portrait}
@@ -43,7 +32,7 @@ export function Avatar({
       live={live}
       name={dot.name}
     >
-      <OrbitMark />
+      <FallbackAvatar />
     </Character>
   );
 }

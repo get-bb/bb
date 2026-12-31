@@ -36,8 +36,8 @@ import {
 } from "./tar-format.js";
 
 const READ_CHUNK_BYTES = 256 * 1024;
-const MAX_PLUGIN_SNAPSHOT_FILE_BYTES = 256 * 1024;
-const PLUGIN_SNAPSHOT_BUDGET_BYTES = 16 * 1024 * 1024;
+const MAX_SNAPSHOT_FILE_BYTES = 256 * 1024;
+const SNAPSHOT_BUDGET_BYTES = 16 * 1024 * 1024;
 
 export interface ServerArchiveSourceFile {
   sourcePath: string;
@@ -130,11 +130,12 @@ async function* readFileChunks(
   }
 }
 
-function isPluginStatePath(path: string): boolean {
-  const [root, plugin, directory, name] = path.split("/", 4);
+function shouldSnapshotState(path: string): boolean {
+  if (path === "telemetry-outbox.json") return true;
+
+  const [root, plugin, , name] = path.split("/", 4);
   return (
     root === PLUGINS_DIR_NAME &&
-    (directory === "files" || directory === "secrets") &&
     name !== undefined &&
     isServerOwnedPluginDirectoryName(plugin ?? "")
   );
@@ -148,11 +149,8 @@ async function planArchiveFile(
   try {
     const stats = await handle.stat();
     const hash = createHash("sha256");
-    const limit = Math.min(
-      MAX_PLUGIN_SNAPSHOT_FILE_BYTES,
-      remainingSnapshotBytes,
-    );
-    let snapshotChunks: Buffer[] | null = isPluginStatePath(file.archivePath)
+    const limit = Math.min(MAX_SNAPSHOT_FILE_BYTES, remainingSnapshotBytes);
+    let snapshotChunks: Buffer[] | null = shouldSnapshotState(file.archivePath)
       ? []
       : null;
     let size = 0;
@@ -251,7 +249,7 @@ export async function writeServerArchive(
 ): Promise<WriteServerArchiveResult> {
   assertArchivePaths(args.files);
   const plannedFiles: PlannedArchiveFile[] = [];
-  let remainingSnapshotBytes = PLUGIN_SNAPSHOT_BUDGET_BYTES;
+  let remainingSnapshotBytes = SNAPSHOT_BUDGET_BYTES;
   for (const file of args.files) {
     const planned = await planArchiveFile(file, remainingSnapshotBytes);
     remainingSnapshotBytes -= planned.snapshot?.length ?? 0;

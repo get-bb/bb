@@ -395,10 +395,14 @@ export class NotificationHub implements DbNotifier {
     string,
     PendingThreadListEventsAppended
   >();
-  private clientChangeNotificationsStopped = false;
+  private shuttingDown = false;
 
-  stopClientChangeNotifications(): void {
-    this.clientChangeNotificationsStopped = true;
+  isShuttingDown(): boolean {
+    return this.shuttingDown;
+  }
+
+  beginShutdown(): void {
+    this.shuttingDown = true;
   }
 
   notifyPluginChanged(pluginId: string, tags: readonly string[] | null): void {
@@ -1589,7 +1593,7 @@ export class NotificationHub implements DbNotifier {
   }
 
   private notifyClients(message: ServerChangedMessage): void {
-    if (this.clientChangeNotificationsStopped) {
+    if (this.shuttingDown) {
       this.notifyChangedMessageListeners(message);
       return;
     }

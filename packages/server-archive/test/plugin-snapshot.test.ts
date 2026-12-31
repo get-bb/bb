@@ -1,4 +1,4 @@
-import { renameSync } from "node:fs";
+import { renameSync, unlinkSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { makeTempDir } from "@bb/test-helpers";
@@ -9,16 +9,19 @@ import {
   writeServerArchive,
 } from "../src/index.js";
 
-async function replaceAfterPlanning(
+async function changeAfterPlanning(
   root: string,
   files: ServerArchiveSourceFile[],
+  change: "replace" | "remove" = "replace",
 ): Promise<string> {
   const outPath = join(root, "export.tgz");
   await writeServerArchive({
     outPath,
     files,
     get manifest() {
-      renameSync(join(root, "pending"), join(root, "current"));
+      const current = join(root, "current");
+      if (change === "remove") unlinkSync(current);
+      else renameSync(join(root, "pending"), current);
       return {
         createdAt: Date.now(),
         bbVersion: "test",
@@ -33,16 +36,20 @@ async function replaceAfterPlanning(
   return outPath;
 }
 
-it.each(["files", "secrets"])(
-  "archives the planned plugin %s bytes across a replacement",
-  async (directory) => {
+it.each([
+  "plugins/docs/files/sync/cursor",
+  "plugins/docs/secrets/sync/cursor",
+  "plugins/automations/scripts/checkpoint",
+  "telemetry-outbox.json",
+])(
+  "archives the planned bytes of %s across a replacement",
+  async (archivePath) => {
     const root = await makeTempDir();
     const sourcePath = join(root, "current");
-    const archivePath = `plugins/docs/${directory}/sync/cursor`;
     await writeFile(sourcePath, "revision 1");
     await writeFile(join(root, "pending"), "revision 2");
 
-    const outPath = await replaceAfterPlanning(root, [
+    const outPath = await changeAfterPlanning(root, [
       { archivePath, sourcePath },
     ]);
     const destinationDir = join(root, "unpacked");
@@ -54,8 +61,28 @@ it.each(["files", "secrets"])(
   },
 );
 
+it("keeps the planned outbox when it drains before streaming", async () => {
+  const root = await makeTempDir();
+  const sourcePath = join(root, "current");
+  const archivePath = "telemetry-outbox.json";
+  await writeFile(sourcePath, "queued");
+
+  const outPath = await changeAfterPlanning(
+    root,
+    [{ archivePath, sourcePath }],
+    "remove",
+  );
+  const destinationDir = join(root, "unpacked");
+  await extractServerArchive({ archivePath: outPath, destinationDir });
+  expect(
+    await readFile(join(destinationDir, "files", archivePath), "utf8"),
+  ).toBe("queued");
+});
+
 it.each([
   ["config.json", 10],
+  ["plugins/docs/data.db", 10],
+  ["telemetry-outbox.json", 256 * 1024 + 1],
   ["plugins/cache/files/item", 10],
   ["plugins/docs/files/large", 256 * 1024 + 1],
 ])("still checks streamed bytes for %s", async (archivePath, size) => {
@@ -64,7 +91,7 @@ it.each([
   await writeFile(sourcePath, Buffer.alloc(size));
   await writeFile(join(root, "pending"), Buffer.alloc(size, 1));
   await expect(
-    replaceAfterPlanning(root, [{ archivePath, sourcePath }]),
+    changeAfterPlanning(root, [{ archivePath, sourcePath }]),
   ).rejects.toMatchObject({ code: "digest_mismatch" });
 });
 
@@ -80,7 +107,7 @@ it("streams further plugin state once snapshots reach 16 MiB", async () => {
   await writeFile(sourcePath, "first");
   await writeFile(join(root, "pending"), "later");
   files.push({ archivePath: "plugins/docs/secrets/cursor", sourcePath });
-  await expect(replaceAfterPlanning(root, files)).rejects.toMatchObject({
+  await expect(changeAfterPlanning(root, files)).rejects.toMatchObject({
     code: "digest_mismatch",
   });
 });

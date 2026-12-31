@@ -1,7 +1,15 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { dot, id, reactions, callSummary, type CallSummary } from "../contract";
+import {
+  dot,
+  id,
+  reactions,
+  callSummary,
+  type CallSummary,
+  attachments,
+  type Attachments,
+} from "../contract";
 import { DotsError, roomId, type Binding } from "./api";
 const binding = z.object({
   dot,
@@ -23,7 +31,7 @@ export function store(db: Database.Database) {
       data TEXT NOT NULL, cursor TEXT, syncing INTEGER NOT NULL DEFAULT 1
     );
     CREATE TABLE IF NOT EXISTS seen(
-      thread TEXT NOT NULL, message TEXT NOT NULL, seq INTEGER, emoji TEXT, call_summary TEXT,
+      thread TEXT NOT NULL, message TEXT NOT NULL, seq INTEGER, emoji TEXT, call_summary TEXT, attachments TEXT,
       PRIMARY KEY(thread,message)
     );
     CREATE TABLE IF NOT EXISTS sends(
@@ -35,6 +43,18 @@ export function store(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS seen_calls ON seen(thread) WHERE call_summary IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS seen_seq ON seen(thread,seq);
   `);
+  if (
+    !db
+      .prepare(
+        "SELECT 1 FROM pragma_table_info('seen') WHERE name='attachments'",
+      )
+      .get()
+  ) {
+    db.exec("ALTER TABLE seen ADD COLUMN attachments TEXT");
+  }
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS seen_files ON seen(thread) WHERE attachments IS NOT NULL",
+  );
   const hasMessage = db.prepare(
     "SELECT 1 FROM seen WHERE thread=? AND message=?",
   );
@@ -50,6 +70,19 @@ export function store(db: Database.Database) {
       cursor: parsed.cursor,
       syncing: !!parsed.syncing,
     };
+  }
+  function media(thread: string, message: string) {
+    const entry = db
+      .prepare(
+        "SELECT attachments FROM seen WHERE thread=? AND message=? AND attachments IS NOT NULL",
+      )
+      .get(thread, message);
+    if (!entry) return null;
+    return attachments.parse(
+      JSON.parse(
+        z.object({ attachments: z.string() }).parse(entry).attachments,
+      ),
+    );
   }
   return {
     get,
@@ -95,21 +128,55 @@ export function store(db: Database.Database) {
           id: string;
           reactions: string[];
           call: CallSummary | null;
+          attachments: Attachments | null;
         }[],
       ) => {
         const write = db.prepare(
-          "UPDATE seen SET emoji=?, call_summary=? WHERE thread=? AND message=? AND (emoji IS NOT ? OR call_summary IS NOT ?)",
+          `UPDATE seen SET emoji=@emoji, call_summary=@call, attachments=@files
+           WHERE thread=@thread AND message=@message
+           AND (emoji IS NOT @emoji OR call_summary IS NOT @call OR attachments IS NOT @files)`,
         );
         let changed = false;
         for (const m of messages) {
           const data = m.reactions.length ? JSON.stringify(m.reactions) : null;
           const detail = m.call ? JSON.stringify(m.call) : null;
-          if (write.run(data, detail, thread, m.id, data, detail).changes)
+          if (
+            write.run({
+              thread,
+              message: m.id,
+              emoji: data,
+              call: detail,
+              files: m.attachments ? JSON.stringify(m.attachments) : null,
+            }).changes
+          )
             changed = true;
         }
         return changed;
       },
     ),
+    attachments(thread: string) {
+      const out: Record<string, Attachments> = {};
+      for (const row of db
+        .prepare(
+          "SELECT seq, attachments FROM seen WHERE thread=? AND seq IS NOT NULL AND attachments IS NOT NULL",
+        )
+        .all(thread)) {
+        const data = z
+          .object({ seq: z.number(), attachments: z.string() })
+          .parse(row);
+        out[data.seq] = attachments.parse(JSON.parse(data.attachments));
+      }
+      return out;
+    },
+    hasFile(thread: string, message: string, file: string) {
+      return media(thread, message)?.files.some((f) => f.id === file) ?? false;
+    },
+    option(thread: string, message: string, index: number) {
+      const picker = media(thread, message)?.picker;
+      if (!picker || picker.selected !== null || !picker.options[index])
+        throw new DotsError("This choice is no longer available.");
+      return picker.options[index];
+    },
     callHistory(thread: string) {
       const out: Record<string, CallSummary> = {};
       for (const entry of db

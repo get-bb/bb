@@ -441,6 +441,51 @@ describe("QueuedMessagesList", () => {
     expect(document.activeElement).toBe(toggle);
   });
 
+  it.each([
+    { waiting: false, header: 32, list: 39, height: 104 },
+    { waiting: true, header: 32, list: 59, height: 124 },
+    { waiting: true, header: 33, list: 60, height: 126 },
+  ])(
+    "fits a mention preview with a $list px list and $header px header",
+    ({ waiting, header, list, height }) => {
+      const text = "Check notes.ts";
+      const { container, getByRole } = renderQueuedMessages([
+        makeThreadQueuedMessage({
+          waitingOn: waiting ? { kind: "provisioning" } : null,
+          content: [
+            {
+              type: "text",
+              text,
+              mentions: [
+                {
+                  start: 6,
+                  end: text.length,
+                  resource: {
+                    kind: "path",
+                    source: "workspace",
+                    entryKind: "file",
+                    path: "notes.ts",
+                    label: "notes.ts",
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      ]);
+      const trigger = getByRole("button", { name: "Toggle queued messages" });
+      Object.defineProperty(trigger, "offsetHeight", { value: header });
+      Object.defineProperty(container.querySelector("ul"), "offsetHeight", {
+        value: list,
+      });
+      expandQueue();
+      expect(container.querySelector(".prompt-mention-pill")).not.toBeNull();
+      expect(
+        getByRole("region", { name: "Queued messages" }).style.height,
+      ).toBe(`${height}px`);
+    },
+  );
+
   it("gives a row that renders a wait line room for it", () => {
     const plain = renderQueuedMessages([
       makeQueuedMessage("q_one", "First queued message"),

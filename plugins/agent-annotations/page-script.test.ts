@@ -50,6 +50,47 @@ afterEach(() => {
 });
 
 describe("agent annotations page script", () => {
+  it.each(["dialog:modal", ":popover-open"])(
+    "keeps the annotation host in the target's %s layer through editing",
+    (selector) => {
+      evaluate(buildActivateExpression({}), null);
+      const root = shadowRoot();
+      const host = root.host;
+      const layer = document.createElement(
+        selector === "dialog:modal" ? "dialog" : "div",
+      );
+      document.body.append(layer);
+      layer.append(button);
+      const closest = button.closest.bind(button);
+      vi.spyOn(button, "closest").mockImplementation((query) =>
+        query.includes(selector) && layer.contains(button)
+          ? layer
+          : closest(query),
+      );
+      const show = vi.fn();
+      Object.defineProperty(host, "showPopover", { value: show });
+
+      button.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      expect(host.parentElement).toBe(layer);
+      expect(host.getAttribute("popover")).toBe("manual");
+      expect(show).toHaveBeenCalledOnce();
+      button.click();
+      expect(root.activeElement).toBe(root.querySelector("textarea"));
+      const input = requireElement(root.querySelector("textarea"));
+      input.value = "Review";
+      input.dispatchEvent(new Event("input"));
+      requireElement(root.querySelector<HTMLButtonElement>(".save")).click();
+      expect(root.querySelector(".pin")).not.toBeNull();
+      expect(host.parentElement).toBe(layer);
+
+      document.body.append(button);
+      layer.remove();
+      button.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      expect(host.parentElement).toBe(document.documentElement);
+      expect(host.hasAttribute("popover")).toBe(false);
+    },
+  );
+
   it("selects the clicked element, captures a comment, and posts its context", () => {
     const messages: unknown[] = [];
     const bridge: Bridge = { postMessage: (data) => messages.push(data) };

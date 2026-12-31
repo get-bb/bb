@@ -275,8 +275,32 @@ function installAgentAnnotations(
     node.style.height = `${rect.height}px`;
   }
 
+  function layerFor(element: Element | null): Element | null {
+    return element?.isConnected && typeof host.showPopover === "function"
+      ? element.closest("dialog:modal, :popover-open")
+      : null;
+  }
+
+  function syncHost(): void {
+    let layer = layerFor(hovered);
+    for (const annotation of annotations) {
+      if (layer !== null) break;
+      layer = layerFor(annotation.element);
+    }
+    const parent = layer ?? document.documentElement;
+    if (host.parentElement === parent) return;
+    parent.append(host);
+    if (layer === null) {
+      host.removeAttribute("popover");
+    } else {
+      host.setAttribute("popover", "manual");
+      host.showPopover();
+    }
+  }
+
   function showHover(element: Element | null): void {
     hovered = element;
+    syncHost();
     if (element === null) {
       hoverBox.style.display = "none";
       hoverLabel.style.display = "none";
@@ -318,6 +342,8 @@ function installAgentAnnotations(
     }
     if (hovered !== null && editor === null) {
       showHover(hovered);
+    } else {
+      syncHost();
     }
   }
 
@@ -557,9 +583,6 @@ function installAgentAnnotations(
   }
 
   function activate(): AnnotationPageState {
-    if (!host.isConnected) {
-      document.documentElement.append(host);
-    }
     if (!active) {
       active = true;
       window.addEventListener("pointermove", onPointerMove, true);
@@ -593,13 +616,13 @@ function installAgentAnnotations(
 
   function clear(): AnnotationPageState {
     closeEditor();
-    showHover(null);
     for (const annotation of annotations) {
       annotation.element.removeAttribute(`${attributePrefix}${annotation.id}`);
       annotation.pin.remove();
       annotation.outline.remove();
     }
     annotations.length = 0;
+    showHover(null);
     nextNumber = 1;
     syncLoop();
     return state();
