@@ -22,13 +22,13 @@ installation is never touched. `runtime-pin.ts` pins one exact npm release:
 
 | Field        | Value                                                               |
 | ------------ | ------------------------------------------------------------------- |
-| package      | `dev-browser@1.0.0-rc.4` from `registry.npmjs.org`                  |
+| package      | `dev-browser@1.0.0` from `registry.npmjs.org`                  |
 | repository   | [SawyerHood/dev-browser](https://github.com/SawyerHood/dev-browser) |
-| tag / commit | `v1.0.0-rc.4` at `e5d746f1fc17a3301d6e7f865f89c034f15f69fb`         |
-| linux-x64    | `fa6cec3f84463e171bd7b307e2e1f0243df59c70c38f96d790dc41b160db921a`  |
-| linux-arm64  | `578db7f1e502cf6b9e43ac09e6adc5720f5397fa3e6d6b7b9ba8377708fe040e`  |
-| darwin-x64   | `7cfad83f7f9e16dc5acbc94553430bcd1be24adc4304c0f534805969bfa6d2ba`  |
-| darwin-arm64 | `f0a7e7d10ab8be0fee1ee8ac2ca33d3efc46b493e5e998b29ea75c79479a2e8d`  |
+| tag / commit | `v1.0.0` at `520ba5cb4fa2856a501376cd8a62fe54a6576549`         |
+| linux-x64    | `564b0c85eb653d8a04fc3c2dabe1f3bbfb56c976843c5cd14102855e4ef4381f`  |
+| linux-arm64  | `3b925d89fc8e4627374045c695b0bfd06a6466196e360e7770d8b55020c6aacf`  |
+| darwin-x64   | `bbc851cdb31536f2245eb97a027e198b453541d50f172024d56d4d07a23832fc`  |
+| darwin-arm64 | `24ba8a8841add1f15576b28c57b6ea78addc7f8828f2379db3460f7993d30d63`  |
 
 The digests are the SHA-256 values published in that release's `SHA256SUMS`.
 The pin never follows the `next` or `latest` dist-tags and never falls back to
