@@ -104,3 +104,58 @@ it("withdraws the card when the Pi session closes", () => {
   expect(cancelled).toEqual([sent[0]!.id]);
   expect(responses).toEqual([{ cancelled: true }]);
 });
+
+function notify(fields: Record<string, unknown>) {
+  const sendThreadDeltas = vi.fn();
+  const sendInteractionRequest = vi.fn();
+  const respond = vi.fn();
+  const coordinator = createExtensionUiCoordinator({
+    sendThreadDeltas,
+    sendInteractionRequest,
+    sendRequestCancelled: vi.fn(),
+  });
+  const scope = {};
+  coordinator.handle({
+    scope,
+    request: {
+      type: "extension_ui_request",
+      id: "ui-1",
+      method: "notify",
+      ...fields,
+    },
+    threadId: "thr_ui",
+    providerThreadId: "pi_ui",
+    respond,
+  });
+  coordinator.cancelPendingForScope(scope);
+  expect(sendInteractionRequest).not.toHaveBeenCalled();
+  expect(respond).not.toHaveBeenCalled();
+  return sendThreadDeltas;
+}
+
+it.each(["info", "warning", "error", undefined])(
+  "publishes a notification without a turn or dialog (level: %s)",
+  (notifyType) => {
+    const message = "Index is stale.\nRun the refresh command.";
+    const send = notify({ message, notifyType });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith("thr_ui", [
+      {
+        kind: "provider.warning",
+        category: "general",
+        summary: `Pi ${notifyType ?? "info"}: Index is stale.`,
+        details: message,
+        vouchedTurn: false,
+      },
+    ]);
+  },
+);
+
+it.each([
+  {},
+  { message: "  " },
+  { message: 42 },
+  { message: "Bad level", notifyType: "other" },
+])("ignores an invalid notification without replying: %j", (fields) => {
+  expect(notify(fields)).not.toHaveBeenCalled();
+});
