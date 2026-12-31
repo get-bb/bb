@@ -115,6 +115,24 @@ describe("terminal store", () => {
     expect(asked).toEqual([0, 700, 800, 800]);
   });
 
+  it("remembers the newest update in a large import regardless of order", () => {
+    const seed = add("seed");
+    const history = Array.from({ length: 160_000 }, (_, index) => ({
+      ...seed,
+      id: String(index),
+      updatedAt: index === 1 ? 500_000 : now + index,
+    }));
+
+    expect(store.import(() => history)).toBe(history.length);
+    expect(store.count({ kind: "host_path", hostId: "host" })).toBe(
+      history.length + 1,
+    );
+    store.import((since) => {
+      expect(since).toBe(500_000);
+      return [];
+    });
+  });
+
   it("forgets ended terminals, by what was deleted or by age", () => {
     add("a", { threadId: "t" });
     add("b", { threadId: "t" });
