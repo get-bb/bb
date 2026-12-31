@@ -19,6 +19,24 @@
   padding: 10px 16px;
   overflow-wrap: anywhere;
 }
+.dots-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.dots-files:not(:first-child) {
+  margin-top: 8px;
+}
+.dots-files img {
+  display: block;
+  max-width: min(100%, 360px);
+  max-height: 50vh;
+  border-radius: 8px;
+}
+.dots-files a[download] {
+  text-decoration: underline;
+}
 .dots-chat-actions {
   flex: 0 0 48px;
 }

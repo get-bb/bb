@@ -633,6 +633,83 @@ function summaryMessage(
     reactions: { "leaf-member": "❤️" },
   };
 }
+it("keeps file-only messages and drops private download links from metadata", async () => {
+  const { api } = fixture(() => ({
+    items: [
+      {
+        ...msg("photo"),
+        content: {
+          attachments: [
+            {
+              type: "file",
+              file_id: "pic",
+              file: {
+                mime_type: "image/png",
+                name: "Photo.png",
+                download_url: "secret",
+              },
+            },
+            {
+              type: "file",
+              file_id: "doc",
+              file: { mime_type: "application/pdf", name: "Notes.pdf" },
+            },
+          ],
+        },
+      },
+    ],
+  }));
+  const { items } = await api.history(binding);
+  expect(items[0].attachments).toEqual({
+    messageId: "photo",
+    caption: "",
+    files: [
+      { id: "pic", name: "Photo.png", preview: true },
+      { id: "doc", name: "Notes.pdf", preview: false },
+    ],
+  });
+  expect(JSON.stringify(items)).not.toContain("secret");
+});
+
+it.each([
+  "https://chatgpt.com/backend-api/other",
+  "https://files.oaiusercontent.com.example.org/path",
+  "http://files.oaiusercontent.com/image",
+  "https://localhost/image",
+])("rejects an unsafe file location %s", async (download_url) => {
+  const { api, send } = fixture(() => ({
+    id: "file",
+    mime_type: "image/png",
+    download_url,
+  }));
+  await expect(api.file(binding, "file")).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("only previews raster files and rejects oversized or mismatched downloads", async () => {
+  let id = "file";
+  let length = 6;
+  const { api, send } = fixture((path) => {
+    if (path === "estuary/content?id=test")
+      return new Response("<html>", {
+        headers: { "content-length": String(length) },
+      });
+    return {
+      id,
+      mime_type: "image/svg+xml",
+      download_url: "/backend-api/estuary/content?id=test",
+    };
+  });
+  const response = await api.file(binding, "file");
+  expect(response.headers.get("Content-Disposition")).toBe("attachment");
+  expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
+  length = 21 * 1024 * 1024;
+  await expect(api.file(binding, "file")).rejects.toThrow();
+  id = "different";
+  await expect(api.file(binding, "file")).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(5);
+});
+
 it("formats call outcomes without exposing raw metadata or consuming other attachments", async () => {
   const { api } = fixture(() => ({
     items: [

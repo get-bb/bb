@@ -16,13 +16,15 @@ Link via **Add to threads** or the CLI, not the model picker or a starter messag
 - `bb dots links`: show thread IDs, import progress, archive and error state.
 - `bb dots add <dot>`: add, restore or retry one Dot by ID. This can open a
   private DM and copies both sides of the conversation to a thread in Personal.
-- `bb dots recent <thread>`: read the latest 20 messages, up to 2500 characters each, including reaction emoji.
+- `bb dots recent <thread>`: read the latest 20 messages, up to 2500 characters each, including reaction emoji and file metadata.
 - `bb dots typing <thread>`: check the pending reply indicator without announcing presence.
 - `bb dots activity <thread>`: read scheduled work where permitted.
 
 The `bb--dots` service exposes status(), list(), links(), add(dotId),
-profile(threadId), recent(threadId), reactions(threadId) and callHistory(threadId) keyed by bb message
-sequence, typing(threadId) and activity(threadId). The timeline renews
+profile(threadId), recent(threadId), typing(threadId) and activity(threadId).
+reactions(threadId), attachments(threadId) and callHistory(threadId) are keyed
+by bb message sequence. Received images render inline and other files have
+download links (20 MiB limit). Sending is text only. The timeline renews
 watch(threadId) while visible to receive typing and message updates; it reports
 foreground presence. The pulse can mean awaiting a reply rather than confirmed
 typing. Use `bb plugin call bb--dots watch --id <thread>` to renew presence.

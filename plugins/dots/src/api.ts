@@ -1,4 +1,5 @@
-import { audioSdp, emoji } from "../contract";
+import { audioSdp, emoji, fileId, type Attachments } from "../contract";
+import { download, fileDetails, location } from "./files";
 import { connector } from "./connector";
 import { encodeAppearance } from "./appearance";
 import { z } from "zod";
@@ -386,6 +387,7 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
           return [];
         const attachments = m.content?.attachments ?? [];
         const calls = attachments.flatMap(callDetails);
+        const files = attachments.flatMap(fileDetails);
         const body = m.content?.text?.trim() ?? "";
         const pending =
           calls.length > 0 &&
@@ -393,7 +395,9 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
             /^Summarizing your call(?:…|\.{3})$/i.test(body));
         const summary = [
           pending ? null : body,
-          attachments.length > calls.length ? "[Attachment]" : null,
+          attachments.length > calls.length + files.length
+            ? "[Attachment]"
+            : null,
         ]
           .filter(Boolean)
           .join("\n");
@@ -401,7 +405,7 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
           calls.length && m.account_user_id === user
             ? { calls, summary, pending }
             : null;
-        const text = [
+        const caption = [
           ...calls.map(({ label, duration }) =>
             duration ? label + " · " + duration : label,
           ),
@@ -409,12 +413,17 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
         ]
           .filter(Boolean)
           .join("\n");
+        const media: Attachments | null = files.length
+          ? { messageId: m.id, caption, files }
+          : null;
+        const text = caption || files.map((f) => f.name).join("\n");
         return text
           ? [
               {
                 id: m.id,
                 mine: m.account_user_id === user,
                 call,
+                attachments: media,
                 text,
                 at: Date.parse(m.created_at),
                 request: m.request_id,
@@ -575,6 +584,14 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
   }
   return {
     connector: connector(raw),
+    async file(b: Binding, id: string) {
+      const info = await call(
+        location,
+        bound(b) + "/files/" + fileId.parse(id),
+      );
+      if (info.id !== id) throw new DotsError("Unexpected Dot file.");
+      return download(info, raw, request, active);
+    },
     verify,
     list,
     open,

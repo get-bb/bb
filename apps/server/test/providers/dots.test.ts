@@ -57,6 +57,12 @@ it("links a Dot only through the experiment and syncs both sides without sending
     const url = new URL(String(input));
     if (url.origin === "http://127.0.0.1:" + harness.config.serverPort)
       return loopback(input, init);
+    if (url.hostname === "files.oaiusercontent.com") {
+      expect(init?.redirect).toBe("error");
+      expect(init?.credentials).toBe("omit");
+      expect(init?.headers).toBeUndefined();
+      return new Response("image bytes");
+    }
     const path = url.pathname;
     if (url.origin !== "https://chatgpt.com")
       throw new Error("Unexpected origin");
@@ -92,6 +98,13 @@ it("links a Dot only through the experiment and syncs both sides without sending
           { account_user_id: "member", aeon_id: "leaf" },
         ],
       });
+    if (path.endsWith("/" + room + "/files/file-test"))
+      return Response.json({
+        id: "file-test",
+        mime_type: "image/png",
+        download_url:
+          "https://files.oaiusercontent.com/private?signature=secret",
+      });
     if (path.endsWith("/messages")) {
       if (init?.method === "POST") {
         const body = JSON.parse(String(init.body));
@@ -119,7 +132,23 @@ it("links a Dot only through the experiment and syncs both sides without sending
         return Response.json({
           items: [
             message("oldQuestion", true),
-            message("oldReply"),
+            {
+              ...message("oldReply"),
+              content: {
+                text: "oldReply",
+                attachments: [
+                  {
+                    type: "file",
+                    file_id: "file-test",
+                    file: {
+                      name: "test.png",
+                      mime_type: "image/png",
+                      download_url: "private",
+                    },
+                  },
+                ],
+              },
+            },
             {
               ...message("historyCall", true),
               content: {
@@ -271,6 +300,14 @@ it("links a Dot only through the experiment and syncs both sides without sending
           summary: "Recap",
         },
       });
+      const photo = timeline.rows.find((row) => row.text === "oldReply");
+      expect(await call("attachments", threadId)).toEqual({
+        [photo!.messageSeq]: {
+          messageId: "oldReply",
+          caption: "oldReply",
+          files: [{ id: "file-test", name: "test.png", preview: true }],
+        },
+      });
       const badges = await call<Record<string, string[]>>(
         "reactions",
         threadId,
@@ -286,6 +323,18 @@ it("links a Dot only through the experiment and syncs both sides without sending
         .map((r) => [r.role, r.text]);
     };
     const imported = await messages();
+    const filePath = (message: string) =>
+      "/plugins/bb--dots/http/attachment?thread=" +
+      threadId +
+      "&file=file-test&message=" +
+      message;
+    const attachment = (message: string) =>
+      harness.app.request("/api/v1" + filePath(message));
+    expect((await attachment("oldQuestion")).status).toBe(404);
+    const image = await attachment("oldReply");
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(await image.text()).toBe("image bytes");
     expect(imported).toEqual([
       ["user", "oldQuestion"],
       ["assistant", "oldReply"],
@@ -354,6 +403,7 @@ it("links a Dot only through the experiment and syncs both sides without sending
     await vi.waitFor(() =>
       expect(voiceSteps.at(-1)).toBe("calls/live_test/stop"),
     );
+    expect((await attachment("oldReply")).ok).toBe(false);
     expect(await voice("start")).toHaveProperty("error");
     expect(voiceSteps).toHaveLength(3);
     expect(await call("links")).toMatchObject({
@@ -422,7 +472,16 @@ it("links a Dot only through the experiment and syncs both sides without sending
 
     const guest = addPerson(harness, "Guest");
     expect((await service(guest, "profile", threadId)).status).not.toBe(200);
+    expect((await service(guest, "attachments", threadId)).status).not.toBe(
+      200,
+    );
+    expect((await guest.call("GET", filePath("oldReply"))).status).toBe(404);
     give(harness.db, guest.id, "thread", threadId, "viewer");
+    expect((await service(guest, "attachments", threadId)).status).toBe(200);
+    expect(await guest.call("GET", filePath("oldReply"))).toMatchObject({
+      status: 200,
+      body: "image bytes",
+    });
     expect(await service(guest, "profile", threadId)).toMatchObject({
       status: 200,
       body: { result: { id: "leaf" } },

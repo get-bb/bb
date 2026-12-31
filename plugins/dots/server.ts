@@ -17,7 +17,7 @@ import { createSetup } from "./src/setup";
 import { engineAsset, resources } from "./src/engine-assets";
 import { resourcePath } from "./src/orbit";
 import { randomUUID } from "node:crypto";
-import { Dots, bootstrap, type Dot, type Link } from "./contract";
+import { Dots, bootstrap, id, fileId, type Dot, type Link } from "./contract";
 import { client, DotsError, reason, type Binding } from "./src/api";
 import { createCalls } from "./src/calls";
 import { createLive } from "./src/live";
@@ -148,7 +148,10 @@ export default definePlugin({
     });
     const live = createLive(
       (thread) => provided.refresh("typing", thread),
-      (thread) => runner?.wake(thread),
+      (thread) => {
+        runner?.wake(thread);
+        void runner?.poll(thread);
+      },
     );
     ctx.effect(() => () => live.stop());
     const auth = createAuth(ctx.storage.directory(), () => {
@@ -166,6 +169,7 @@ export default definePlugin({
     });
     ctx.effect(() => () => auth.dispose());
     function refreshMetadata(thread: string) {
+      provided.refresh("attachments", thread);
       provided.refresh("callHistory", thread);
       provided.refresh("reactions", thread);
     }
@@ -233,7 +237,8 @@ export default definePlugin({
         await remote.verify();
         await remote.check(b);
         const { items } = await remote.history(b);
-        return items.map(({ text, id, mine, at, reactions }) => ({
+        return items.map(({ text, id, mine, at, reactions, attachments }) => ({
+          attachments,
           id,
           text,
           mine,
@@ -352,6 +357,35 @@ export default definePlugin({
         ? { b, session }
         : null;
     }
+    ctx.http.route(
+      "GET",
+      "/attachment",
+      async ({ req }) => {
+        const thread = id.safeParse(req.query("thread")).data;
+        const message = id.safeParse(req.query("message")).data;
+        const file = fileId.safeParse(req.query("file")).data;
+        if (!thread || !message || !file)
+          return new Response(null, { status: 400 });
+        try {
+          const link = await linked(thread).catch(() => null);
+          if (!link || !rooms.hasFile(thread, message, file))
+            return new Response(null, { status: 404 });
+          const remote = client(
+            link.session,
+            AbortSignal.any([ctx.signal, req.raw.signal]),
+          );
+          await remote.verify();
+          await remote.check(link.b);
+          const response = await remote.file(link.b, file);
+          await target(thread);
+          remote.active.throwIfAborted();
+          return response;
+        } catch {
+          return new Response(null, { status: 502 });
+        }
+      },
+      { auth: "local", access: "everyone" },
+    );
     async function bbConnection(thread: string) {
       await ctx.people.requireOwner();
       const dot = await profile(thread);
@@ -464,6 +498,13 @@ export default definePlugin({
         remote.active.throwIfAborted();
         if (live.watch(thread, b, session.signal, remote)) runner?.wake(thread);
         return true;
+      },
+      async attachments(thread) {
+        const link = await linked(thread);
+        if (!link) return {};
+        await indexMessages(thread);
+        link.session.signal.throwIfAborted();
+        return rooms.attachments(thread);
       },
       async callHistory(thread) {
         const link = await linked(thread);
@@ -818,6 +859,7 @@ export default definePlugin({
                   (await recent(positionals.thread)).map((m) => ({
                     ...m,
                     text: m.text.slice(0, 2500),
+                    attachments: m.attachments?.files ?? [],
                   })),
                 ),
               };

@@ -50,7 +50,10 @@ it("registers the Dots presentation, settings and both activity surfaces", async
     { id: "activity" },
   ]);
 });
-it("groups neighboring replies without dropping the native actions", () => {
+it("groups neighboring replies without dropping the native actions", async () => {
+  const appContext = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
   const time = new Date(2026, 4, 1, 9).getTime();
   const bubble = (next: number) => (
     <ChatMessage
@@ -64,15 +67,86 @@ it("groups neighboring replies without dropping the native actions", () => {
       actions={<button>Copy</button>}
     />
   );
-  const { rerender } = render(bubble(time + 1000));
+  const options = {
+    appContext,
+    services: [fakeService(Dots, { attachments: () => ({}) })],
+  };
+  const show = (next: number) =>
+    renderSlot({ component: () => bubble(next) }, {}, options);
+  show(time + 1000);
   expect(
     screen.getByText("Hello").parentElement?.hasAttribute("data-continues"),
   ).toBe(true);
   expect(screen.getByRole("button").textContent).toBe("Copy");
-  rerender(bubble(time + 3600000));
+  cleanup();
+  show(time + 3600000);
   expect(
     screen.getByText("Hello").parentElement?.hasAttribute("data-continues"),
   ).toBe(false);
+});
+
+it("replaces old attachment markers with inline images and file downloads on either side", async () => {
+  const services = [
+    fakeService(Dots, {
+      attachments: () => ({
+        10: {
+          messageId: "brew",
+          caption: "Morning brew",
+          files: [
+            { id: "png", name: "brew.png", preview: true },
+            { id: "pdf", name: "recipe.pdf", preview: false },
+          ],
+        },
+        11: {
+          messageId: "owner",
+          caption: "",
+          files: [{ id: "photo", name: "photo.jpg", preview: true }],
+        },
+      }),
+      callHistory: () => ({}),
+    }),
+  ];
+  function Messages() {
+    return (
+      <>
+        {(["assistant", "user"] as const).map((role, i) => (
+          <ChatMessage
+            key={role}
+            messageSeq={10 + i}
+            threadId="thread"
+            Original={({ children }) => <div>{children ?? "Original"}</div>}
+            message={{ role, id: role, createdAt: i }}
+            previousMessage={null}
+            nextMessage={null}
+            content="Morning brew [Attachment]"
+            actions={<button>Copy</button>}
+          />
+        ))}
+      </>
+    );
+  }
+  const appContext = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
+  const options = { appContext, services };
+  renderSlot({ component: Messages }, {}, options);
+  const image = await screen.findByRole("img", { name: "brew.png" });
+  expect(image.getAttribute("src")).toBe(
+    "/api/v1/plugins/bb--dots/http/attachment?thread=thread&message=brew&file=png",
+  );
+  expect(image.closest(".dots-chat-bubble")?.textContent).toContain(
+    "Morning brew",
+  );
+  expect(screen.queryByText(/\[Attachment\]/)).toBeNull();
+  expect(
+    screen
+      .getByRole("link", { name: "Download recipe.pdf" })
+      .getAttribute("download"),
+  ).toBe("recipe.pdf");
+  expect(screen.getByRole("img", { name: "photo.jpg" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+  fireEvent.error(image);
+  expect(screen.getByRole("link", { name: "Download brew.png" })).toBeTruthy();
 });
 
 it("requires the experiment and selects a Dot from Settings", async () => {
@@ -496,6 +570,7 @@ it("delegates user messages to bb and changes only the body of the matching call
   const Message = slot.message!;
   const services = [
     fakeService(Dots, {
+      attachments: () => ({}),
       callHistory: () => ({
         "12": {
           calls: [{ label: "Call ended" as const, duration: "0:11" }],
