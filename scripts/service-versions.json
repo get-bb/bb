@@ -35,23 +35,23 @@
     }
   },
   "browser-automation": {
-    "version": "1.0",
+    "version": "1.1",
     "members": {
-      "close": "method c1e71e5e5773",
-      "list": "method 15acfec67274",
-      "open": "method 0f3d5dd35dc2",
+      "close": "method 13e2f5ba25bf",
+      "list": "method 966825aa3491",
+      "open": "method 6d98663cecbc",
       "pages": "method 7e391dbe0d70",
-      "preview": "method ab71f1998835",
+      "preview": "method df4191e8cfd0",
       "run": "method d5eba0fc0f90",
       "screenshot": "method 2da58c830610",
-      "stop": "method c1e71e5e5773"
+      "stop": "method 13e2f5ba25bf"
     }
   },
   "browser-automation/host": {
-    "version": "1.0",
+    "version": "1.1",
     "members": {
       "close": "method 1cdc45b90dc3",
-      "open": "method d8942eaa4cac",
+      "open": "method 2cb49352e7eb",
       "prepare": "method f187dd3a35d0",
       "preview": "method 90f048f6f00c",
       "run": "method e2fb2f2f4cde"
