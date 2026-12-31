@@ -33,6 +33,8 @@ import {
   NPM_REVISION_REQUIRED_FILES,
 } from "../src/app-update/npm-revision.js";
 import { runCommand, type RunCommand } from "../src/app-update/run-command.js";
+import { runSourceAppUpdateShim } from "../src/launcher.js";
+import * as sourceShim from "../src/app-update/source-shim.js";
 import { resolveSourcePackageManager } from "../src/app-update/source-checkout.js";
 import {
   createGitCheckout,
@@ -222,7 +224,10 @@ describe("source pnpm handoff", () => {
     const script = "tools/pnpm.cjs";
     function useScript(body: string, relative = false) {
       writeRepoFile(checkout, script, probe + body);
-      vi.stubEnv("npm_execpath", relative ? script : join(checkout, script));
+      const path = join(checkout, script);
+      vi.stubEnv("npm_execpath", relative ? script : path);
+      expect(process.env.npm_execpath).toBe(relative ? script : path);
+      expect(resolveSourcePackageManager(checkout).args).toEqual([path]);
     }
 
     async function apply(ready: boolean, cancel?: ProcessLifeline) {
@@ -364,6 +369,110 @@ describe("source pnpm handoff", () => {
       await apply(expected === "2.0.0");
     },
   );
+
+  it.each(["uppercase", "duplicate"])(
+    "normalizes Windows npm_execpath before launching a script (%s keys)",
+    (keys) => {
+      const checkout = scratchDir();
+      const script = "tools/pnpm.cjs";
+      vi.stubEnv("npm_execpath", script);
+      const platform = Object.getOwnPropertyDescriptor(process, "platform");
+      const copy = vi
+        .spyOn(processUtils.hostToolchain, "environment")
+        .mockReturnValueOnce(
+          keys === "uppercase"
+            ? { NPM_EXECPATH: process.env.npm_execpath, Node_Env: "test" }
+            : {
+                NPM_EXECPATH: "pnpm-old",
+                npm_execpath: process.env.npm_execpath,
+              },
+        );
+      try {
+        Object.defineProperty(process, "platform", { value: "win32" });
+        const manager = resolveSourcePackageManager(checkout);
+        const file = join(checkout, script);
+        expect(manager.command).toBe(process.execPath);
+        expect(manager.args).toEqual([file]);
+        expect(manager.env).toEqual({ npm_execpath: file });
+      } finally {
+        if (platform) Object.defineProperty(process, "platform", platform);
+        copy.mockRestore();
+      }
+    },
+  );
+
+  it.each(["appears", "disappears", "named shim"])(
+    "resolves pnpm at install time: %s",
+    async (scenario) => {
+      const named = scenario === "named shim";
+      const { apply, checkout, root, probe } = await sourceUpdate(!named);
+      const preferred = join(root, "preferred");
+      const fallback = join(root, "fallback");
+      const installed = join(root, "installed");
+      const executable = named ? "pnpm-shim" : "pnpm";
+      function writeManager(dir: string, version: string) {
+        mkdirSync(dir);
+        const file = join(dir, executable);
+        const windows = process.platform === "win32";
+        if (windows) {
+          writeFileSync(
+            file + ".cmd",
+            `@"${process.execPath}" "%~dp0manager.cjs" %*\r\n`,
+          );
+        }
+        writeFileSync(
+          windows ? join(dir, "manager.cjs") : file,
+          `#!${process.execPath}
+          if (process.argv[2] === "--version") {
+            ${probe}
+            console.log("${version}");
+          } else if (process.argv.slice(2).join(" ") === "install --frozen-lockfile") {
+            require("node:fs").writeFileSync(${JSON.stringify(installed)}, ${JSON.stringify(file)});
+          } else process.exit(1);
+        `,
+          { mode: 0o755 },
+        );
+      }
+      writeManager(fallback, scenario === "appears" ? "1.0.0" : "2.0.0");
+      if (scenario === "disappears") writeManager(preferred, "1.0.0");
+      vi.stubEnv("npm_execpath", executable);
+      const expected = join(
+        scenario === "appears" ? preferred : fallback,
+        executable,
+      );
+      vi.stubEnv(
+        "PATH",
+        [preferred, fallback, process.env.PATH].join(delimiter),
+      );
+      const shim = vi
+        .spyOn(sourceShim, "runSourceShim")
+        .mockImplementation(async ({ installDependencies }) => {
+          if (scenario === "appears") writeManager(preferred, "2.0.0");
+          if (scenario === "disappears") rmSync(preferred, { recursive: true });
+          expect(resolveSourcePackageManager(checkout).command).toBe(
+            process.platform === "win32" ? expected + ".cmd" : expected,
+          );
+          await apply(true);
+          await installDependencies();
+          return 0;
+        });
+      onTestFinished(() => shim.mockRestore());
+      await runSourceAppUpdateShim({
+        repoRoot: checkout,
+        cliArgs: ["--data-dir", join(root, "shim-data")],
+        launcherArgs: [],
+        prepareRuntime: async () => undefined,
+      });
+      expect(readFileSync(installed, "utf8")).toBe(expected);
+    },
+  );
+
+  it("does not fall back to pnpm for a missing named shim", () => {
+    vi.stubEnv("npm_execpath", "pnpm-missing-fixture");
+    expect(() => resolveSourcePackageManager(scratchDir())).toThrow(
+      /pnpm-missing-fixture/u,
+    );
+  });
 
   const hangingManager = `
     process.on("SIGTERM", () => process.exit(0));

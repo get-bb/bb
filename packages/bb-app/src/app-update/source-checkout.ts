@@ -232,8 +232,17 @@ export async function inspectSourceCheckout(
 }
 
 export function resolveSourcePackageManager(repoRoot: string) {
-  const env = hostToolchain.environment();
+  const env = hostToolchain.environment(process.env);
   delete env.NODE_ENV;
+  if (process.platform === "win32") {
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === "NODE_ENV") delete env[key];
+      if (key !== "npm_execpath" && key.toLowerCase() === "npm_execpath") {
+        env.npm_execpath ??= env[key];
+        delete env[key];
+      }
+    }
+  }
   if (env.PATH) {
     env.PATH = env.PATH.split(delimiter)
       .map((entry) => {
@@ -246,15 +255,16 @@ export function resolveSourcePackageManager(repoRoot: string) {
       .join(delimiter);
   }
   const execPath = toOptionalString(env.npm_execpath);
-  if (execPath?.includes("pnpm") && execPath !== "pnpm") {
-    const file = resolve(repoRoot, execPath);
-    env.npm_execpath = file;
-    return /\.[cm]?js$/u.test(file)
-      ? { args: [file], command: process.execPath, env }
-      : { args: [], command: file, env };
-  }
-  const command = hostToolchain.resolve("pnpm", { cwd: repoRoot, env });
-  return { args: [], command, env };
+  const pnpm = execPath?.toLowerCase().includes("pnpm") ? execPath : "pnpm";
+  const script = /\.[cm]?js$/iu.test(pnpm);
+  const file = script
+    ? resolve(repoRoot, pnpm)
+    : hostToolchain.resolve(pnpm, { cwd: repoRoot, env });
+  if (file === null) throw new Error(`Could not find ${pnpm} on PATH.`);
+  if (execPath === pnpm) env.npm_execpath = file;
+  return script
+    ? { args: [file], command: process.execPath, env }
+    : { args: [], command: file, env };
 }
 
 const manifestSchema = z.object({ packageManager: z.string().optional() });
@@ -292,8 +302,6 @@ export async function checkSourcePackageManager(
       JSON.stringify({ packageManager: pin }),
     );
     const manager = resolveSourcePackageManager(args.repoRoot);
-    if (manager.command === null)
-      throw new Error("Could not find pnpm on PATH.");
     const { stdout } = await execPortableFile(
       manager.command,
       [...manager.args, "--version"],

@@ -4128,14 +4128,14 @@ export async function runSourceAppUpdateShim(
     options: parsedArgs.options,
     serverUrlMode: "local",
   });
-  const packageManager = resolveSourcePackageManager(args.repoRoot);
   return runSourceShim({
     dataDir: runtime.context.dataDir,
     installDependencies: async () => {
       log(dim("●"), "Installing dependencies");
+      const packageManager = resolveSourcePackageManager(args.repoRoot);
       await runCheckedCommand(runCommand, "pnpm install", {
         args: [...packageManager.args, "install", "--frozen-lockfile"],
-        command: packageManager.command ?? "pnpm",
+        command: packageManager.command,
         cwd: args.repoRoot,
         env: packageManager.env,
         onLine: (line) => process.stdout.write(`  ${dim(line)}\n`),
