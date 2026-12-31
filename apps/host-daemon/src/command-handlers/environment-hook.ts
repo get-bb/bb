@@ -148,7 +148,10 @@ export async function inspectEnvironmentCleanup(
   command: CommandOf<"environment.inspect_cleanup">,
   options: CommandDispatchOptions,
 ) {
-  const inspection = await inspectWorkspaceProcesses(command.path);
+  const inspection = await inspectWorkspaceProcesses(
+    command.path,
+    options.logger,
+  );
   const active =
     options.runtimeManager.hasPendingEnvironmentProvision(
       command.environmentId,

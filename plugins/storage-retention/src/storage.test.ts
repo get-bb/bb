@@ -3438,7 +3438,7 @@ it("recovers interrupted checkouts without uncommitted changes and explains the 
         {
           environmentId: "env_old_daemon",
           message:
-            "Kept because this machine’s BB can’t check for running programs yet; update BB on this machine",
+            "Kept because BB could not check this folder for running programs",
         },
         {
           environmentId: "env_raced",

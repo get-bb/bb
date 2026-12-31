@@ -13,7 +13,7 @@ export function describeLeftoverCleanup(
     case "processesRunning":
       return "Kept because a program is still running in this folder";
     case "recoveryUnsupported":
-      return "Kept because this machine’s BB can’t check for running programs yet; update BB on this machine";
+      return "Kept because BB could not check this folder for running programs";
     case "failed":
       return cleanup.message;
   }

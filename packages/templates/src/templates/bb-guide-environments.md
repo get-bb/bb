@@ -153,7 +153,7 @@ Making your repo work with bb:
                                           bb environment cleanup <id> --recover instead
   bb environment cleanup <id>             Remove an unused provider-managed environment now
     --recover                             After inspection, acknowledge interrupted hooks and
-                                          retry failed cleanup (Linux and macOS same-user process guard)
+                                          retry failed cleanup (Windows, Linux and macOS)
   bb environment show <id>                Show environment details (path, branch, status, lifecycle, retirement deadline and teardown attempts)
   bb environment repos <id>               List the git repositories of a ready environment:
                                           its main folder, its extra folders, and repos found
@@ -208,11 +208,17 @@ Making your repo work with bb:
   setup without a recorded hook operation. A teardown hook that never started
   still runs. A daemon reboot alone never proves a detached hook has stopped.
 
-  Recovery requires a Linux or macOS host. It refuses while a setup/hook is
-  still active, while any process owned by the daemon UID has its cwd or a
-  mapped file path under the folder, or while any such process cannot be
-  inspected. Linux reads `/proc`; macOS uses `lsof` and refuses recovery if
-  `lsof` is missing or fails. An uninspectable setuid process that runs under
+  Recovery refuses while setup or a hook is still active, or if the host
+  cannot complete process inspection. On Windows, bb uses Windows PowerShell
+  to ask the local NTFS volume which processes have the folder or its contents
+  open or mapped into memory. This includes working directories and can include
+  other users. A missing folder on an available local NTFS drive passes this check.
+  Reparse points and scans that take longer than 25 seconds block recovery.
+
+  On Linux and macOS, recovery refuses while any process owned by the daemon
+  UID has its cwd or a mapped file path under the folder, or while any such
+  process cannot be inspected. Linux reads `/proc`. macOS uses `lsof` and
+  refuses recovery if `lsof` is missing or fails. An uninspectable setuid process that runs under
   another effective UID, such as the `login` process behind each macOS
   terminal tab or `fusermount3` on Linux, counts as another user's process.
   On Linux, an uninspectable process in the daemon's own mount namespace, such
@@ -224,8 +230,7 @@ Making your repo work with bb:
   folder or a parent directory. The guard compares paths,
   including deleted paths, rather than shared inode identity. It does not kill
   processes. Processes owned by other users require separate inspection before
-  recovery. Stop or move your own processes using the folder first. Windows
-  hosts and unavailable daemons refuse recovery.
+  recovery. Stop or move your own processes using the folder first.
   Existing cleanup callers can use the additive `recover` option on
   `sdk.environments.experimental_cleanup({ environmentId, recover: true })`.
   Inspect `bb environment show <id>` after recovery to confirm removal.

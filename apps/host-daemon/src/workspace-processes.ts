@@ -2,6 +2,8 @@ import { mapFilesConcurrently } from "@bb/file-transfer";
 import { execHostFileCallback } from "@bb/process-utils";
 import { readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import type { HostDaemonLogger } from "./logger.js";
+import { windowsWorkspacePids } from "./workspace-processes-windows.js";
 
 function missing(error: unknown): boolean {
   return (
@@ -42,7 +44,20 @@ function unsupported(): WorkspaceProcessInspection {
 
 export async function inspectWorkspaceProcesses(
   workspacePath: string,
+  logger?: Pick<HostDaemonLogger, "warn">,
 ): Promise<WorkspaceProcessInspection> {
+  if (process.platform === "win32") {
+    try {
+      const pids = await windowsWorkspacePids(workspacePath);
+      return { supported: true, pids, unreadablePids: [] };
+    } catch (error) {
+      logger?.warn(
+        { workspacePath, error },
+        "Windows workspace process inspection failed",
+      );
+      return unsupported();
+    }
+  }
   if (process.getuid === undefined) return unsupported();
   if (process.platform === "linux")
     return inspectLinux(workspacePath, process.getuid());

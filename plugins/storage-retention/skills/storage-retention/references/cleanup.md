@@ -4,6 +4,7 @@
 
 - Thread files
 - Dev instances
+- Interrupted worktree cleanup
 - Worktrees made outside bb
 - Report fields
 - Queue and background jobs
@@ -41,6 +42,14 @@
 - Leftover `.bb-trash-*` folders in `~/.bb-dev` are removed too.
 
 A missing checkout is a hint, not proof that nobody needs the data.
+
+## Interrupted worktree cleanup
+
+`retry-worktree-cleanup` keeps a checkout if bb cannot check it for running
+programs. On Windows the check needs Windows PowerShell and a local NTFS volume.
+Open folders, open files and memory-mapped files block recovery. Close the
+programs using the checkout before retrying. The check also refuses reparse
+points and stops after 25 seconds.
 
 ## Worktrees made outside bb
 
