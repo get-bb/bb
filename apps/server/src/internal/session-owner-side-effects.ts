@@ -2,6 +2,7 @@ import {
   closeSession,
   getSessionById,
   listActiveHostThreads,
+  listActiveProviderPendingInteractionsForHost,
   listHostThreadIdsWithInterruptiblePendingInteractions,
   type HostDaemonSessionRow,
 } from "@bb/db";
@@ -124,7 +125,7 @@ export async function handleHostSessionOpened(
       hostId: args.hostId,
       reason: DAEMON_RESTARTED_ENVIRONMENT_PROVISIONING_REASON,
     });
-    interruptPendingInteractionsForHostThreads(deps, {
+    interruptHostProviderRequests(deps, {
       hostId: args.hostId,
       reason: DAEMON_RESTARTED_PENDING_INTERACTION_REASON,
     });
@@ -270,8 +271,10 @@ export function settleRemovedHostWork(
   deps: Omit<DaemonSocketClosedDeps, "sharedPorts">,
   args: { hostId: string },
 ): void {
-  interruptPendingInteractionsForHostThreads(deps, {
-    hostId: args.hostId,
+  deps.pendingInteractions.interruptPendingInteractionsForThreadIds({
+    threadIds: listHostThreadIdsWithInterruptiblePendingInteractions(deps.db, {
+      hostId: args.hostId,
+    }),
     reason: "The machine was removed",
   });
   interruptEnvironmentProvisioningForHost(deps, {
@@ -321,7 +324,7 @@ function settleLostHostWork(
   deps: LostHostWorkDeps,
   args: { hostId: string },
 ): void {
-  interruptPendingInteractionsForHostThreads(deps, {
+  interruptHostProviderRequests(deps, {
     hostId: args.hostId,
     reason: DAEMON_DISCONNECTED_PENDING_INTERACTION_REASON,
   });
@@ -356,14 +359,24 @@ function notifyHostThreadRuntimeStatusChanged(
   }
 }
 
-function interruptPendingInteractionsForHostThreads(
+function interruptHostProviderRequests(
   deps: Pick<AppDeps, "db" | "pendingInteractions">,
   args: { hostId: string; reason: string },
 ): void {
-  deps.pendingInteractions.interruptPendingInteractionsForThreadIds({
-    threadIds: listHostThreadIdsWithInterruptiblePendingInteractions(deps.db, {
-      hostId: args.hostId,
-    }),
-    reason: args.reason,
-  });
+  const threadsByProvider = new Map<string, Set<string>>();
+  for (const request of listActiveProviderPendingInteractionsForHost(deps.db, {
+    hostId: args.hostId,
+  })) {
+    if (request.status !== "pending" || request.providerId === null) continue;
+    const ids = threadsByProvider.get(request.providerId) ?? new Set<string>();
+    ids.add(request.threadId);
+    threadsByProvider.set(request.providerId, ids);
+  }
+  for (const [providerId, ids] of threadsByProvider) {
+    deps.pendingInteractions.interruptPendingInteractionsForThreads({
+      providerId,
+      threadIds: [...ids],
+      reason: args.reason,
+    });
+  }
 }
