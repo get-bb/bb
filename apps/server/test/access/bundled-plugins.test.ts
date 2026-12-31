@@ -17,6 +17,7 @@ const ownerOnly = {
     "bb--bots",
     "bb--dots",
     "bb--harness",
+    "bb--mcp",
     "bb--mcp-gateway",
     "bb--provider-usage/usage",
     "bb--storage-retention",
