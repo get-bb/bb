@@ -296,10 +296,14 @@ export function translateClaudeTaskMessage(
     ) {
       return [];
     }
-    const generation = existing ? existing.generation + 1 : 1;
-    if (args.turnStartSuppressed) {
+    const restartsSettledTask =
+      existing !== undefined &&
+      message.tool_use_id !== undefined &&
+      message.tool_use_id !== existing.toolUseId;
+    if (args.turnStartSuppressed && !restartsSettledTask) {
       return [];
     }
+    const generation = existing ? existing.generation + 1 : 1;
     const foreground = message.is_backgrounded === false;
     const task: ClaudeTrackedTask = {
       taskId: message.task_id,

@@ -1284,6 +1284,80 @@ describe("claude-code background task translation", () => {
     );
   });
 
+  it("tracks a fresh top-level delegation after failure but ignores draining child calls", () => {
+    const harness = createClaudeDeltaHarness();
+    const context = { threadId: "bb-thread-1" };
+    const task = loadFixture("task-started-subagent.json");
+    const spawn = spawningToolUseFor(task);
+    harness.acceptInput("creq_23456789af", context.threadId);
+    const failed = harness.translate(
+      { type: "result", subtype: "success", is_error: true },
+      context,
+    );
+    expect(failed).toContainEqual(
+      expect.objectContaining({ type: "turn/completed", status: "failed" }),
+    );
+
+    expect(
+      harness.translate(
+        {
+          type: "assistant",
+          message: { content: [{ type: "text", text: "late" }] },
+        },
+        context,
+      ),
+    ).toEqual([]);
+    expect(
+      harness.translate(spawn, { ...context, parentToolCallId: "old-agent" }),
+    ).toEqual([]);
+    expect(harness.translate(task, context)).toEqual([]);
+
+    expect(harness.translate(spawn, context)).toContainEqual(
+      expect.objectContaining({
+        type: "turn/started",
+        scope: turnScope(TURN_2),
+      }),
+    );
+    const started = collectTaskEvents(harness.translate(task, context));
+    expect(started).toMatchObject([
+      {
+        type: "item/started",
+        item: { status: "pending", taskStatus: "running" },
+      },
+    ]);
+    const completed = harness.translate(
+      loadFixture("task-notification-subagent.json"),
+      context,
+    );
+    expect(collectTaskEvents(completed)).toMatchObject([
+      {
+        type: "item/backgroundTask/completed",
+        item: { id: backgroundTaskItem(started[0]!).id },
+      },
+    ]);
+  });
+
+  it("tracks a settled agent restarting under a new tool ID after failure", () => {
+    const harness = createClaudeDeltaHarness();
+    const context = { threadId: "bb-thread-1" };
+    const task = loadFixture("task-started-subagent.json");
+    harness.translate(spawningToolUseFor(task), context);
+    const first = collectTaskEvents(harness.translate(task, context));
+    harness.translate({ type: "result", subtype: "error" }, context);
+    harness.translate(loadFixture("task-notification-subagent.json"), context);
+
+    expect(harness.translate(task, context)).toEqual([]);
+    const restarted = collectTaskEvents(
+      harness.translate({ ...task, tool_use_id: "resume" }, context),
+    );
+    expect(restarted).toMatchObject([
+      { type: "item/started", item: { status: "pending" } },
+    ]);
+    expect(backgroundTaskItem(restarted[0]!).id).not.toBe(
+      backgroundTaskItem(first[0]!).id,
+    );
+  });
+
   it("closes a failed result even while a background agent is open", () => {
     const harness = createClaudeDeltaHarness();
     const context = { threadId: "bb-thread-1" };
