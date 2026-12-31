@@ -93,6 +93,18 @@ describe("ActivityMotion", () => {
     expect(element.className).not.toMatch(/bb-motion/);
   });
 
+  it("puts each animation that starts in phase with the others", () => {
+    const { container } = render(
+      <ActivityMotion motion="spin" icon="Spinner" />,
+    );
+    const element = motionElement(container);
+    const animation = { startTime: 1234 };
+    element.getAnimations = () => [animation as unknown as Animation];
+
+    element.dispatchEvent(new Event("animationstart"));
+    expect(animation.startTime).toBe(0);
+  });
+
   it("stops observing on unmount", () => {
     const { container, unmount } = render(
       <ActivityMotion motion="shine">Working</ActivityMotion>,

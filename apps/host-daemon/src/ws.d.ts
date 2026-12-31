@@ -26,6 +26,9 @@ declare module "ws" {
     static readonly OPEN: number;
     readonly readyState: number;
     readonly bufferedAmount: number;
+    readonly isPaused: boolean;
+    pause(): void;
+    resume(): void;
     readonly protocol: string;
     send(
       data: string | Buffer | Uint8Array,

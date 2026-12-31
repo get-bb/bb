@@ -227,6 +227,7 @@ export type ExclusivePickKey =
   | "sidebar.navigationProvider"
   | "diff.provider"
   | "sourceCode.provider"
+  | "terminal.provider"
   | "threadHeader.titleProvider"
   | "threadRail.outlineProvider";
 

@@ -622,6 +622,30 @@ describe("machine selection", () => {
     );
   });
 
+  it("counts other threads' sandboxes instead of listing them for an unknown selector", () => {
+    vi.stubEnv("BB_THREAD_ID", "thr_mine");
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const sandbox = (id: string, ownerThreadId: string | null): Host => ({
+      ...hosts[0],
+      id,
+      name: id,
+      type: "ephemeral",
+      ownerThreadId,
+    });
+    const all = [
+      hosts[0],
+      sandbox("mine", "thr_mine"),
+      sandbox("other-1", "thr_other"),
+      sandbox("other-2", null),
+    ];
+    expect(() => resolveMachineId(all, "desktop")).toThrow(
+      "Machine 'desktop' was not found. Available machines: workstation (host-primary), mine (mine). Not listed: 2 sandboxes; run `bb machine list --all` to see every machine.",
+    );
+    expect(resolveMachineId(all, "other-1")).toBe("other-1");
+  });
+
   it("lists available machines for an unknown selector", () => {
     expect(() => resolveMachineId(hosts, "desktop")).toThrow(
       "Machine 'desktop' was not found. Available machines: workstation (host-primary), laptop (host-remote).",

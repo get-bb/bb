@@ -6,7 +6,6 @@ import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import Loading03Icon from "@hugeicons/core-free-icons/Loading03Icon";
 import ViewIcon from "@hugeicons/core-free-icons/ViewIcon";
 import ViewOffSlashIcon from "@hugeicons/core-free-icons/ViewOffSlashIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -205,9 +204,12 @@ function SecretRequestInteraction({
           disabled={busy}
         >
           {pendingAction === "submit" ? (
-            <ActivityMotion motion="spin" className="inline-flex" aria-hidden>
-              <HugeiconsIcon icon={Loading03Icon} className="size-3" />
-            </ActivityMotion>
+            <ActivityMotion
+              motion="spin"
+              icon="Spinner"
+              iconClassName="size-3"
+              aria-hidden
+            />
           ) : null}
           Add secrets
         </Button>

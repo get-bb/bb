@@ -30,8 +30,8 @@ import { ProvenancePill } from "./ProvenancePill";
 import { SkillDetailView } from "./SkillDetailView";
 import { skillScopeLabel } from "./skill-taxonomy";
 import type { ProviderInfo } from "@bb/domain";
-import { ProviderIcon } from "@get-bb/plugin/experimental-ui";
-import type { MarkdownProps } from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type MarkdownProps } from "@get-bb/plugin/ui";
 
 type ResourceProviderFilter =
   | "owner:bb"
@@ -165,7 +165,7 @@ export function ProviderLogo({
   className?: string;
 }) {
   return (
-    <ProviderIcon
+    <Ui.ProviderIcon
       providerKind="agent"
       provider={provider ?? { id: providerId }}
       className={className}
@@ -308,20 +308,6 @@ function skillMutationDisabledReason(
   return `Bundled with ${providerLabel(soleProvider(skill), providerRoster)}`;
 }
 
-const SKILLS_BROWSE_DESCRIPTION = (
-  <>
-    Trending agent skills from{" "}
-    <a
-      href="https://skills.sh"
-      target="_blank"
-      rel="noreferrer"
-      className="rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-    >
-      skills.sh
-    </a>
-    . Install one and every agent you use in bb can run it.
-  </>
-);
 const SKILLS_LIBRARY_DESCRIPTION =
   "The skills on this bb host — yours, your providers', and those bundled with plugins. They work with every agent you use in bb.";
 
@@ -393,8 +379,6 @@ interface SkillsOverviewProps {
   isLoading: boolean;
   hasError: boolean;
   query?: string;
-  activeMode?: SkillsCollectionMode;
-  browseContent?: ReactNode;
   onCreateSkill: (prompt?: string) => void;
   onSelectSkill: (skill: SkillSummary) => void;
   onPrefetchSkill?: (skill: SkillSummary) => void;
@@ -402,16 +386,12 @@ interface SkillsOverviewProps {
   onRetry?: () => void;
 }
 
-type SkillsCollectionMode = "library" | "browse";
-
 export function SkillsOverview({
   skills,
   providerRoster,
   isLoading,
   hasError,
   query = "",
-  activeMode = "library",
-  browseContent,
   onCreateSkill,
   onSelectSkill,
   onPrefetchSkill,
@@ -606,75 +586,67 @@ export function SkillsOverview({
   return (
     <ResourceCollectionPage
       id="skills-collection"
-      description={
-        activeMode === "browse"
-          ? SKILLS_BROWSE_DESCRIPTION
-          : SKILLS_LIBRARY_DESCRIPTION
-      }
+      description={SKILLS_LIBRARY_DESCRIPTION}
       bandClassName={TOOLS_PAGE_BAND_CLASSES}
     >
-      {activeMode === "browse" ? (
-        browseContent
-      ) : (
-        <ResourceCollectionViewport
-          scrollId="skills-library-results"
-          viewportRef={setLibraryViewport}
-          bandClassName={TOOLS_PAGE_BAND_CLASSES}
-          toolbar={
-            <ResourceToolbar
-              searchValue={query}
-              searchPlaceholder="Search skills"
-              onSearchChange={onQueryChange}
-              action={<CreateSkillButton onCreate={onCreateSkill} />}
-              controls={
-                <>
-                  <ResourceFilterMenu
-                    compact
-                    groups={[
-                      {
-                        id: "type",
-                        label: "Type",
-                        options: SOURCE_FILTER_OPTIONS,
-                        selectedValues: sourceFilters,
-                        onChange: (values) =>
-                          setSourceFilters(
-                            values.filter(isResourceSkillSourceFilter),
-                          ),
-                      },
-                      {
-                        id: "provider",
-                        label: "Provider",
-                        options: providerOptions,
-                        selectedValues: providerFilters,
-                        onChange: (values) =>
-                          setProviderFilters(
-                            values.filter(isResourceProviderFilter),
-                          ),
-                      },
-                    ]}
-                  />
-                  <ResourceSortMenu
-                    value={sortMode}
-                    direction={sortDirection}
-                    compact
-                    options={[
-                      {
-                        id: "provider",
-                        label: "Provider",
-                        disabled: providerBucketCount <= 1,
-                      },
-                      { id: "alpha", label: "Skill name" },
-                    ]}
-                    onChange={handleSortChange}
-                  />
-                </>
-              }
-            />
-          }
-        >
-          <div className={TOOLS_PAGE_BAND_CLASSES}>{libraryBody}</div>
-        </ResourceCollectionViewport>
-      )}
+      <ResourceCollectionViewport
+        scrollId="skills-library-results"
+        viewportRef={setLibraryViewport}
+        bandClassName={TOOLS_PAGE_BAND_CLASSES}
+        toolbar={
+          <ResourceToolbar
+            searchValue={query}
+            searchPlaceholder="Search skills"
+            onSearchChange={onQueryChange}
+            action={<CreateSkillButton onCreate={onCreateSkill} />}
+            controls={
+              <>
+                <ResourceFilterMenu
+                  compact
+                  groups={[
+                    {
+                      id: "type",
+                      label: "Type",
+                      options: SOURCE_FILTER_OPTIONS,
+                      selectedValues: sourceFilters,
+                      onChange: (values) =>
+                        setSourceFilters(
+                          values.filter(isResourceSkillSourceFilter),
+                        ),
+                    },
+                    {
+                      id: "provider",
+                      label: "Provider",
+                      options: providerOptions,
+                      selectedValues: providerFilters,
+                      onChange: (values) =>
+                        setProviderFilters(
+                          values.filter(isResourceProviderFilter),
+                        ),
+                    },
+                  ]}
+                />
+                <ResourceSortMenu
+                  value={sortMode}
+                  direction={sortDirection}
+                  compact
+                  options={[
+                    {
+                      id: "provider",
+                      label: "Provider",
+                      disabled: providerBucketCount <= 1,
+                    },
+                    { id: "alpha", label: "Skill name" },
+                  ]}
+                  onChange={handleSortChange}
+                />
+              </>
+            }
+          />
+        }
+      >
+        <div className={TOOLS_PAGE_BAND_CLASSES}>{libraryBody}</div>
+      </ResourceCollectionViewport>
     </ResourceCollectionPage>
   );
 }
@@ -692,7 +664,7 @@ interface SkillDetailDialogViewProps {
   canDelete: boolean;
   canOpenInEditor: boolean;
   isDeleting: boolean;
-  markdownDocument?: MarkdownProps["experimental_document"];
+  markdownDocument?: MarkdownProps["document"];
   onEdit: () => void;
   onRetry: () => void;
   onDelete: () => void;

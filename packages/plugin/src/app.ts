@@ -1,5 +1,4 @@
 import {
-  createElement,
   useCallback,
   useEffect,
   useMemo,
@@ -21,35 +20,55 @@ import type {
   Injected,
   Live,
   Observable,
-  On,
+  OnInApp,
   Service,
   Slot,
 } from "./contract.js";
 import { checkEntry } from "./entry.js";
+import { drawOutlet, runtime, useScope } from "./scope.js";
 
 export type AppContext<
   D extends readonly Service[] = readonly [],
   P extends readonly Service[] = readonly [],
+  O extends readonly Service[] = readonly [],
 > = Injected<D, "app"> & {
   readonly pluginId: string;
   /** Ends when this version of the app entry is replaced or removed. */
   readonly signal: AbortSignal;
   readonly log: Pick<Console, "debug" | "info" | "warn" | "error">;
-  readonly on: On<D>;
-  /** Provide a service with `local` members. A service with only slots needs no call. */
+  /** Listen to an event of a plugin. For a value of bb, use `useObserve`. */
+  readonly on: OnInApp<D>;
+  /** The same as `on`, but only for the first time. */
+  readonly once: OnInApp<D>;
+  /**
+   * Provide a service with `local` members. A service with only slots needs no
+   * call. The result is the service as others see it, so that this entry can add
+   * to its own slots.
+   */
   provide<T extends P[number]>(
     service: T,
     implementation: Implementation<NoInfer<T>>,
-  ): void;
+  ): Client<T, "app">;
   /** Start work once this version is live, and clean it up when it is replaced. */
   effect(start: () => Cleanup | void): void;
+  /**
+   * Use services from `optional`. The setup runs when all of them are available.
+   * When one of them comes or goes, bb applies this entry again.
+   */
+  inject<const E extends readonly O[number][]>(
+    services: E,
+    setup: (child: AppChildContext<E>) => Cleanup | void,
+  ): void;
 };
+export type AppChildContext<D extends readonly Service[]> = Injected<D, "app"> &
+  Pick<AppContext<D>, "signal" | "on" | "once" | "effect">;
 
 type OnApp<S> = S extends Service<string, infer _M, "app"> ? S : never;
-export interface AppPlugin extends PluginAppDefinition {
+export interface AppPlugin {
   readonly apiVersion: "plugin.1";
   readonly runtime: "app";
   readonly inject: readonly Service[];
+  readonly optional: readonly Service[];
   readonly provides: readonly Service[];
   apply(ctx: unknown): void;
 }
@@ -58,28 +77,33 @@ export interface AppPlugin extends PluginAppDefinition {
 export function definePlugin<
   const D extends readonly Service[] = readonly [],
   const P extends readonly Service[] = readonly [],
+  const O extends readonly Service[] = readonly [],
 >(definition: {
   /**
-   * Services this entry uses. An app entry never waits: a call to a service that
-   * is missing fails, and a state that is missing reports an error.
+   * Services this entry needs. It waits until all of them are available, and
+   * stops when one goes away. bb's own services are always there.
    */
   inject?: D;
+  /** Services this entry uses when they are available. Read them with `ctx.inject`. */
+  optional?: O;
   /** Services with slots or local members that this entry owns. */
   provides?: P & { readonly [K in keyof P]: OnApp<P[K]> };
-  apply(ctx: AppContext<D, P>): void;
+  apply(ctx: AppContext<D, P, O>): void;
 }): AppPlugin {
-  const { inject, provides } = checkEntry("app", definition);
-  return Object.freeze({
+  const { inject, optional, provides } = checkEntry("app", definition);
+  const entry = {
     __bbPluginApp: true as const,
     apiVersion: "plugin.1",
     runtime: "app",
     inject,
+    optional,
     provides,
     apply: definition.apply as unknown as AppPlugin["apply"],
     setup() {
       throw new Error("This plugin needs a newer version of bb");
     },
-  });
+  } satisfies PluginAppDefinition & AppPlugin;
+  return Object.freeze(entry);
 }
 
 interface Remote {
@@ -92,65 +116,6 @@ interface Remote {
   pack(args: readonly unknown[]): unknown;
   unpack(packed: unknown): unknown[];
 }
-interface Mutation {
-  mutate(packed: unknown): Promise<unknown>;
-  readonly pendingInputs: readonly unknown[];
-  readonly error: Error | null;
-  reset(): void;
-}
-interface Runtime {
-  useAppContext?: () => object | undefined;
-  pluginSdkApp?: {
-    experimental_useRpcMutation(options: {
-      pluginId: string;
-      contract: object;
-      method: string;
-      optimistic(
-        packed: unknown,
-        cache: {
-          update(
-            method: string,
-            input: unknown,
-            next: (current: unknown) => unknown,
-          ): void;
-          updateKey(
-            method: string,
-            key: string,
-            next: (current: unknown) => unknown,
-          ): void;
-        },
-      ): void;
-    }): Mutation;
-    experimental_useRpcKeyedQuery(options: {
-      pluginId: string;
-      contract: object;
-      method: string;
-      keys: readonly string[];
-      select?(entries: object): unknown;
-    }): {
-      readonly data: unknown;
-      readonly error: Error | null;
-      readonly isLoading: boolean;
-      readonly isFetching: boolean;
-    };
-    experimental_useRpcRefresh(only?: object): {
-      refresh(read?: object): Promise<void>;
-      isRefreshing: boolean;
-    };
-  };
-}
-interface ViewScope {
-  on?(name: string, listener: (payload: never) => void): () => void;
-  service?(service: Service): unknown;
-  Outlet?: (props: {
-    service: Service;
-    slot: string;
-    props: object;
-    children?: ReactNode;
-  }) => ReactElement | null;
-}
-const runtime = () =>
-  (globalThis as { __bbPluginRuntime?: Runtime }).__bbPluginRuntime;
 const remoteKey = Symbol.for("bb.plugin.remote");
 // A refresh button passes its event to the handler.
 const isRemote = (value: unknown) =>
@@ -161,20 +126,28 @@ function remoteOf(target: unknown): Remote {
     throw new TypeError("Expected a method or a state of a plugin's service");
   return remote as Remote;
 }
-function useScope(): ViewScope {
-  const scope = runtime()?.useAppContext?.();
-  if (!scope)
-    throw new Error("Use plugin hooks inside a component that bb renders");
-  return scope;
-}
-
-/** The service inside a component. List it in this entry's `inject` or `provides`. */
+/**
+ * The service inside a component. List it in this entry's `inject` or `provides`,
+ * or in `optional` for a component that `ctx.inject` adds.
+ */
 export function useService<S extends Service>(service: S): Client<S, "app"> {
   const scope = useScope();
   return useMemo(() => {
     if (!scope.service)
       throw new Error("This plugin's app entry does not use @get-bb/plugin");
     return scope.service(service) as Client<S, "app">;
+  }, [scope, service]);
+}
+
+/** A service from this entry's `optional` inside a component, or undefined while it is not available. */
+export function useOptionalService<S extends Service>(
+  service: S,
+): Client<S, "app"> | undefined {
+  const scope = useScope();
+  return useMemo(() => {
+    if (!scope.optionalService)
+      throw new Error("This plugin needs a newer version of bb");
+    return scope.optionalService(service) as Client<S, "app"> | undefined;
   }, [scope, service]);
 }
 
@@ -300,12 +273,17 @@ export function useMutation<F extends ServiceCall>(
   return { run, pending, error, reset };
 }
 
+const noState = { pluginId: "bb", method: "none", contract: {} };
+const noKeys: readonly string[] = [];
 /**
  * Follow a state with `keyTags`, one key at a time. When `keys` changes, bb reads
  * only the new ones, and the others keep their values.
  */
 export function useObserveKeys<T, Selected = Readonly<Record<string, T>>>(
-  state: (input: { keys: string[] }) => Live<Readonly<Record<string, T>>>,
+  /** Without one, there are no entries. */
+  state:
+    | ((input: { keys: string[] }) => Live<Readonly<Record<string, T>>>)
+    | undefined,
   keys: readonly string[],
   options: {
     /** Take what you show from the entries. The component renders again only when that changes. */
@@ -320,13 +298,13 @@ export function useObserveKeys<T, Selected = Readonly<Record<string, T>>>(
   /** A read of this state is under way, for these keys or for others. */
   readonly refreshing: boolean;
 } {
-  const { pluginId, method, contract } = remoteOf(state);
+  const { pluginId, method, contract } = state ? remoteOf(state) : noState;
   const { data, error, isLoading, isFetching } =
     runtime()!.pluginSdkApp!.experimental_useRpcKeyedQuery({
       pluginId,
       contract,
       method,
-      keys,
+      keys: state ? keys : noKeys,
       ...(options.select && {
         select: options.select as (entries: object) => unknown,
       }),
@@ -391,15 +369,7 @@ export function Outlet<S extends Service, const K extends SlotNames<S>>(
     ? { props?: SlotProps<S, K> }
     : { props: SlotProps<S, K> }),
 ): ReactElement | null {
-  const scope = useScope();
-  if (!scope.Outlet)
-    throw new Error("This plugin's app entry does not use @get-bb/plugin");
-  return createElement(scope.Outlet, {
-    service: props.of,
-    slot: props.slot,
-    props: props.props ?? {},
-    children: props.children,
-  });
+  return drawOutlet(props);
 }
 
 export { experimental_PluginRpcCallError as CallError } from "@get-bb/plugin-sdk/app";

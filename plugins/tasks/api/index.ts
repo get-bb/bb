@@ -1,10 +1,12 @@
-import type { Implementation } from "@get-bb/plugin";
+import type { Client, Implementation } from "@get-bb/plugin";
+import { PullRequestStatus } from "bb-plugin-bb--github-pr-status/contract";
 import { z } from "zod";
 import {
   createTasksStore,
   type Attachment as StoredAttachment,
   type Comment as StoredComment,
   type Task as StoredTask,
+  type TaskThread,
   type TasksStore,
 } from "../db";
 import {
@@ -75,6 +77,7 @@ export interface TasksApiStore {
   projectPrefixExists(prefix: string, excludingProjectId: string): boolean;
   openTaskCount(): number;
   sidebarSummary(): SidebarProjectSummary[];
+  seenThreads(threads: readonly TaskThread[]): Promise<TaskThread[]>;
 }
 
 export function createStore(database: PluginDatabase): TasksApiStore {
@@ -82,6 +85,7 @@ export function createStore(database: PluginDatabase): TasksApiStore {
 
   return {
     tasks,
+    seenThreads: async (threads) => [...threads],
     transaction<T>(operation: () => T): T {
       return database.transaction(operation)();
     },
@@ -494,65 +498,55 @@ interface TaskPullRequestsResult {
   unavailableThreadIds: string[];
 }
 
-const GITHUB_PR_STATUS_PLUGIN_ID = "bb--github-pr-status";
 const PULL_REQUEST_KEYS_PER_READ = 200;
 
-const environmentPullRequestsSchema = z.record(
-  z.string(),
-  z.discriminatedUnion("outcome", [
-    z.object({
-      outcome: z.literal("available"),
-      pullRequest: z.object({
-        url: z.string().url(),
-        number: z.number().int().positive(),
-        title: z.string(),
-        state: z.enum(["open", "draft", "merged", "closed"]),
-        updatedAt: z.string(),
-      }),
-    }),
-    z.object({ outcome: z.literal("absent") }),
-    z.object({ outcome: z.literal("unavailable"), message: z.string() }),
-  ]),
-);
-type EnvironmentPullRequests = z.infer<typeof environmentPullRequestsSchema>;
-
-async function readEnvironmentPullRequests(
-  services: TasksServices,
+type PullRequests = Awaited<
+  ReturnType<Client<typeof PullRequestStatus>["pullRequests"]>
+>;
+type ReadPullRequests = (
   environmentIds: readonly string[],
-): Promise<EnvironmentPullRequests> {
-  const rows: EnvironmentPullRequests = {};
-  for (
-    let start = 0;
-    start < environmentIds.length;
-    start += PULL_REQUEST_KEYS_PER_READ
-  ) {
-    const keys = environmentIds.slice(
-      start,
-      start + PULL_REQUEST_KEYS_PER_READ,
-    );
-    try {
-      Object.assign(
-        rows,
-        await services.plugins.callRpc({
-          pluginId: GITHUB_PR_STATUS_PLUGIN_ID,
-          method: "pullRequests",
-          input: { keys },
-          outputSchema: environmentPullRequestsSchema,
-        }),
+) => Promise<PullRequests>;
+
+function pullRequestReader(services: TasksServices): ReadPullRequests {
+  let status: Client<typeof PullRequestStatus> | null = null;
+  services.inject([PullRequestStatus], ({ bbGithubPrStatus }) => {
+    status = bbGithubPrStatus;
+    return () => {
+      status = null;
+    };
+  });
+  return async (environmentIds) => {
+    const rows: PullRequests = {};
+    for (
+      let start = 0;
+      start < environmentIds.length;
+      start += PULL_REQUEST_KEYS_PER_READ
+    ) {
+      const keys = environmentIds.slice(
+        start,
+        start + PULL_REQUEST_KEYS_PER_READ,
       );
-    } catch (error) {
-      services.log.debug(`pull request lookup failed: ${errorMessage(error)}`);
+      try {
+        Object.assign(rows, await status?.pullRequests({ keys }));
+      } catch (error) {
+        services.log.debug(
+          `pull request lookup failed: ${errorMessage(error)}`,
+        );
+      }
     }
-  }
-  return rows;
+    return rows;
+  };
 }
 
 async function listTaskPullRequests(
   services: TasksServices,
+  readPullRequests: ReadPullRequests,
   store: TasksApiStore,
   taskId: string,
 ): Promise<TaskPullRequestsResult> {
-  const taskThreads = store.tasks.listTaskThreads(taskId);
+  const taskThreads = await store.seenThreads(
+    store.tasks.listTaskThreads(taskId),
+  );
 
   const unavailable = new Set<string>();
   const threadIdsByEnvironment = new Map<string, string[]>();
@@ -575,9 +569,7 @@ async function listTaskPullRequests(
   );
 
   const byUrl = new Map<string, TaskPullRequest>();
-  const rows = await readEnvironmentPullRequests(services, [
-    ...threadIdsByEnvironment.keys(),
-  ]);
+  const rows = await readPullRequests([...threadIdsByEnvironment.keys()]);
   for (const [environmentId, threadIds] of threadIdsByEnvironment) {
     const result = rows[environmentId];
     if (result === undefined || result.outcome === "unavailable") {
@@ -585,7 +577,8 @@ async function listTaskPullRequests(
       continue;
     }
     if (result.outcome === "absent") continue;
-    const { pullRequest } = result;
+    const { url, number, title, state, updatedAt } = result.pullRequest;
+    const pullRequest = { url, number, title, state, updatedAt };
     const existing = byUrl.get(pullRequest.url);
     if (!existing) {
       byUrl.set(pullRequest.url, { ...pullRequest, threadIds: [...threadIds] });
@@ -626,6 +619,7 @@ export function registerHandlers(
   store: TasksApiStore,
 ) {
   const activePullRequestTasks = new Set<string>();
+  const readPullRequests = pullRequestReader(services);
   return {
     createFolder(input) {
       const folder = store.tasks.createFolder(input);
@@ -1036,16 +1030,32 @@ export function registerHandlers(
         throw error;
       }
     },
-    listTaskThreads(input) {
-      return { taskThreads: store.tasks.listTaskThreads(input.taskId) };
+    async listTaskThreads(input) {
+      return {
+        taskThreads: await store.seenThreads(
+          store.tasks.listTaskThreads(input.taskId),
+        ),
+      };
     },
-    listTaskCardMeta(input) {
-      return { cards: store.tasks.listTaskCardMeta(input.projectId ?? null) };
+    async listTaskCardMeta(input) {
+      const cards = store.tasks.listTaskCardMeta(input.projectId ?? null);
+      const seen = new Set(
+        (
+          await store.seenThreads(cards.flatMap((card) => card.activeThreads))
+        ).map(({ id }) => id),
+      );
+      return {
+        cards: cards.map((card) => ({
+          ...card,
+          activeThreads: card.activeThreads.filter(({ id }) => seen.has(id)),
+        })),
+      };
     },
     listTaskPullRequests: {
       async read(input) {
         const result = await listTaskPullRequests(
           services,
+          readPullRequests,
           store,
           input.taskId,
         );

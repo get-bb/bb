@@ -2,7 +2,7 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { constants } from "node:fs";
 import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { experimental_spawnHostProcess as spawnHostProcess } from "@get-bb/plugin-sdk/process";
+import { spawnHostProcess } from "@get-bb/plugin/process";
 import { MAX_MESSAGE_BYTES, hostDigest } from "./contract.js";
 import type { HostLaunch, ProcessExit } from "./contract.js";
 import { isAbsolutePath } from "./spec.js";
@@ -30,7 +30,6 @@ export interface HostRuntimeOptions {
   pidFile?: string | null;
   readIdentity?(pid: number): Promise<{ command: string | null } | null>;
   kill?(pid: number, signal: NodeJS.Signals, group: boolean): void;
-  maxProcesses?: number;
   leaseMs?: number;
   graceMs?: number;
   maxStderrLines?: number;
@@ -199,7 +198,6 @@ export function createHostRuntime(options: HostRuntimeOptions): HostRuntime {
   const spawn = options.spawn ?? defaultSpawn;
   const kill = options.kill ?? defaultKill;
   const now = options.now ?? Date.now;
-  const maxProcesses = options.maxProcesses ?? 16;
   const leaseMs = options.leaseMs ?? 90_000;
   const graceMs = options.graceMs ?? 2_000;
   const maxStderr = options.maxStderrLines ?? 200;
@@ -450,12 +448,6 @@ export function createHostRuntime(options: HostRuntimeOptions): HostRuntime {
       }
       if (sessions.has(input.session)) {
         throw new Error("This process is already running.");
-      }
-      const running = [...sessions.values()].filter((s) => s.exit === null);
-      if (running.length >= maxProcesses) {
-        throw new Error(
-          `This machine already runs ${maxProcesses} MCP server processes for bb; stop one first.`,
-        );
       }
       await reap();
       const { command, args, cwd } = input.launch;

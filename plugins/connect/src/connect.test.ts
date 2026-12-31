@@ -7,7 +7,7 @@ import {
   createFakePluginHost,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { decodeFrame, encodeFrame, type Frame } from "@bb/tunnel-contract";
 import { headersForLoopbackRequest, TunnelSession } from "@bb/tunnel-client";
 import {
@@ -40,6 +40,7 @@ function createConnectFakeHost(options?: {
   return createFakePluginHost({
     pluginId: "connect",
     sdk: {
+      subscribe: () => () => {},
       system: {
         config: async () =>
           ({
@@ -179,7 +180,7 @@ describe("ShareRegistry", () => {
     };
     const registry = new ShareRegistry({
       kv: store,
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver,
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => credential,
@@ -198,7 +199,7 @@ describe("ShareRegistry", () => {
 
     const reloaded = new ShareRegistry({
       kv: store,
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver,
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => credential,
@@ -245,7 +246,7 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
@@ -300,7 +301,7 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => null,
@@ -347,7 +348,7 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
@@ -397,7 +398,7 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
@@ -460,7 +461,7 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: {
+      hosts: {
         declareSharedPorts(hostId, ports) {
           if (hostId === "host-deleted") {
             throw new Error(
@@ -470,7 +471,7 @@ describe("ShareRegistry", () => {
           if (remoteFailure !== null) throw remoteFailure;
           declared.push({ hostId, ports });
         },
-        ensureSharedPortTunnel: pluginBb.hostConnections.ensureSharedPortTunnel,
+        ensureSharedPortTunnel: pluginBb.hosts.ensureSharedPortTunnel,
       },
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
@@ -542,7 +543,7 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: {
+      hosts: {
         declareSharedPorts(hostId) {
           if (hostId === "host-deleted") {
             throw new Error(
@@ -550,7 +551,7 @@ describe("ShareRegistry", () => {
             );
           }
         },
-        ensureSharedPortTunnel: pluginBb.hostConnections.ensureSharedPortTunnel,
+        ensureSharedPortTunnel: pluginBb.hosts.ensureSharedPortTunnel,
       },
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
@@ -616,7 +617,7 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => ({
@@ -689,9 +690,9 @@ describe("ShareRegistry", () => {
           kv.delete(key);
         },
       },
-      hostConnections: {
+      hosts: {
         ensureSharedPortTunnel: ensureIdentity,
-        declareSharedPorts: pluginBb.hostConnections.declareSharedPorts,
+        declareSharedPorts: pluginBb.hosts.declareSharedPorts,
       },
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
@@ -785,7 +786,7 @@ describe("ConnectTunnel share activation", () => {
           kv.delete(key);
         },
       },
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => credential,
@@ -798,7 +799,7 @@ describe("ConnectTunnel share activation", () => {
       defaultBaseUrl: DEFAULT_CONNECT_BASE_URL,
       enabled: true,
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
-      getTunnelMarker: () => pluginBb.hostConnections.tunnelMarker(),
+      getTunnelMarker: () => pluginBb.server.tunnelMarker,
       log: pluginBb.log,
     });
     tunnel.setAccount({
@@ -849,7 +850,7 @@ describe("ConnectTunnel share activation", () => {
           kv.delete(key);
         },
       },
-      hostConnections: pluginBb.hostConnections,
+      hosts: pluginBb.hosts,
       hostResolver: new ShareHostResolver(pluginBb),
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
       getIdentity: () => null,
@@ -862,7 +863,7 @@ describe("ConnectTunnel share activation", () => {
       defaultBaseUrl: DEFAULT_CONNECT_BASE_URL,
       enabled: true,
       getLoopbackBaseUrl: () => "http://127.0.0.1:38886",
-      getTunnelMarker: () => pluginBb.hostConnections.tunnelMarker(),
+      getTunnelMarker: () => pluginBb.server.tunnelMarker,
       log: pluginBb.log,
     });
 
@@ -2185,6 +2186,10 @@ describe("connect plugin", () => {
           { handle: "sawyer", name: "default", live: true },
           { handle: "sawyer-desktop", name: "desktop", live: false },
         ],
+        shared: [
+          { handle: "ann", name: "default", live: true, owner: "Ann" },
+          { handle: "ann-box", name: "box", live: true, owner: "Ann" },
+        ],
       },
     }));
     await signIn(current, {
@@ -2206,6 +2211,18 @@ describe("connect plugin", () => {
           name: "desktop",
           live: false,
           url: "http://sawyer-desktop.localhost:59340",
+        },
+        {
+          handle: "ann",
+          name: "Ann's bb",
+          live: true,
+          url: "http://ann.localhost:59340",
+        },
+        {
+          handle: "ann-box",
+          name: "Ann: box",
+          live: true,
+          url: "http://ann-box.localhost:59340",
         },
       ],
       selfHandle: "sawyer",

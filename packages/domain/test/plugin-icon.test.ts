@@ -4,6 +4,8 @@ import {
   parseNamespacedGlyph,
   PLUGIN_ICON_NAME_MAX_LENGTH,
   PLUGIN_ICONS_MAX_COUNT,
+  pluginManifestIcons,
+  pluginManifestProviders,
   pluginPackageJsonSchema,
 } from "../src/index.js";
 
@@ -81,6 +83,30 @@ describe("bb.branding.experimental_icons grammar", () => {
       },
     });
   }
+
+  it("reads icons and providers under their plain names first", () => {
+    const icons = { receipt: "./icons/receipt.svg" };
+    const old = manifest(icons).data!.bb;
+    expect(pluginManifestIcons(old).icons).toEqual(icons);
+    expect(pluginManifestProviders(old)).toEqual([]);
+    const providers = [
+      { kind: "agent" as const, id: "echo", displayName: "Echo" },
+    ];
+    const now = pluginPackageJsonSchema.parse({
+      name: "bb-plugin-icons",
+      version: "0.1.0",
+      bb: {
+        ...old,
+        branding: { icon: "Zap", icons },
+        providers,
+      },
+    }).bb;
+    expect(pluginManifestIcons(now)).toEqual({
+      field: "bb.branding.icons",
+      icons,
+    });
+    expect(pluginManifestProviders(now)).toEqual(providers);
+  });
 
   it("accepts a name → plugin-relative svg map", () => {
     const parsed = manifest({

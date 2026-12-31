@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { experimental_readBoundedLines } from "@get-bb/plugin-sdk/provider-bridge";
+import { readBoundedLines } from "@get-bb/plugin/provider-bridge";
 
 export const PI_BRIDGE_CHANNEL_ENV = "BB_PI_BRIDGE_CHANNEL";
 export const PI_BRIDGE_CHANNEL_TOKEN_ENV = "BB_PI_BRIDGE_CHANNEL_TOKEN";
@@ -90,7 +90,7 @@ export class PiBridgeChannel {
     this.candidates.add(socket);
     socket.once("close", () => this.candidates.delete(socket));
     let authenticated = false;
-    experimental_readBoundedLines({
+    readBoundedLines({
       input: socket,
       onLine: (line) => {
         if (authenticated) {

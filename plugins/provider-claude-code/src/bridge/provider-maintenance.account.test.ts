@@ -37,12 +37,10 @@ vi.mock("node:fs/promises", () => ({
   },
 }));
 
-vi.mock("@get-bb/plugin-sdk/provider-bridge", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("@get-bb/plugin-sdk/provider-bridge")
-  >()),
-  experimental_resolveExecutablePath: () => Promise.resolve("/test/claude"),
-  experimental_readCliVersion: () => Promise.resolve("2.1.317"),
+vi.mock("@get-bb/plugin/provider-bridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@get-bb/plugin/provider-bridge")>()),
+  resolveExecutablePath: () => Promise.resolve("/test/claude"),
+  readCliVersion: () => Promise.resolve("2.1.317"),
 }));
 
 import {

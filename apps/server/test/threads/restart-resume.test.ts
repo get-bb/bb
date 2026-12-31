@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  createConnection,
   getLatestThreadSequence,
   getThread,
   listQueuedThreadMessages,
@@ -7,7 +8,12 @@ import {
   setAppSettings,
   threads,
 } from "@bb/db";
-import { threadScope, turnRequestEventDataSchema, turnScope } from "@bb/domain";
+import {
+  threadScope,
+  turnRequestEventDataSchema,
+  turnScope,
+  type ThreadParentNotifications,
+} from "@bb/domain";
 import {
   HOST_DAEMON_PROTOCOL_VERSION,
   groupHostDaemonEvents,
@@ -38,7 +44,14 @@ import {
   seedThreadRuntimeState,
   seedTurnStarted,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { finishThreadLifecycle } from "../../src/services/threads/lifecycle/finish.js";
+import { runThreadLifecycleTransaction } from "../../src/services/threads/lifecycle/run.js";
+import { recoverThreadLifecyclesAfterRestart } from "../../src/services/threads/thread-lifecycle.js";
+import {
+  createTestAppHarness,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
 const HOST_ID = "host-restart";
@@ -75,7 +88,12 @@ type HostFixture = ReturnType<typeof seedHostWithProject>;
 function seedRunningThread(
   harness: TestAppHarness,
   fixture: HostFixture,
-  args: { parentThreadId?: string; text?: string; turnId?: string } = {},
+  args: {
+    parentNotifications?: ThreadParentNotifications;
+    parentThreadId?: string;
+    text?: string;
+    turnId?: string;
+  } = {},
 ) {
   const thread = seedThread(harness.deps, {
     environmentId: fixture.environment.id,
@@ -83,7 +101,10 @@ function seedRunningThread(
     status: "active",
     ...(args.parentThreadId === undefined
       ? {}
-      : { parentThreadId: args.parentThreadId }),
+      : {
+          parentThreadId: args.parentThreadId,
+          parentNotifications: args.parentNotifications ?? "auto",
+        }),
   });
   const providerThreadId = `provider-${thread.id}`;
   seedThreadRuntimeState(harness.deps, {
@@ -440,6 +461,168 @@ describe("retries going first", () => {
         "Do the thing",
         "Also update the docs",
       ]);
+    });
+  });
+});
+
+function seedRestartFamily(harness: TestAppHarness, count: number) {
+  const fixture = seedHostWithProject(harness);
+  const parent = seedThread(harness.deps, {
+    environmentId: fixture.environment.id,
+    projectId: fixture.project.id,
+    status: "idle",
+  });
+  seedThreadRuntimeState(harness.deps, {
+    environmentId: fixture.environment.id,
+    inputText: "Delegate the work",
+    providerThreadId: `provider-${parent.id}`,
+    threadId: parent.id,
+  });
+  const children = Array.from(
+    { length: count },
+    (_, index) =>
+      seedRunningThread(harness, fixture, {
+        parentThreadId: parent.id,
+        parentNotifications: index % 2 === 0 ? "stuck" : "auto",
+      }).thread,
+  );
+  return { fixture, parent, children };
+}
+
+function commitDaemonLoss(harness: TestAppHarness, threadId: string) {
+  return runThreadLifecycleTransaction(harness.deps, threadId, {
+    type: "daemon.lost",
+    reason: "host-daemon-restarted",
+    resuming: false,
+  });
+}
+
+describe("parent notices across a restart", () => {
+  it("delivers one batch after shutdown between the interruption commit and its follow-ups", async () => {
+    const before = await createTestAppHarness();
+    const { fixture, parent, children } = seedRestartFamily(before, 8);
+    handleDaemonSocketClosed(before.deps, { sessionId: fixture.session.id });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    for (const child of children) {
+      commitDaemonLoss(before, child.id);
+    }
+    const snapshot = before.db.$client.serialize();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    await before.shutdown();
+    before.db.$client.close();
+    const after = await createTestAppHarness({
+      restartOn: {
+        db: createConnection(snapshot),
+        dataDir: before.config.dataDir,
+      },
+    });
+    try {
+      await recoverThreadLifecyclesAfterRestart(after.deps);
+      await restartDaemon(after, fixture);
+      await sweepPastResume(after);
+      await sweepPastResume(after);
+      for (const child of children)
+        expect(threadStatus(after, child.id)).toBe("error");
+      expect(
+        turnRequests(after, parent.id).filter(
+          (request) => request.initiator === "system",
+        ),
+      ).toMatchObject([
+        {
+          systemMessageKind: "child-outcome-batch",
+          systemMessageSubject: {
+            count: children.length,
+            outcomes: children.map((child) => ({
+              threadId: child.id,
+              status: "interrupted",
+              interruption: { reason: "host-daemon-restarted" },
+            })),
+          },
+        },
+      ]);
+      expect(queue(after, parent.id)).toEqual([]);
+    } finally {
+      await after.cleanup();
+      after.db.$client.close();
+    }
+  });
+
+  it("rolls back the notice with the child without publishing a queue change", async () => {
+    await withTestHarness(async (harness) => {
+      const { parent, children } = seedRestartFamily(harness, 1);
+      const child = children[0]!;
+      const notify = vi.spyOn(harness.hub, "notifyThread");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      expect(() =>
+        harness.db.transaction(() => {
+          commitDaemonLoss(harness, child.id);
+          expect(queue(harness, parent.id)).toHaveLength(1);
+          throw new Error("abort interruption");
+        }),
+      ).toThrow("abort interruption");
+      expect(queue(harness, parent.id)).toEqual([]);
+      expect(threadStatus(harness, child.id)).toBe("active");
+      expect(notify.mock.calls.filter(([id]) => id === parent.id)).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.useRealTimers();
+    });
+  });
+
+  it("preserves the interruption if the queue write fails and retries at follow-up", async () => {
+    await withTestHarness(async (harness) => {
+      const { parent, children } = seedRestartFamily(harness, 1);
+      const child = children[0]!;
+      harness.db.$client.exec(
+        "CREATE TEMP TRIGGER fail_notice BEFORE INSERT ON queued_thread_messages BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END",
+      );
+      const outcome = commitDaemonLoss(harness, child.id);
+      expect(threadStatus(harness, child.id)).toBe("error");
+      expect(queue(harness, parent.id)).toEqual([]);
+      harness.db.$client.exec("DROP TRIGGER fail_notice");
+      await finishThreadLifecycle(harness.deps, outcome);
+      expect(queue(harness, parent.id)).toHaveLength(1);
+    });
+  });
+
+  it("does not enqueue an interruption with notifications off or a resume planned", async () => {
+    await withTestHarness(async (harness) => {
+      const { parent, fixture, children } = seedRestartFamily(harness, 1);
+      const silent = seedRunningThread(harness, fixture, {
+        parentThreadId: parent.id,
+        parentNotifications: "off",
+      });
+      await finishThreadLifecycle(
+        harness.deps,
+        commitDaemonLoss(harness, silent.thread.id),
+      );
+      const resuming = runThreadLifecycleTransaction(
+        harness.deps,
+        children[0]!.id,
+        {
+          type: "daemon.lost",
+          reason: "host-daemon-restarted",
+          resuming: true,
+        },
+      );
+      await finishThreadLifecycle(harness.deps, resuming);
+      expect(queue(harness, parent.id)).toEqual([]);
+    });
+  });
+
+  it("does not requeue a delivered interruption when follow-ups run late", async () => {
+    await withTestHarness(async (harness) => {
+      const { parent, children, fixture } = seedRestartFamily(harness, 1);
+      const outcome = commitDaemonLoss(harness, children[0]!.id);
+      await restartDaemon(harness, fixture);
+      await sweepPastResume(harness);
+      expect(
+        turnRequests(harness, parent.id).filter(
+          (request) => request.initiator === "system",
+        ),
+      ).toHaveLength(1);
+      await finishThreadLifecycle(harness.deps, outcome);
+      expect(queue(harness, parent.id)).toEqual([]);
     });
   });
 });

@@ -33,7 +33,7 @@ import {
   getSidebarThreadRowPaddingLeft,
 } from "@/components/ui/sidebar-row-classes";
 import { SidebarChildToggleChevron } from "../rows/SidebarChildToggleChevron.js";
-import { ThreadStatusGlyph } from "@get-bb/plugin/experimental-ui";
+import { ThreadsView } from "@get-bb/plugin";
 import type { SidebarSortableDragBindings } from "@/components/ui/sortable-motion";
 import type { ConsumeDragClickSuppression } from "@/components/ui/use-drag-click-suppression";
 import {
@@ -112,7 +112,7 @@ function SidebarSectionRowComponent({
         isWorking={rollup.isWorking}
       />
     ) : (
-      <ThreadStatusGlyph
+      <ThreadsView.ThreadStatusGlyph
         indicator={rollup.indicator}
         rowStatus={rollup.rowStatus}
       />

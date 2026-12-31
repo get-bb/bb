@@ -3,7 +3,7 @@ import type {
   ComposerCommandSuggestion,
   ComposerMentionSuggestion,
   ComposerThreadRelation,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { MentionMenu } from "./MentionMenu";
 import type {
   CommandMenuState,

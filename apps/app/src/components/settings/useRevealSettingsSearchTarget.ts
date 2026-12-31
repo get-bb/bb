@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { flashSearchTarget } from "@/lib/search-flash";
-import { readSettingsSearchAnchor } from "./settings-search";
+import { readSettingsSearchAnchor } from "@/lib/settings-sections";
 
 const SETTINGS_SEARCH_REVEAL_TIMEOUT_MS = 5000;
 

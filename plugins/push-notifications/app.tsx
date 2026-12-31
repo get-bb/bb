@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useBbContext, useSettings } from "@get-bb/plugin/ui";
-import { Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import { Workspace, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
 import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
 import { Notifications } from "./contract.js";
 import {
@@ -15,8 +14,8 @@ import { notificationsThreadAction } from "./notificationsAction.js";
 function NotificationDelivery() {
   const navigate = useService(Navigate);
   const client = useService(Notifications);
-  const { values } = useSettings();
-  const { threadId } = useBbContext();
+  const { values } = Shell.useSettings();
+  const { threadId } = Workspace.usePlace();
   const currentThreadId = useRef(threadId);
   const delivery = useRef<ReturnType<typeof createClientDelivery> | null>(null);
   useEffect(() => {
@@ -74,7 +73,7 @@ function NotificationDelivery() {
 
 function NotificationSettings() {
   const client = useService(Notifications);
-  const { values } = useSettings();
+  const { values } = Shell.useSettings();
   const channel = clientChannel();
   const [permission, setPermission] = useState(notificationPermission);
   const [busy, setBusy] = useState(false);
@@ -174,7 +173,7 @@ function NotificationSettings() {
 }
 
 export default definePlugin({
-  inject: [Navigate, Notifications, Shell, ThreadsView],
+  inject: [Workspace, Navigate, Notifications, Shell, ThreadsView],
   apply(ctx) {
     ctx.shell.appOverlay.add({
       id: "delivery",
@@ -182,6 +181,7 @@ export default definePlugin({
     });
     ctx.shell.settingsSection.add({
       id: "device",
+      access: "everyone",
       component: NotificationSettings,
     });
     ctx.threadsView.action.add(notificationsThreadAction);

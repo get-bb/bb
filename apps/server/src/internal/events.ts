@@ -1,3 +1,4 @@
+import { EventReceipts } from "./event-receipts.js";
 import { performance } from "node:perf_hooks";
 import { Buffer } from "node:buffer";
 import {
@@ -5,6 +6,7 @@ import {
   deriveStoredEventItemFields,
   findLastCompletedRootStoredTurn,
   findLatestUnresolvedClientTurnRequestIdAfterSequence,
+  getAppSettings,
   getLatestStoredThreadProvisioningStatus,
   getThread,
   getLatestThreadSequence,
@@ -20,6 +22,7 @@ import type {
   AppendDaemonEventsResult,
 } from "@bb/db";
 import {
+  DAEMON_EVENT_BATCH_ID_HEADER,
   hostDaemonEventBatchRequestSchema,
   ungroupHostDaemonEvents,
   typedRoutes,
@@ -51,12 +54,14 @@ import {
   planTurnEnd,
   type TurnEndFollowUp,
 } from "../services/threads/turn-end-follow-ups.js";
-import type { ThreadLifecycleEffect } from "../services/threads/lifecycle/machine.js";
 import {
   runThreadLifecycleTransaction,
   type ThreadLifecycleOutcome,
 } from "../services/threads/lifecycle/run.js";
-import { finishThreadLifecycle } from "../services/threads/lifecycle/finish.js";
+import {
+  finishThreadLifecycle,
+  finishThreadLifecycleDuringIntake,
+} from "../services/threads/lifecycle/finish.js";
 import { deferAfterResponse } from "../services/lib/response-deferral.js";
 import { runtimeErrorLogFields } from "../services/lib/error-log-fields.js";
 import { dropSettledThreadSessionOptionSelections } from "../services/threads/thread-session-options.js";
@@ -320,8 +325,8 @@ async function applyEventEffects(
   deps: LoggedPendingInteractionWorkSessionDeps,
   events: HostDaemonEventEnvelope[],
   hostId: string | null,
-): Promise<TurnEndFollowUp[]> {
-  const followUps: TurnEndFollowUp[] = [];
+): Promise<EventFollowUp[]> {
+  const followUps: EventFollowUp[] = [];
   const failedParentNotificationThreadIds = new Set<string>();
   for (const entry of events) {
     try {
@@ -504,26 +509,22 @@ async function applyEventEffects(
   return followUps;
 }
 
-const EVENT_DEFERRED_LIFECYCLE_EFFECTS: ReadonlySet<
-  ThreadLifecycleEffect["kind"]
-> = new Set(["drain-queue"]);
+interface LifecycleEffectsFollowUp {
+  kind: "lifecycle-effects";
+  outcome: ThreadLifecycleOutcome;
+}
+
+type EventFollowUp = TurnEndFollowUp | LifecycleEffectsFollowUp;
 
 async function finishLifecycleFromEvents(
   deps: LoggedPendingInteractionWorkSessionDeps,
   outcome: ThreadLifecycleOutcome,
-  followUps: TurnEndFollowUp[],
+  followUps: EventFollowUp[],
 ): Promise<void> {
-  for (const effect of outcome.effects) {
-    if (effect.kind === "drain-queue") {
-      followUps.push({
-        kind: "queued-message-dispatch",
-        wake: { kind: effect.wake, threadId: outcome.threadId },
-      });
-    }
+  const waiting = await finishThreadLifecycleDuringIntake(deps, outcome);
+  if (waiting !== null) {
+    followUps.push({ kind: "lifecycle-effects", outcome: waiting });
   }
-  await finishThreadLifecycle(deps, outcome, {
-    skip: EVENT_DEFERRED_LIFECYCLE_EFFECTS,
-  });
 }
 
 function findUnstartedTurnRequestId(
@@ -541,7 +542,7 @@ function findUnstartedTurnRequestId(
 
 function deferEventFollowUpBatch(
   deps: LoggedPendingInteractionWorkSessionDeps,
-  followUps: TurnEndFollowUp[],
+  followUps: EventFollowUp[],
 ): void {
   if (followUps.length === 0) {
     return;
@@ -554,7 +555,9 @@ function deferEventFollowUpBatch(
     work: async () => {
       await Promise.all(
         followUps.map((followUp) =>
-          executeTurnEndFollowUpBestEffort(deps, followUp),
+          followUp.kind === "lifecycle-effects"
+            ? finishThreadLifecycle(deps, followUp.outcome)
+            : executeTurnEndFollowUpBestEffort(deps, followUp),
         ),
       );
     },
@@ -798,6 +801,22 @@ function dropInteractionLifecycleEvents(entries: PostableEventBatchEntry[]): {
   return { entries: kept, droppedLifecycleEvents };
 }
 
+export function withoutMutedMcpSignIns(
+  deps: Pick<AppDeps, "db">,
+  entries: ThreadEventIntakeEntry[],
+): ThreadEventIntakeEntry[] {
+  return entries.filter(({ envelope: { event, threadId } }) => {
+    if (event.type !== "provider/warning" || event.mcpSignIn === undefined) {
+      return true;
+    }
+    const { server } = event.mcpSignIn;
+    const providerId = getThread(deps.db, threadId)?.providerId;
+    return !getAppSettings(deps.db).mutedMcpSignIns.some(
+      (muted) => muted.providerId === providerId && muted.server === server,
+    );
+  });
+}
+
 export interface ThreadEventIntakeEntry {
   envelope: HostDaemonEventEnvelope;
   environmentId: string | null;
@@ -908,6 +927,7 @@ export async function ingestThreadEvents(
 }
 
 export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
+  const receipts = new EventReceipts();
   const { post } = typedRoutes<HostDaemonInternalSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
   });
@@ -940,63 +960,82 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
         }
         throw error;
       }
-      const events = ungroupHostDaemonEvents(payload.eventGroups);
-      const { entries: ownedEntries, rejectedEvents } =
-        resolvePostableEventBatchEntries(deps, {
-          hostId: session.hostId,
-          events,
+      const store = async () => {
+        const events = ungroupHostDaemonEvents(payload.eventGroups);
+        const { entries: ownedEntries, rejectedEvents } =
+          resolvePostableEventBatchEntries(deps, {
+            hostId: session.hostId,
+            events,
+          });
+        const { entries, droppedLifecycleEvents } =
+          dropInteractionLifecycleEvents(
+            withoutMutedMcpSignIns(deps, ownedEntries),
+          );
+        if (droppedLifecycleEvents.length > 0) {
+          deps.logger.warn(
+            {
+              hostId: session.hostId,
+              sessionId: session.id,
+              droppedEvents: droppedLifecycleEvents,
+            },
+            "Dropped daemon-posted interaction lifecycle events; the server is their only author",
+          );
+        }
+        if (rejectedEvents.length > 0) {
+          deps.logger.warn(
+            {
+              hostId: session.hostId,
+              rejectedEvents: summarizeRejectedDaemonEvents(rejectedEvents),
+              sessionId: session.id,
+            },
+            "Rejected daemon events for threads outside the session host",
+          );
+        }
+        const appendResult = await ingestThreadEvents(deps, {
+          entries,
+          logFields: { sessionId: session.id },
+          receivedAt,
+          sourceHostId: session.hostId,
         });
-      const { entries, droppedLifecycleEvents } =
-        dropInteractionLifecycleEvents(ownedEntries);
-      if (droppedLifecycleEvents.length > 0) {
-        deps.logger.warn(
-          {
-            hostId: session.hostId,
-            sessionId: session.id,
-            droppedEvents: droppedLifecycleEvents,
-          },
-          "Dropped daemon-posted interaction lifecycle events; the server is their only author",
-        );
-      }
-      if (rejectedEvents.length > 0) {
-        deps.logger.warn(
-          {
-            hostId: session.hostId,
-            rejectedEvents: summarizeRejectedDaemonEvents(rejectedEvents),
-            sessionId: session.id,
-          },
-          "Rejected daemon events for threads outside the session host",
-        );
-      }
-      const appendResult = await ingestThreadEvents(deps, {
-        entries,
-        logFields: { sessionId: session.id },
-        receivedAt,
-        sourceHostId: session.hostId,
-      });
-      const response: HostDaemonEventBatchResponse = {
-        acceptedEvents: appendResult.acceptedEvents.map(
-          (acceptedEvent, acceptedIndex) => {
-            const inputIndex = appendResult.insertedInputIndexes[acceptedIndex];
-            if (inputIndex === undefined) {
-              throw new Error(
-                "Missing inserted event index for accepted daemon event",
-              );
-            }
-            const entry = entries[inputIndex];
-            if (entry === undefined) {
-              throw new Error("Missing daemon event entry for accepted event");
-            }
-            return {
-              eventIndex: entry.eventIndex,
-              sequence: acceptedEvent.sequence,
-              threadId: acceptedEvent.threadId,
-            };
-          },
-        ),
-        rejectedEvents,
+        const response: HostDaemonEventBatchResponse = {
+          acceptedEvents: appendResult.acceptedEvents.map(
+            (acceptedEvent, acceptedIndex) => {
+              const inputIndex =
+                appendResult.insertedInputIndexes[acceptedIndex];
+              if (inputIndex === undefined) {
+                throw new Error(
+                  "Missing inserted event index for accepted daemon event",
+                );
+              }
+              const entry = entries[inputIndex];
+              if (entry === undefined) {
+                throw new Error(
+                  "Missing daemon event entry for accepted event",
+                );
+              }
+              return {
+                eventIndex: entry.eventIndex,
+                sequence: acceptedEvent.sequence,
+                threadId: acceptedEvent.threadId,
+              };
+            },
+          ),
+          rejectedEvents,
+        };
+
+        return JSON.stringify(response);
       };
-      const body = JSON.stringify(response);
+      const batchId = context.req.header(DAEMON_EVENT_BATCH_ID_HEADER);
+      const body =
+        batchId === undefined
+          ? await store()
+          : await receipts.run(
+              session.hostId,
+              batchId,
+              payload.eventGroups,
+              store,
+            );
+
       return context.body(body, 200, {
         "content-length": String(Buffer.byteLength(body)),
         "content-type": "application/json",

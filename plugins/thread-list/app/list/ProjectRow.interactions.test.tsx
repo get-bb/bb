@@ -19,7 +19,7 @@ import {
   type PluginSdkTestFakes,
   type RenderedSlot,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import type { SectionThreadDndState } from "../dnd/useSectionThreadDnd.js";
 import type { ProjectThreadListState } from "./ProjectRow.js";
 import { buildPinnedSidebarState } from "../model/pinned-sidebar-threads.js";

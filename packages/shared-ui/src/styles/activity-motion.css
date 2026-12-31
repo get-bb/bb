@@ -11,16 +11,17 @@
  * - Animate only transform or opacity, on an HTML element, so the compositor
  *   runs it without main-thread style or paint.
  * - Step the timing so the compositor draws a handful of frames per cycle
- *   rather than one per vsync. Spin is the exception: the Spinner and Loading
- *   glyphs are eight identical spokes 45 degrees apart, so any stepped rotation
- *   either lands on the resting pose every frame or jitters between a few
- *   poses. It turns linearly on the compositor instead.
- * - Pause while the element is off screen (`data-motion-offscreen`, set by a
+ *   rather than one per vsync. Spin turns one spoke (45 degrees) per step. The
+ *   eight spokes of the Spinner and Loading glyphs are identical, so a mask
+ *   fades them into a tail; without it every step would look the same.
+ * - Start every animation at the same time (`alignPhase` in the component), so
+ *   ten spinners step in the same frame instead of drawing ten frames.
+ * - Stop while the element is off screen (`data-motion-offscreen`, set by a
  *   shared IntersectionObserver), inside an inert panel, or in a hidden document.
  * - Drop the motion under `prefers-reduced-motion`.
  *
  * The shine sweep is an animated image used as a mask: `shine-sweep.png` is a
- * 128x2 APNG whose alpha band travels left to right once a second
+ * 128x2 APNG whose alpha band travels left to right once a second in 8 frames
  * (`apps/app/scripts/generate-shine-sweep.mjs` writes it). Chromium advances
  * animated images on the compositor, so it needs no keyframes; off screen it
  * drops the mask so nothing redraws. `will-change: transform` keeps each frame's
@@ -28,7 +29,12 @@
  */
 @layer components {
   .bb-motion-spin {
-    animation: bb-motion-spin 1s linear infinite;
+    animation: bb-motion-spin 1s steps(8) infinite;
+  }
+
+  .bb-motion-spin:has(> :is([data-icon="Spinner"], [data-icon="Loading"])) {
+    -webkit-mask-image: conic-gradient(from 22.5deg, rgb(0 0 0 / 0.2), #000);
+    mask-image: conic-gradient(from 22.5deg, rgb(0 0 0 / 0.2), #000);
   }
 
   .bb-motion-pulse {
@@ -59,7 +65,7 @@
   :root[data-bb-document-hidden]
     :is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep),
   [inert] :is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep) {
-    animation-play-state: paused;
+    animation: none;
   }
 
   .bb-motion-shine[data-motion-offscreen],
@@ -76,6 +82,11 @@
     .bb-motion-pulse,
     .bb-motion-sweep {
       animation: none;
+    }
+
+    .bb-motion-spin {
+      -webkit-mask-image: none;
+      mask-image: none;
     }
 
     .bb-motion-sweep {

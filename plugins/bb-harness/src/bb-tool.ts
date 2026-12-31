@@ -5,6 +5,7 @@ import {
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import { z } from "zod";
 import {
   describeSdkMethod,
   describeSdkMethodInFull,
@@ -33,6 +34,7 @@ const LISTS_NEEDING_LIMIT = ["environments.list", "threads.list"];
 const LIST_LIMIT = 100;
 const LIST_FILLED_IN = `Left out, \`limit\` is ${LIST_LIMIT}: a list that long may go on, from \`offset: ${LIST_LIMIT}\`.`;
 const HELP_EXAMPLE = `{ method: "${HELP_METHOD}", args: "${SPAWN}" }`;
+const REVIEW_HELP_EXAMPLE = `{ method: "${HELP_METHOD}", args: "threads.list" }`;
 
 const FILLED_IN: Readonly<Record<string, string>> = {
   [SPAWN]:
@@ -52,6 +54,203 @@ export interface BbToolArgs {
   threadOf: (conversationId: ConversationId) => Promise<string | undefined>;
   providerId: string;
   catalog?: SdkCatalog;
+}
+
+const projectSummary = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    kind: z.string(),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+  })
+  .partial({ kind: true, createdAt: true, updatedAt: true });
+
+const threadSummary = z
+  .object({
+    id: z.string(),
+    projectId: z.string(),
+    title: z.string().nullable(),
+    titleFallback: z.string().nullable(),
+    providerId: z.string(),
+    sectionId: z.string().nullable(),
+    parentThreadId: z.string().nullable(),
+    status: z.string(),
+    statusChangedAt: z.number(),
+    queuedWork: z.string(),
+    queuedMessageCount: z.number(),
+    hasPendingInteraction: z.boolean(),
+    activeBackgroundAgentCount: z.number(),
+    activity: z.object({
+      activeWorkflowCount: z.number(),
+      activeBackgroundAgentCount: z.number(),
+      activeBackgroundCommandCount: z.number(),
+      activePlanModeCount: z.number(),
+    }),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+    archivedAt: z.number().nullable(),
+    pinnedAt: z.number().nullable(),
+  })
+  .partial()
+  .required({ id: true });
+
+const searchGroup = z.object({
+  total: z.number(),
+  totalCapped: z.boolean(),
+  results: z.array(z.object({ thread: threadSummary })),
+});
+
+interface ScopedRead {
+  fields: string[];
+  output: z.ZodType;
+  returns: string;
+}
+
+const SCOPED_READS: Readonly<Record<string, ScopedRead>> = {
+  "projects.list": {
+    fields: ["includePersonal"],
+    output: z.array(projectSummary),
+    returns: "Project summaries (id, name, kind, createdAt, updatedAt)[]",
+  },
+  "projects.get": {
+    fields: ["projectId"],
+    output: projectSummary,
+    returns: "Project summary (id, name, kind, createdAt, updatedAt)",
+  },
+  "threadSections.list": {
+    fields: [],
+    output: z.array(z.object({ id: z.string(), name: z.string() })),
+    returns: "{ id: string; name: string }[]",
+  },
+  "threads.list": {
+    fields: [
+      "archived",
+      "hasParent",
+      "limit",
+      "offset",
+      "parentThreadId",
+      "projectId",
+      "sectionId",
+      "threadIds",
+      "unsectioned",
+    ],
+    output: z.array(threadSummary),
+    returns:
+      "Thread summaries (ids, titles, status, timestamps, activity, queuedWork and hasPendingInteraction)[]",
+  },
+  "threads.get": {
+    fields: ["threadId"],
+    output: threadSummary,
+    returns:
+      "Thread summary (ids, title, status, timestamps, activeBackgroundAgentCount and queuedMessageCount)",
+  },
+  "threads.search": {
+    fields: ["query", "limitPerGroup"],
+    output: z.object({ active: searchGroup, archived: searchGroup }),
+    returns:
+      "active and archived groups, each with total, totalCapped and results: { thread: ThreadSummary }[]",
+  },
+  "threads.count": {
+    fields: [
+      "groupBy",
+      "includeArchived",
+      "parentThreadId",
+      "projectId",
+      "providerId",
+      "status",
+    ],
+    output: z.object({
+      total: z.number(),
+      groups: z
+        .array(z.object({ key: z.string().nullable(), count: z.number() }))
+        .optional(),
+    }),
+    returns:
+      "{ total: number; groups?: { key: string | null; count: number }[] }",
+  },
+  "threads.listRunning": {
+    fields: [],
+    output: z.array(z.object({ id: z.string() })),
+    returns: "{ id: string }[]",
+  },
+  "threads.childSummary": {
+    fields: ["threadId"],
+    output: z.object({
+      nonDeletedChildCount: z.number(),
+      unarchivedDescendantCount: z.number(),
+    }),
+    returns:
+      "{ nonDeletedChildCount: number; unarchivedDescendantCount: number }",
+  },
+  "threads.experimental_backgroundTasks.list": {
+    fields: ["threadId"],
+    output: z.object({
+      backgroundTasks: z.array(
+        z.object({
+          itemId: z.string(),
+          taskType: z.string(),
+          description: z.string(),
+          taskStatus: z.string(),
+        }),
+      ),
+    }),
+    returns:
+      "{ backgroundTasks: { itemId, taskType, description, taskStatus }[] }",
+  },
+  "threads.conversationOutline": {
+    fields: ["threadId", "role"],
+    output: z.object({
+      items: z.array(
+        z.object({
+          messageSeq: z.number(),
+          role: z.enum(["user", "assistant"]),
+          preview: z.string(),
+        }),
+      ),
+    }),
+    returns:
+      "{ items: { messageSeq: number; role: 'user' | 'assistant'; preview: string }[] }",
+  },
+  "threads.output": {
+    fields: ["threadId"],
+    output: z.object({ output: z.string().nullable() }),
+    returns: "{ output: string | null } (latest final answer)",
+  },
+};
+
+function scopedCatalog(catalog: SdkCatalog): SdkCatalog {
+  const methods: SdkMethod[] = [];
+  for (const [name, read] of Object.entries(SCOPED_READS)) {
+    const method = findSdkMethod(catalog, name);
+    const param = method?.params[0];
+    if (!method || method.blocked || !param || method.params.length !== 1)
+      continue;
+    const schema =
+      param.schema.kind === "ref"
+        ? catalog.types[param.schema.name]
+        : param.schema;
+    if (schema?.kind !== "object") continue;
+    const properties = Object.fromEntries(
+      Object.entries(schema.properties).filter(([key]) =>
+        read.fields.includes(key),
+      ),
+    );
+    if (Object.keys(properties).length !== read.fields.length) continue;
+    if (name === "threads.count") {
+      properties.groupBy = {
+        optional: true,
+        schema: { kind: "enum", values: ["project", "provider"] },
+      };
+    }
+    methods.push({
+      ...method,
+      params: [{ ...param, schema: { kind: "object", properties } }],
+      doc: "",
+      returns: read.returns,
+    });
+  }
+  return { methods, types: catalog.types };
 }
 
 interface OwnThread {
@@ -256,22 +455,36 @@ async function filledIn(
   }
 }
 
-function help(catalog: SdkCatalog, topic: unknown): ToolExecutionResult {
+function help(
+  catalog: SdkCatalog,
+  topic: unknown,
+  example: string,
+): ToolExecutionResult {
   const told = (text: string): ToolExecutionResult => ({
     output: [{ type: "text", text: cut(text) }],
     structuredOutput: text,
   });
   if (topic === undefined || topic === null) {
     return told(
-      `Name a method to get its arguments and what it returns, ${HELP_EXAMPLE}, or an area to get its methods, { method: "${HELP_METHOD}", args: "threads" }. The areas, with how many methods each has: ${listSdkAreas(catalog)}.`,
+      `Name a method to get its arguments and what it returns, ${example}, or an area to get its methods, { method: "${HELP_METHOD}", args: "threads" }. The areas, with how many methods each has: ${listSdkAreas(catalog)}.`,
     );
   }
   if (typeof topic !== "string") {
     return failed(
-      `${HELP_METHOD} takes the name of a method or of an area as its args: ${HELP_EXAMPLE}.`,
+      `${HELP_METHOD} takes the name of a method or of an area as its args: ${example}.`,
     );
   }
   const name = topic.trim();
+  if (name === SELF_METHOD) {
+    return told(
+      `${SELF_METHOD}()\nThis thread's own ids. It takes no args: { method: "${SELF_METHOD}" }.\n\nReturns: { threadId: string; projectId: string | null; }`,
+    );
+  }
+  if (name === HELP_METHOD) {
+    return told(
+      `${HELP_METHOD}(name?)\nWhat a method takes and returns, ${example}, or the methods of an area, { method: "${HELP_METHOD}", args: "threads" }. Without args it names the areas.\n\nReturns: string`,
+    );
+  }
   const method = findSdkMethod(catalog, name);
   if (method !== undefined) {
     const filled = FILLED_IN[method.name];
@@ -303,40 +516,54 @@ function errorText(error: unknown): string {
 }
 
 export function createBbTool(args: BbToolArgs): AgentTool {
-  const catalog = args.catalog ?? SDK_CATALOG;
+  return buildBbTool(args, "owner");
+}
+
+export function createScopedBbTool(args: BbToolArgs): AgentTool {
+  return buildBbTool(args, "review");
+}
+
+function buildBbTool(args: BbToolArgs, access: "owner" | "review"): AgentTool {
+  const scoped = access === "review";
+  const source = args.catalog ?? SDK_CATALOG;
+  const catalog = scoped ? scopedCatalog(source) : source;
+  const example = scoped ? REVIEW_HELP_EXAMPLE : HELP_EXAMPLE;
   const parameters = obj({ method: str(), args: opt(unknown()) });
   const tool = defineTool<typeof parameters>({
     name: BB_TOOL_NAME,
-    description: `Call one method of the bb SDK by name, with the reach of bb's owner: { method: "threads.list", args: { ... } }. ${catalog.methods.length} methods over threads, projects, machines, environments, plugins, skills and settings; { method: "${SELF_METHOD}" } returns this thread's own ids. ${HELP_EXAMPLE} returns the arguments of one method and what it returns, and with the name of an area ("threads") its methods: ask before the first call of a method. The skill "${BB_SKILL_NAME}" lists every name.`,
+    description: scoped
+      ? `Read-only review of bb projects, thread sections, threads, agent activity and background tasks. { method: "self" } returns this thread's ids. { method: "help" } lists areas, { method: "help", args: "threads" } lists reads, and ${example} shows arguments and results.`
+      : `Call one method of the bb SDK by name, with the reach of bb's owner: { method: "threads.list", args: { ... } }. ${catalog.methods.length} methods over threads, projects, machines, environments, plugins, skills and settings; { method: "${SELF_METHOD}" } returns this thread's own ids. ${example} returns the arguments of one method and what it returns, and with the name of an area ("threads") its methods: ask before the first call of a method. The skill "${BB_SKILL_NAME}" lists every name.`,
     parameters,
     callers: ["tools"],
     structuredOutputSchema: unknown(),
     execute: async (input, api, context): Promise<ToolExecutionResult> => {
       if (input.method === HELP_METHOD) {
-        return help(catalog, input.args);
+        return help(catalog, input.args, example);
       }
       const ownThreadId = await args.threadOf(api.conversationId);
-      const sdk = args.sdk();
-      const projectOfOwnThread = async (): Promise<unknown> => {
-        const found = toJson(
-          await resolve(
-            sdk,
-            "threads.get",
-          )?.({ threadId: ownThreadId, signal: context.abortSignal }),
-        );
-        return isRecord(found) && isRecord(found.thread)
-          ? found.thread.projectId
-          : isRecord(found)
-            ? found.projectId
-            : undefined;
+
+      let sdk: unknown;
+      const projectOfOwnThread = async (): Promise<string | undefined> => {
+        const get = resolve((sdk ??= args.sdk()), "threads.get");
+        const found = await get?.({
+          threadId: ownThreadId,
+          signal: context.abortSignal,
+        });
+        const projectId = member(member(found, "thread") ?? found, "projectId");
+        return typeof projectId === "string" ? projectId : undefined;
       };
       if (input.method === SELF_METHOD) {
         if (ownThreadId === undefined) {
           return failed("This script's thread is not known to bb.");
         }
+        const projectId = await projectOfOwnThread().catch((error: unknown) => {
+          if (!scoped || context.abortSignal?.aborted) throw error;
+          return null;
+        });
         const self = toJson({
           threadId: ownThreadId,
-          projectId: (await projectOfOwnThread()) ?? null,
+          projectId: projectId ?? null,
         });
         return {
           output: [{ type: "text", text: shown(self) }],
@@ -345,8 +572,11 @@ export function createBbTool(args: BbToolArgs): AgentTool {
       }
       const method = findSdkMethod(catalog, input.method);
       if (method === undefined) {
+        const nearest = suggestSdkMethods(catalog, input.method).join(", ");
         return failed(
-          `There is no bb SDK method "${input.method}". The nearest names are: ${suggestSdkMethods(catalog, input.method).join(", ")}. The skill "${BB_SKILL_NAME}" lists every name.`,
+          scoped
+            ? `No such bb read. The nearest names are: ${nearest}. Use { method: "help" } for areas.`
+            : `There is no bb SDK method "${input.method}". The nearest names are: ${nearest}. The skill "${BB_SKILL_NAME}" lists every name.`,
         );
       }
       if (method.blocked !== undefined) {
@@ -357,10 +587,7 @@ export function createBbTool(args: BbToolArgs): AgentTool {
       const given = await filledIn(method, positional(method, input.args), {
         threadId: ownThreadId,
         providerId: args.providerId,
-        projectId: async () => {
-          const projectId = await projectOfOwnThread();
-          return typeof projectId === "string" ? projectId : undefined;
-        },
+        projectId: projectOfOwnThread,
       });
       const problems = validateSdkCall(catalog, method, given);
       if (problems.length > 0) {
@@ -368,17 +595,26 @@ export function createBbTool(args: BbToolArgs): AgentTool {
           `The arguments of ${method.name} do not fit:\n${problems.map((problem) => `  - ${problem}`).join("\n")}\nIt is ${describeSdkMethod(catalog, method)}\nThe whole of it: await tools.${BB_TOOL_NAME}({ method: "${HELP_METHOD}", args: "${method.name}" }).`,
         );
       }
-      const call = resolve(sdk, method.name);
-      if (call === undefined) {
-        return failed(
-          `${method.name} is in the bb SDK's types but this server does not have it.`,
-        );
+      const first = given[0];
+      if (scoped && isRecord(first)) {
+        for (const id of [first.threadId, first.projectId]) {
+          if (typeof id === "string" && !/^[a-zA-Z0-9_-]+$/u.test(id)) {
+            return failed("Expected a bb id, not a path.");
+          }
+        }
       }
       try {
+        const call = resolve(sdk ?? args.sdk(), method.name);
+        if (call === undefined) {
+          return failed(
+            `${method.name} is in the bb SDK's types but this server does not have it.`,
+          );
+        }
+        const result = await call(
+          ...supplied(method, given, context.abortSignal, ownThreadId),
+        );
         const value = toJson(
-          await call(
-            ...supplied(method, given, context.abortSignal, ownThreadId),
-          ),
+          scoped ? SCOPED_READS[method.name].output.parse(result) : result,
         );
         return {
           output: [{ type: "text", text: shown(value) }],
@@ -388,7 +624,11 @@ export function createBbTool(args: BbToolArgs): AgentTool {
         if (context.abortSignal?.aborted === true) {
           throw error;
         }
-        return failed(`${method.name} failed: ${errorText(error)}`);
+        return failed(
+          scoped
+            ? `${method.name} failed.`
+            : `${method.name} failed: ${errorText(error)}`,
+        );
       }
     },
   });

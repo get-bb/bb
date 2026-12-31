@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
-import { THREAD_ACTION_GROUPS } from "@get-bb/plugin/experimental-ui";
+import { Shell } from "@get-bb/plugin";
 import {
-  useSettings,
+  THREAD_ACTION_GROUPS,
   type ThreadAction,
   type ThreadActionBulkItemInput,
   type ThreadActionDataInput,
@@ -76,7 +76,7 @@ function useThreadNotificationsData({
       });
     },
   });
-  const { values } = useSettings();
+  const { values } = Shell.useSettings();
   const query = useObserveKeys(notifications.levels, threadIds, {
     select: selectNotificationRows,
   });

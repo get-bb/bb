@@ -70,6 +70,38 @@ describe("plugin server build", () => {
     expect(bundle).toMatch(/from\s*"@bb\/plugin-sdk"/);
   });
 
+  it("asks for npm install when dependencies are missing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-plugin-server-install-"));
+    tempDirs.push(dir);
+    const manifest = {
+      name: "bb-plugin-fresh",
+      version: "0.0.0",
+      bb: {
+        name: "Fresh",
+        description: "Checked out, but not installed.",
+        branding: { icon: "Zap" },
+        server: "./server.ts",
+      },
+    };
+    const write = (dependencies: Record<string, string>) =>
+      writeFile(
+        join(dir, "package.json"),
+        JSON.stringify({ ...manifest, dependencies }),
+      );
+    await write({ "left-pad": "^1.0.0" });
+    await writeFile(
+      join(dir, "server.ts"),
+      'import pad from "left-pad"; export default () => pad;',
+    );
+    const build = async () =>
+      buildPluginServer(dir, "0.0.0-test", await testToolchain());
+    await expect(build()).rejects.toThrow(
+      `Dependencies are not installed: left-pad. Run \`npm install\` in ${dir}, then try again.`,
+    );
+    await write({});
+    await expect(build()).rejects.toThrow('Could not resolve "left-pad"');
+  });
+
   describe("host-provided zod", () => {
     const manifest = {
       name: "bb-plugin-zod-host",

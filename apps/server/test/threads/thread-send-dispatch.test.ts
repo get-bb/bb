@@ -50,7 +50,11 @@ import { applyThreadSessionOptionPatch } from "../../src/services/threads/thread
 import { sendThreadMessage } from "../../src/services/threads/thread-send.js";
 import { retryFailedTurn } from "../../src/services/threads/turn-retry.js";
 import { compactThreadContext } from "../../src/services/threads/dispatch-attempt.js";
-import { recoverThreadLifecyclesAfterRestart } from "../../src/services/threads/thread-lifecycle.js";
+import {
+  recoverThreadLifecyclesAfterRestart,
+  UNREAD_STEER_DEADLINE_MS,
+} from "../../src/services/threads/thread-lifecycle.js";
+import { runPeriodicSweeps } from "../../src/services/system/periodic-sweeps.js";
 import {
   internalAuthHeaders,
   listQueuedThreadCommands,
@@ -3024,6 +3028,149 @@ describe("a turn request in flight when a turn ends", () => {
       expect(listQueuedThreadMessages(harness.db, threadId)).toEqual([]);
     });
   }
+
+  async function steerAnsweredAfterItsTurnEnded(
+    harness: TestAppHarness,
+    value: number,
+  ) {
+    const { daemon, threadId } = activeThreadWithTurn(harness, value);
+    await send(harness, threadId, "steer A", "steer");
+    const steer = await heldSubmit(harness, threadId, "steer A");
+    await completeTurn(harness, daemon);
+    await reportQueuedCommandSuccess(harness, steer.queued, {
+      trace: { spans: [] },
+    });
+    await vi.waitFor(() => {
+      expect(getThread(harness.db, threadId)?.status).toBe("idle");
+    });
+    return { daemon, steer, threadId };
+  }
+
+  async function sweepUnreadSteers(harness: TestAppHarness, now: number) {
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    try {
+      await runPeriodicSweeps({
+        ...harness.deps,
+        pluginSchedules: harness.pluginService,
+        plugins: harness.pluginService,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("sends a steer again when the agent answered it after the turn ended and never read it", async () => {
+    await withTestHarness(async (harness) => {
+      const { steer, threadId } = await steerAnsweredAfterItsTurnEnded(
+        harness,
+        121,
+      );
+
+      await sweepUnreadSteers(
+        harness,
+        Date.now() + UNREAD_STEER_DEADLINE_MS / 2,
+      );
+      expect(deliveryOutcomes(harness, threadId)).toEqual([
+        { input: textInput("steer A"), outcomes: [] },
+      ]);
+
+      await sweepUnreadSteers(
+        harness,
+        Date.now() + UNREAD_STEER_DEADLINE_MS * 2,
+      );
+      await vi.waitFor(() => {
+        expect(
+          listQueuedThreadCommands(harness, "turn.submit", threadId).filter(
+            (command) =>
+              command.type === "turn.submit" &&
+              command.requestId !== steer.command.requestId,
+          ),
+        ).toEqual([expect.objectContaining({ input: textInput("steer A") })]);
+      });
+      expect(deliveryOutcomes(harness, threadId)[0]).toEqual({
+        input: textInput("steer A"),
+        outcomes: ["rejected:returned_to_queue"],
+      });
+    });
+  });
+
+  it("delivers steers a failed turn never read in the next turn, whatever starts it", async () => {
+    await withTestHarness(async (harness) => {
+      const { daemon, threadId } = activeThreadWithTurn(harness, 123);
+      await send(harness, threadId, "steer A", "steer");
+      const first = await heldSubmit(harness, threadId, "steer A");
+      await reportQueuedCommandSuccess(harness, first.queued, {
+        trace: { spans: [] },
+      });
+      daemon.activeTurnId = null;
+      await postProviderEvents(harness, daemon.sessionId, [
+        {
+          type: "turn/completed",
+          threadId,
+          providerThreadId: daemon.providerThreadId,
+          scope: turnScope("turn-1"),
+          status: "failed",
+          error: { message: "The agent process exited" },
+        },
+      ]);
+      await vi.waitFor(() => {
+        expect(getThread(harness.db, threadId)?.status).toBe("error");
+        expect(listQueuedThreadMessages(harness.db, threadId)).toHaveLength(1);
+      });
+
+      await send(harness, threadId, "send B", "auto");
+      const next = await heldSubmit(harness, threadId, "send B");
+      await deliverLikeDaemon(harness, daemon, next);
+
+      await vi.waitFor(() => {
+        expect(
+          listQueuedThreadCommands(harness, "turn.submit", threadId).filter(
+            (command) =>
+              command.type === "turn.submit" &&
+              command.requestId !== first.command.requestId &&
+              JSON.stringify(command.input).includes("steer A"),
+          ),
+        ).toEqual([
+          expect.objectContaining({
+            target: expect.objectContaining({ expectedTurnId: "turn-2" }),
+          }),
+        ]);
+      });
+      expect(listQueuedThreadMessages(harness.db, threadId)).toEqual([]);
+    });
+  });
+
+  it("does not send a steer again when the agent reads it in the turn after the one it aimed at", async () => {
+    await withTestHarness(async (harness) => {
+      const { daemon, steer, threadId } = await steerAnsweredAfterItsTurnEnded(
+        harness,
+        122,
+      );
+      daemon.startedTurns += 1;
+      daemon.activeTurnId = "turn-2";
+      await postProviderEvents(harness, daemon.sessionId, [
+        {
+          type: "turn/started",
+          threadId,
+          providerThreadId: daemon.providerThreadId,
+          scope: turnScope("turn-2"),
+        },
+      ]);
+      await acceptInto(harness, daemon, steer.command.requestId);
+      await completeTurn(harness, daemon);
+      await settleIdle(harness, threadId);
+
+      await sweepUnreadSteers(
+        harness,
+        Date.now() + UNREAD_STEER_DEADLINE_MS * 2,
+      );
+
+      expect(deliveryOutcomes(harness, threadId)).toEqual([
+        { input: textInput("steer A"), outcomes: ["accepted"] },
+      ]);
+      expect(listQueuedThreadMessages(harness.db, threadId)).toEqual([]);
+    });
+  });
 
   it.each(["auto", "steer"] as const)(
     "continues with the turn the daemon starts from a %s steer and steers the next send into it",

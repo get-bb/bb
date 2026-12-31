@@ -1,0 +1,120 @@
+{
+  "name": "@get-bb/plugins",
+  "version": "1.0.0-rc.9",
+  "description": "The services of bb's own plugins, for plugins that use or extend them",
+  "license": "MIT",
+  "homepage": "https://github.com/get-bb/bb#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/get-bb/bb.git",
+    "directory": "packages/plugins"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    "./tasks": {
+      "source": "./src/tasks.ts",
+      "types": "./dist/tasks.d.ts",
+      "default": "./dist/tasks.js"
+    },
+    "./git": {
+      "source": "./src/git.ts",
+      "types": "./dist/git.d.ts",
+      "default": "./dist/git.js"
+    },
+    "./github-pr-status": {
+      "source": "./src/github-pr-status.ts",
+      "types": "./dist/github-pr-status.d.ts",
+      "default": "./dist/github-pr-status.js"
+    },
+    "./provider-retry": {
+      "source": "./src/provider-retry.ts",
+      "types": "./dist/provider-retry.d.ts",
+      "default": "./dist/provider-retry.js"
+    },
+    "./skills": {
+      "source": "./src/skills.ts",
+      "types": "./dist/skills.d.ts",
+      "default": "./dist/skills.js"
+    },
+    "./connect": {
+      "source": "./src/connect.ts",
+      "types": "./dist/connect.d.ts",
+      "default": "./dist/connect.js"
+    },
+    "./mcp": {
+      "source": "./src/mcp.ts",
+      "types": "./dist/mcp.d.ts",
+      "default": "./dist/mcp.js"
+    },
+    "./account": {
+      "source": "./src/account.ts",
+      "types": "./dist/account.d.ts",
+      "default": "./dist/account.js"
+    },
+    "./account-pool": {
+      "source": "./src/account-pool.ts",
+      "types": "./dist/account-pool.d.ts",
+      "default": "./dist/account-pool.js"
+    },
+    "./provider-usage": {
+      "source": "./src/provider-usage.ts",
+      "types": "./dist/provider-usage.d.ts",
+      "default": "./dist/provider-usage.js"
+    },
+    "./bb-harness": {
+      "source": "./src/bb-harness.ts",
+      "types": "./dist/bb-harness.d.ts",
+      "default": "./dist/bb-harness.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "clean": "rimraf dist tsconfig.tsbuildinfo",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs --noEmit",
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
+    "prepack": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@bb/tsconfig": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.3",
+    "bb-plugin-account-pool": "workspace:*",
+    "bb-plugin-bb--git": "workspace:*",
+    "bb-plugin-bb--github-pr-status": "workspace:*",
+    "bb-plugin-bb--mcp": "workspace:*",
+    "bb-plugin-bb--provider-usage": "workspace:*",
+    "bb-plugin-bb--skills": "workspace:*",
+    "bb-plugin-bb-account": "workspace:*",
+    "bb-plugin-connect": "workspace:*",
+    "bb-plugin-provider-retry": "workspace:*",
+    "bb-plugin-tasks": "workspace:*",
+    "esbuild": "^0.28.2",
+    "rollup": "^4.70.0",
+    "rollup-plugin-dts": "^6.5.1",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7",
+    "bb-plugin-bb--harness": "workspace:*"
+  },
+  "peerDependencies": {
+    "@get-bb/plugin": "^1.0.0-rc.8",
+    "@types/react": "^19.0.0",
+    "zod": "^4.6.5"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  }
+}

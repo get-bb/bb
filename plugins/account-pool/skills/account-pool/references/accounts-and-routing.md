@@ -1,3 +1,23 @@
+# Accounts and routing
+
+## Contents
+
+- Commands
+- Sign in and renew a login
+- What routed sessions receive
+- Quota refresh and login errors
+- How an account is chosen
+- Active accounts
+- Provider errors and failover
+- Switch threshold
+- Extra usage and Codex credits
+- Order accounts
+- Plugins in the bb server
+- Nested bb servers
+- Automatic retries
+
+## Commands
+
 The builtin Account Pooler plugin is disabled by default. Enable it, add Claude
 or Codex credentials, and inspect its proxy routes and account quota with:
 
@@ -26,12 +46,10 @@ bb pool token rotate --machine <id-or-name>
 bb pool bypass <thread-id> [--off]
 ```
 
-Every command accepts `--json` and `--help`. `bb pool --help` lists the
-commands; `bb pool <command> --help` prints that command's arguments, options,
-and rules, including which flags cannot be combined. Unknown commands, unknown
-flags, and stray arguments are rejected with the nearest suggestion rather than
-ignored, and a failing invocation that carries `--json` also prints
-`{"ok":false,"error":{"code","message","hint"}}` on stdout.
+Every command accepts `--json`. `bb pool <command> --help` prints its options,
+including which flags cannot be combined.
+
+## Sign in and renew a login
 
 Claude `--login` starts a PKCE session, prints a browser URL and session ID,
 then exits. Pipe the manual callback code to `account login-complete` with that
@@ -54,6 +72,9 @@ disabled account stays disabled. A login for a different account (Claude
 account UUID or email, ChatGPT workspace and email) is refused and the stored
 login is kept. Use it when a login expires or is revoked, or for accounts
 added with the removed `--import`, which shared the machine's login.
+
+## What routed sessions receive
+
 Newly added or enabled accounts are available without a plugin reload. With an
 enabled account whose secret file remains readable and valid, matching Claude
 Code or Codex sessions receive the pool route and a distinct secret token for
@@ -78,6 +99,9 @@ Code's default, including newly released ones.
 Codex receives `CODEX_OPENAI_BASE_URL` and the secret
 `CODEX_POOL_AUTH_TOKEN`; bb applies them as in-memory app-server config.
 Codex image generation and editing use the same authenticated pool route.
+
+## Quota refresh and login errors
+
 Tokens are never printed. `status` prunes tokens for unenrolled machines and
 shows token timestamps plus recently routed threads whose machines need a
 local Claude login before the pool can be disabled safely. Rotation keeps the
@@ -119,6 +143,8 @@ inspect the full routing configuration and
 `bb pool config set <key> <value>` to update one value. The upstream URL keys
 are QA-only overrides; `switchThreshold` must be greater than 0 and at most 1.
 
+## How an account is chosen
+
 Accounts run sequentially per provider: lower priority numbers first, with ties
 following the order accounts were added. New conversations use the current
 account until it reaches the switch threshold or fails; the pool then advances
@@ -150,6 +176,8 @@ account last for one minute, so `first` does not try a failing account on
 every new conversation. A successful response on the account ends the minute
 early.
 
+## Active accounts
+
 Accounts new conversations start on are `active: true` in
 `bb pool status --json` and `bb pool account list --json`, the Active column of
 `bb pool account list`, and an Active badge in settings:
@@ -162,6 +190,8 @@ Accounts new conversations start on are `active: true` in
   the eligible accounts that are not held by a rate limit or sorted last after
   a failure.
 
+## Provider errors and failover
+
 An HTTP 408, 500, 502, 503, 504 or 529 response, or a connection failure,
 before the response starts, retries a pinned conversation on its own account
 first: up to twice, after 1 and then 2 seconds, or after the response's
@@ -172,6 +202,8 @@ the session's pin moves to the account that served it, where its context is now
 cached. Conversations without a pin fail over at once. The cursor
 and session pins survive hub restarts. Session pins expire after 30 idle minutes,
 and the pool retains the 4,096 most recently used pins.
+
+## Switch threshold
 
 The switch threshold is a preference, not a cutoff. New conversations go to
 accounts below it first, and existing conversations keep their account past it.
@@ -184,6 +216,8 @@ percent utilization. The pool answers with its own HTTP 429 only when no
 account can serve. Its `Retry-After`, the time in its message, and
 `provider-retry.v1.availability` count only refused windows, and `account list`
 and `status` report `exhausted` only for an account the provider refused.
+
+## Extra usage and Codex credits
 
 Claude accounts with an exhausted subscription window remain eligible as a
 fallback when Anthropic reports extra usage enabled with remaining allowance,
@@ -210,6 +244,8 @@ clear the matching restriction. JSON account/status responses expose
 `usageRestriction` (reason and optional reset time); the pool does not change
 workspace spending controls or purchase credits. Availability is not current
 billing activity.
+
+## Order accounts
 
 Drag an account’s handle in Account Pooler settings (or focus the handle and use
 Space, arrow keys, and Space again), or

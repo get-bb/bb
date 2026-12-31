@@ -1,16 +1,7 @@
+import { Ui, Shell, ComposerView, Composer } from "@get-bb/plugin";
 import {
-  ComposerRoot,
-  FailedVoiceRecordings,
-  Icon as SdkIcon,
   matchesShortcutKey,
-  ShortcutHint as AppCommandShortcutHint,
-  useComposerCommandSearch,
-  useComposerContributions,
-  useComposerMentionSearch,
-  useComposerRenderer,
   readPromptMentionClipboard,
-  VoiceInputButton,
-  VoiceRecordingBar,
   type ComposerCommandSuggestion,
   type ComposerEditor,
   type ComposerEditorState,
@@ -18,9 +9,6 @@ import {
   type ComposerInput,
   type DroppedThreadMention,
   type ComposerPromptAction as PromptBoxAction,
-} from "@get-bb/plugin/experimental-ui";
-import {
-  useComposer,
   type ComposerAttachment,
   type ComposerDraft,
   type ComposerDraftSnapshot,
@@ -373,7 +361,7 @@ function PromptSubmitButton({
         <ActivityMotion motion="spin" icon="Loading" iconClassName="size-4" />
       ) : (
         <>
-          <SdkIcon name={icon ?? "CornerDownLeft"} className="size-4" />
+          <Ui.Icon name={icon ?? "CornerDownLeft"} className="size-4" />
           {label !== undefined && !isCompact ? (
             <span data-promptbox-submit-label="">{label}</span>
           ) : null}
@@ -1032,10 +1020,10 @@ export function PromptBoxInternal({
 }: ComposerInput) {
   const compactWhen = compact?.when ?? null;
   const compactPlaceholder = compact?.placeholder;
-  const renderer = useComposerRenderer();
+  const renderer = ComposerView.useBox();
   const rendererRef = useRef(renderer);
   rendererRef.current = renderer;
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const composerDraft = composer.draft;
   const value = composerDraft.text;
   const mentionRanges = composerDraft.mentions;
@@ -1171,8 +1159,8 @@ export function PromptBoxInternal({
   const [composerMenu, setComposerMenuState] =
     useState<ComposerMenuState>(null);
   const composerMenuRef = useRef<ComposerMenuState>(null);
-  const mentionSearch = useComposerMentionSearch();
-  const commandSearch = useComposerCommandSearch();
+  const mentionSearch = ComposerView.useMentionSearch();
+  const commandSearch = ComposerView.useCommandSearch();
   const searchRef = useRef({
     mention: mentionSearch.search,
     command: commandSearch.search,
@@ -2390,7 +2378,7 @@ export function PromptBoxInternal({
     showTypeaheadMenu && mentionMenuPlacement === "top",
   );
 
-  const contributions = useComposerContributions();
+  const contributions = ComposerView.useContributions();
   const popups = contributions.popups;
   const popupContribution =
     composerMenu?.kind === "plugin"
@@ -3345,7 +3333,7 @@ export function PromptBoxInternal({
         </div>
       ) : null}
       {voice && voice.failedRecordings.length > 0 ? (
-        <FailedVoiceRecordings
+        <ComposerView.FailedVoiceRecordings
           recordings={voice.failedRecordings}
           className="px-1.5 pt-1.5"
           retryDisabled={false}
@@ -3394,7 +3382,7 @@ export function PromptBoxInternal({
             {!showCompactLayout ? (
               <>
                 <div data-promptbox-expanded-only="">
-                  <AppCommandShortcutHint
+                  <Shell.ShortcutHint
                     shortcut={focusComposerShortcut}
                     className={cn(
                       "absolute top-2 z-20 group-focus-within/promptbox:hidden",
@@ -3442,7 +3430,7 @@ export function PromptBoxInternal({
           </div>
 
           <>
-            <ComposerRoot
+            <ComposerView.ComposerRoot
               rootRef={formRef}
               editor={composerEditor}
               menuRef={typeaheadMenuRef}
@@ -3523,7 +3511,7 @@ export function PromptBoxInternal({
                       : "pointer-events-none translate-y-1 scale-[0.985] opacity-0",
                   )}
                 >
-                  <VoiceRecordingBar
+                  <ComposerView.VoiceRecordingBar
                     isCompact={showCompactLayout}
                     state={renderedVoiceActionState}
                     delivery={voice.delivery}
@@ -3579,7 +3567,7 @@ export function PromptBoxInternal({
                       {voice &&
                       !showVoiceActionGroup &&
                       (!showVoiceAsPrimaryAction || showStop) ? (
-                        <VoiceInputButton
+                        <ComposerView.VoiceInputButton
                           warning={voice?.microphoneWarning ?? null}
                           data-promptbox-expanded-only={
                             showCompactLayout ? undefined : ""
@@ -3602,7 +3590,7 @@ export function PromptBoxInternal({
                           }
                         >
                           <Icon name="Mic" className="size-4" />
-                        </VoiceInputButton>
+                        </ComposerView.VoiceInputButton>
                       ) : null}
                     </>
                   ) : null}
@@ -3630,7 +3618,7 @@ export function PromptBoxInternal({
                         />
                       </Button>
                     ) : showVoiceAsPrimaryAction ? (
-                      <VoiceInputButton
+                      <ComposerView.VoiceInputButton
                         warning={voice?.microphoneWarning ?? null}
                         data-promptbox-submit-action=""
                         type="button"
@@ -3650,7 +3638,7 @@ export function PromptBoxInternal({
                         )}
                       >
                         <Icon name="Mic" className="size-4" />
-                      </VoiceInputButton>
+                      </ComposerView.VoiceInputButton>
                     ) : (
                       <ComposerSendMenu
                         isPointerCoarse={isPointerCoarse}

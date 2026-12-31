@@ -11,6 +11,7 @@ import type {
 } from "../plugins/plugin-machine-provider-registry.js";
 import { invokePluginInline } from "../plugins/plugin-hook-registry.js";
 
+export const MANUAL_PROVIDER_ID = "manual";
 const MANUAL_PROVIDER_OWNER = "core";
 
 export function createManualMachineProviderRecord(
@@ -19,7 +20,7 @@ export function createManualMachineProviderRecord(
   return {
     pluginId: MANUAL_PROVIDER_OWNER,
     provider: validatePluginMachineProviderDeclaration({
-      id: "manual",
+      id: MANUAL_PROVIDER_ID,
       displayName: "Manual machine setup",
       description:
         "Run one command on a machine you already have to connect it to this server.",

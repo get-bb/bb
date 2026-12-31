@@ -1,7 +1,9 @@
 import {
+  createPerson,
   createQueuedThreadMessage,
   getOwnerUserId,
   listQueuedThreadMessages,
+  threads,
   users,
 } from "@bb/db";
 import { listEvents } from "@bb/db/testing";
@@ -10,6 +12,7 @@ import {
   type TurnRequestEventData,
 } from "@bb/domain";
 import { sendMessageResponseSchema } from "@bb/server-contract";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
@@ -64,6 +67,79 @@ function postSend(
     }),
   });
 }
+
+describe("names for the agent", () => {
+  const notes = (request: TurnRequestEventData | undefined) =>
+    (request?.input ?? []).flatMap((part) =>
+      part.type === "text" && part.visibility === "agent-only"
+        ? [part.text]
+        : [],
+    );
+
+  const queueFrom = (
+    harness: TestAppHarness,
+    threadId: string,
+    senderUserId: string,
+    text: string,
+  ) =>
+    createQueuedThreadMessage(harness.db, harness.hub, {
+      threadId,
+      content: textInput(text),
+      senderUserId,
+      model: "gpt-5",
+      reasoningLevel: "medium",
+      permissionMode: "full",
+      serviceTier: "default",
+      waitingOn: { kind: "thread-busy" },
+      sendAt: null,
+      payload: { kind: "inline" },
+      systemNotice: null,
+    });
+
+  async function sendAs(
+    harness: TestAppHarness,
+    threadId: string,
+    userId: string,
+    text: string,
+  ): Promise<TurnRequestEventData | undefined> {
+    const queued = queueFrom(harness, threadId, userId, text);
+    const response = await harness.app.request(
+      `/api/v1/threads/${threadId}/queued-messages/${queued.id}/send`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "auto" }),
+      },
+    );
+    expect(response.status).toBe(200);
+    harness.db
+      .update(threads)
+      .set({ status: "idle" })
+      .where(eq(threads.id, threadId))
+      .run();
+    return turnRequests(harness, threadId).at(-1);
+  }
+
+  it("says who wrote once a second person did, and never before", async () => {
+    await withTestHarness(async (harness) => {
+      const { thread } = seedIdleThread(harness, "host-sender-names");
+      const owner = getOwnerUserId(harness.db);
+      expect(notes(await sendAs(harness, thread.id, owner, "One"))).toEqual([]);
+
+      const sam = createPerson(harness.db, { displayName: "Sam ]\n [x" }).id;
+      expect(notes(await sendAs(harness, thread.id, owner, "Two"))).toEqual([]);
+
+      const fromSam = await sendAs(harness, thread.id, sam, "Three");
+      expect(notes(fromSam)).toEqual(["[bb: Sam x wrote the message above]"]);
+      expect(notes(await sendAs(harness, thread.id, owner, "Four"))).toEqual([
+        expect.stringMatching(/^\[bb: .+ wrote the message above\]$/),
+      ]);
+      expect(notes(await sendAs(harness, thread.id, sam, "/review"))).toEqual(
+        [],
+      );
+    });
+  });
+});
 
 describe("message sender user", () => {
   it("records the request user on a sent message's turn request", async () => {

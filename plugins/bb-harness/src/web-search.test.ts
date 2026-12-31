@@ -211,6 +211,69 @@ describe("the web_search tool", () => {
     expect(here.sent[0]?.headers.authorization).toBe("Bearer sk-or-from-oauth");
   });
 
+  it("treats an answer that was cut off as a failed search, and asks the next route", async () => {
+    const here = world({ keyless: false });
+    here.signedIn.set("anthropic", oauth("claude-token"));
+    here.answers.set(ANTHROPIC, {
+      status: 200,
+      body: {
+        stop_reason: "max_tokens",
+        content: [{ type: "text", text: "The first three models are" }],
+      },
+    });
+    expect(await here.search("Which models came out?")).toMatchObject({
+      isError: true,
+      text: "The search failed. Claude: the answer was cut off before it was complete",
+    });
+
+    here.signedIn.set("openrouter", { type: "api_key", key: "sk-or-test" });
+    here.answers.set(OPENROUTER, {
+      status: 200,
+      body: { choices: [{ message: { content: "All five of them." } }] },
+    });
+    const found = await here.search("Which models came out?");
+    expect(found.isError).toBe(false);
+    expect(found.text).toContain("All five of them.");
+    expect(found.text).not.toContain("The first three");
+
+    here.answers.set(OPENROUTER, {
+      status: 200,
+      body: {
+        choices: [
+          { finish_reason: "length", message: { content: "All five" } },
+        ],
+      },
+    });
+    here.signedIn.set("openai-codex", oauth("codex-token"));
+    here.answers.set(CODEX, {
+      status: 200,
+      body: codexStream(
+        { type: "response.output_text.delta", delta: "All" },
+        { type: "response.incomplete" },
+      ),
+    });
+    const cutOff = await here.search("Which models came out?");
+    expect(cutOff.isError).toBe(true);
+    expect(cutOff.text.match(/cut off/gu)).toHaveLength(3);
+  });
+
+  it("tells every model that searches what day it is", async () => {
+    const here = world({
+      keyless: false,
+      now: () => new Date("2026-12-29T23:30:00Z"),
+    });
+    here.signedIn.set("openai-codex", oauth("codex-token"));
+    here.signedIn.set("anthropic", oauth("claude-token"));
+    here.signedIn.set("openrouter", { type: "api_key", key: "sk-or-test" });
+    await here.search("What is new?");
+    expect(here.sent).toHaveLength(3);
+    for (const sent of here.sent) {
+      expect(JSON.stringify(sent.body)).toContain(
+        "Today's date is 2026-12-29 (UTC).",
+      );
+    }
+  });
+
   it("reports a refused or empty search as a failure the agent can read, and sends nothing for an empty or overlong question", async () => {
     const here = world({ keyless: false });
     here.signedIn.set("openrouter", { type: "api_key", key: "sk-or-test" });

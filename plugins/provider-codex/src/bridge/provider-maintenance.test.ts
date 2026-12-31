@@ -306,7 +306,7 @@ describe("Codex credential health and usage", () => {
         canUpdate: true,
         loginCommand: "codex login --device-auth",
         localLoginCommand: "codex login",
-        internal_DO_NOT_USE_setupGuidePlanLabel: null,
+        setupPlanLabel: null,
       },
     });
     await expect(getCodexProviderUsage(process.env)).resolves.toEqual({
@@ -356,7 +356,7 @@ describe("Codex credential health and usage", () => {
           status,
           accountEmail: "codex@example.com",
           planLabel: null,
-          internal_DO_NOT_USE_setupGuidePlanLabel: "Pro",
+          setupPlanLabel: "Pro",
         },
       });
     }

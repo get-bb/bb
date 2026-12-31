@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
+import { resolveThreadStatus, type SidebarThread } from "@get-bb/plugin/ui";
 import {
-  resolveThreadStatus,
-  ThreadStatusGlyph,
-  useAppPanel,
-  useCommandShortcut,
-  usePanelTabs,
-  useSidebarThreads,
-  useThreadActions,
-} from "@get-bb/plugin/experimental-ui";
-import { ThreadTitle, useSdk, type SidebarThread } from "@get-bb/plugin/ui";
-import { Navigate } from "@get-bb/plugin";
+  ThreadsView,
+  Workspace,
+  Shell,
+  Environments,
+  Files,
+  Navigate,
+  Terminals,
+  Threads,
+} from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icon";
@@ -53,7 +53,10 @@ function TabStatus({ thread }: { thread: SidebarThread }) {
   }
   return (
     <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
-      <ThreadStatusGlyph indicator={status.indicator} size="compact" />
+      <ThreadsView.ThreadStatusGlyph
+        indicator={status.indicator}
+        size="compact"
+      />
     </span>
   );
 }
@@ -68,7 +71,7 @@ function CloseTab({
   nextThreadId: string | null;
 }) {
   const navigate = useService(Navigate);
-  const actions = useThreadActions(thread, {
+  const actions = ThreadsView.useActions(thread, {
     keys: [ARCHIVE_ACTION_KEY],
   });
   const archive = actions.find((entry) => entry.key === ARCHIVE_ACTION_KEY);
@@ -187,7 +190,7 @@ export function TabStrip({
               />
               <TabStatus thread={chat} />
               <span className="pointer-events-none min-w-0 truncate">
-                <ThreadTitle threadId={chat.id} />
+                <ThreadsView.ThreadTitle threadId={chat.id} />
               </span>
               {closable ? (
                 <CloseTab
@@ -240,12 +243,15 @@ export function TabStrip({
 }
 
 export function WorkspaceTabs({ threadId, environment }: WorkspaceTabsProps) {
-  const sdk = useSdk();
+  const environments = useService(Environments);
+  const files = useService(Files);
+  const terminals = useService(Terminals);
+  const service = useService(Threads);
   const navigate = useService(Navigate);
   const openNewChat = useOpenNewChat();
-  const panel = useAppPanel();
-  const panelTabs = usePanelTabs();
-  const { threads } = useSidebarThreads();
+  const panel = Workspace.usePanel();
+  const panelTabs = Workspace.usePanelTabs();
+  const { threads } = ThreadsView.useSidebar();
   const environmentId = environment?.id ?? null;
   const chats = useMemo(
     () => workspaceChats(threads, environmentId, threadId),
@@ -258,7 +264,7 @@ export function WorkspaceTabs({ threadId, environment }: WorkspaceTabsProps) {
     environmentId === null ? undefined : changes.get(environmentId);
   const diffTabKey = findDiffTabKey(panelTabs.tabs);
   const [running, setRunning] = useState(false);
-  const runShortcut = useCommandShortcut("run");
+  const runShortcut = Shell.useShortcut("run");
 
   if (environmentId === null || chats.length === 0) return null;
 
@@ -300,7 +306,7 @@ export function WorkspaceTabs({ threadId, environment }: WorkspaceTabsProps) {
               if (running) return;
               setRunning(true);
               void runWorkspaceScript(
-                { sdk, navigate },
+                { environments, files, navigate, terminals, threads: service },
                 threadId,
                 chats.map((chat) => chat.id),
               )

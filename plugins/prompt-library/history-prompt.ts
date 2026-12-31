@@ -1,4 +1,4 @@
-import type { PromptHistory } from "@get-bb/plugin/experimental";
+import type { PromptHistory } from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
 import type { ComposerMention } from "@get-bb/plugin/ui";
 

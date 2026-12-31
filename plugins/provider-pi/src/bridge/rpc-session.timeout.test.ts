@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BRIDGE_JSON_RPC_ERRORS } from "@get-bb/plugin-sdk/provider-bridge";
+import { BRIDGE_JSON_RPC_ERRORS } from "@get-bb/plugin/provider-bridge";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PI_BRIDGE_ARGS_ENV,

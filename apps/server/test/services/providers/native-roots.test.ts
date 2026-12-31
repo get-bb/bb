@@ -95,6 +95,8 @@ function registration(
   return found;
 }
 
+const SCOPE = { hostId: "host-a", projectId: "proj_a", threadId: null };
+
 const RESOLVING_SCAN = {
   providerId: "resolving",
   declaredRoots: {
@@ -122,7 +124,7 @@ describe("native-root listings", () => {
 
       await listProviderNativeCommands(harness.deps, {
         registration: registration(harness, "resolving"),
-        hostId: "host-a",
+        scope: SCOPE,
         cwd: "/work/one",
       });
 
@@ -180,7 +182,7 @@ describe("native-root listings", () => {
             registration(harness, "declared"),
           ],
           sharedRoots,
-          hostId: "host-a",
+          scope: SCOPE,
           cwd: "/work/one",
         });
 
@@ -217,7 +219,7 @@ describe("native-root listings", () => {
 
       await listProviderNativeCommands(deps, {
         registration: registration(harness, "resolving"),
-        hostId: "host-a",
+        scope: SCOPE,
         cwd: "/work/one",
       });
 

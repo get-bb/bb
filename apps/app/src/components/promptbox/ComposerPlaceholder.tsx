@@ -1,3 +1,4 @@
+import { RequiredPluginNotice } from "@/components/plugin/RequiredPluginNotice";
 import type { HTMLAttributes } from "react";
 import { Button } from "@bb/shared-ui/button";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -48,12 +49,12 @@ export function ComposerPlaceholder({
   }
   if (state.kind === "missing") {
     return (
-      <div
-        role="status"
-        data-composer-placeholder="missing"
-        className="px-1 py-2 text-sm text-muted-foreground"
-      >
-        No composer plugin is enabled.
+      <div data-composer-placeholder="missing">
+        <RequiredPluginNotice
+          pluginId="bb--composer"
+          part="composer"
+          className="px-1 py-2"
+        />
       </div>
     );
   }

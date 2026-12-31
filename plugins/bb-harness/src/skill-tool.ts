@@ -34,19 +34,22 @@ export interface SkillSource {
     args: SkillWorkspace & { signal?: AbortSignal },
   ): Promise<{ skills: ListedSkill[] }>;
   getContent(
-    args: SkillWorkspace & {
-      skillId: string;
+    skillId: string,
+    options: SkillWorkspace & {
       path: string;
       signal?: AbortSignal;
     },
   ): Promise<{ content: string }>;
   listFiles(
-    args: SkillWorkspace & { skillId: string; signal?: AbortSignal },
+    skillId: string,
+    options: SkillWorkspace & { signal?: AbortSignal },
   ): Promise<{ files: string[]; truncated: boolean }>;
 }
 
 export interface SkillToolArgs {
+  enabled: () => boolean;
   skills: () => SkillSource;
+  threadOf: (conversationId: ConversationId) => Promise<string | undefined>;
   projectOf: (conversationId: ConversationId) => Promise<string | undefined>;
   machines: Machines;
   client: MachineHostClient;
@@ -131,13 +134,14 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
 
   async function fromServer(
     workspace: SkillWorkspace,
+    threadId: string | undefined,
     signal: AbortSignal | undefined,
   ): Promise<Found[]> {
     const source = args.skills();
     const { skills } = await source.list({ ...workspace, signal });
-    const online = (await args.machines.list()).filter(
-      (machine) => machine.online,
-    );
+    const online = (await args.machines.listFor(threadId)).shown
+      .filter((machine) => machine.online)
+      .sort((left, right) => Number(left.sandbox) - Number(right.sandbox));
     const roots = new Map<string, Promise<Machine | null>>();
     const holderOf = (skill: ListedSkill): Promise<Machine | null> => {
       const root = directoryOf(directoryOf(skill.filePath));
@@ -147,9 +151,8 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
           if (online.length === 0) {
             return null;
           }
-          const { content } = await source.getContent({
+          const { content } = await source.getContent(skill.id, {
             ...workspace,
-            skillId: skill.id,
             path: SKILL_FILE,
             signal,
           });
@@ -177,18 +180,16 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
               : { machine: holder.name, path: directoryOf(skill.filePath) },
           read: async (file, inner) =>
             (
-              await source.getContent({
+              await source.getContent(skill.id, {
                 ...workspace,
-                skillId: skill.id,
                 path: file,
                 signal: inner,
               })
             ).content,
           files: async (inner) =>
             (
-              await source.listFiles({
+              await source.listFiles(skill.id, {
                 ...workspace,
-                skillId: skill.id,
                 signal: inner,
               })
             ).files,
@@ -200,9 +201,10 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
   async function fromDirectory(
     machineName: string,
     directory: string,
+    threadId: string | undefined,
     signal: AbortSignal | undefined,
   ): Promise<Found[]> {
-    const machine = await args.machines.resolve(machineName);
+    const machine = await args.machines.resolve(machineName, threadId);
     const listed = await args.client.projectSkills(
       machine.id,
       { directory },
@@ -228,7 +230,7 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
           );
         }
         return result.truncated
-          ? `${result.content}\n… (cut: the file is ${result.bytes} bytes; read the rest on ${machine.name} with the read tool)`
+          ? `${result.content}\n… (cut: the file is ${result.bytes} bytes; read the rest on ${machine.name} with the read tool, from offset ${result.content.length})`
           : result.content;
       },
       files: () => Promise.resolve(skill.files),
@@ -266,18 +268,28 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
       files: opt(arr(str())),
     }),
     execute: async (input, api, context): Promise<ToolExecutionResult> => {
+      if (!args.enabled())
+        return failed(
+          "Skills are off in this bb: its Skills plugin is turned off.",
+        );
       const signal = context.abortSignal;
       if ((input.machine === undefined) !== (input.directory === undefined)) {
         return failed(
           "Give machine and directory together: the machine that has the project's checkout, and the checkout's path there.",
         );
       }
+      const threadId = await args.threadOf(api.conversationId);
       const notes: string[] = [];
       const found: Found[] = [];
       try {
         if (input.machine !== undefined && input.directory !== undefined) {
           found.push(
-            ...(await fromDirectory(input.machine, input.directory, signal)),
+            ...(await fromDirectory(
+              input.machine,
+              input.directory,
+              threadId,
+              signal,
+            )),
           );
         }
       } catch (error) {
@@ -294,7 +306,11 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
       } else {
         try {
           found.push(
-            ...(await fromServer({ projectId, environmentId: null }, signal)),
+            ...(await fromServer(
+              { projectId, environmentId: null },
+              threadId,
+              signal,
+            )),
           );
         } catch (error) {
           if (signal?.aborted === true) {

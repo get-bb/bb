@@ -72,6 +72,7 @@ import {
   requestThreadStopForCurrentState,
   requestThreadStorageDeletion,
   turnStartDeadlineSweep,
+  unreadSteerSweep,
 } from "../threads/thread-lifecycle.js";
 import {
   archiveUndoGraceKeepsTerminals,
@@ -109,7 +110,7 @@ interface PluginScheduleSweeper {
 }
 
 type PeriodicSweepDeps = LoggedPendingInteractionWorkSessionDeps &
-  Pick<AppDeps, "walCheckpointer"> & {
+  Pick<AppDeps, "storedTimelines" | "walCheckpointer"> & {
     pluginSchedules: PluginScheduleSweeper;
     /** Liveness directory for `plugin:<id>` wait holders. */
     plugins: QueueWaitPluginDirectory & PluginDatabaseDirectory;
@@ -425,7 +426,11 @@ function archivedThreadTeardownSweep(
   return defineItemSweep({
     name: "archived-thread-teardown",
     concurrency: 1,
-    list: () => listArchivedThreadsPendingTeardown(deps.db),
+    list: () =>
+      listArchivedThreadsPendingTeardown(
+        deps.db,
+        deps.terminalSessions.listThreadIdsWithOpenTerminals(),
+      ),
     key: (thread) => thread.id,
     process: (thread) => {
       if (!archiveUndoGraceKeepsTerminals(thread, now)) {
@@ -698,6 +703,13 @@ export const PERIODIC_SWEEP_JOBS: readonly PeriodicSweepJob[] = [
   {
     cadenceMs: 0,
     category: "retention",
+    name: "stored-timeline-cleanup",
+    background: true,
+    sweep: ({ storedTimelines }, now) => storedTimelines.cleanupSweep(now),
+  },
+  {
+    cadenceMs: 0,
+    category: "retention",
     name: "retained-event-output-expiry",
     background: false,
     sweep: (deps, now) =>
@@ -769,6 +781,13 @@ export const PERIODIC_SWEEP_JOBS: readonly PeriodicSweepJob[] = [
     name: "turn-start-deadline",
     background: false,
     sweep: turnStartDeadlineSweep,
+  },
+  {
+    cadenceMs: 0,
+    category: "durable-intent-retry",
+    name: "unread-steer-return",
+    background: false,
+    sweep: unreadSteerSweep,
   },
   {
     cadenceMs: 0,

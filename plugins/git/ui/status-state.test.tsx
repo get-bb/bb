@@ -2,7 +2,7 @@
 
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { makeWorkspaceStatus } from "../testing.js";
 import { gitStatusTag } from "../contract.js";
 import { useGitStatus } from "./queries.js";

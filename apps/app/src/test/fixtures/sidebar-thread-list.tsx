@@ -1,3 +1,4 @@
+import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { resolve } from "node:path";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -21,6 +22,7 @@ import { makeProjectWithThreadsResponse } from "@/test/fixtures/projects";
 import {
   hostsQueryKey,
   sidebarNavigationQueryKey,
+  systemConfigQueryKey,
   uiPreferencesQueryKey,
 } from "@/hooks/queries/query-keys";
 import { Sidebar, SidebarProvider } from "@/components/ui/sidebar";
@@ -189,6 +191,7 @@ export function seedSidebarQueryClient(threadCount: number): QueryClient {
     sidebarNavigationQueryKey(),
     buildBootstrap(threadCount),
   );
+  queryClient.setQueryData(systemConfigQueryKey(), makeSystemConfig());
   queryClient.setQueryData(uiPreferencesQueryKey(), {
     preferences: Object.fromEntries(
       UI_PREFERENCE_KEYS.map((key) => [

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { Interactions, Storage, Threads } from "@get-bb/plugin";
+import { Interactions, People, Storage, Threads } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import { registerAsyncQuestions } from "./async-questions.js";
 import { CODEX_ASYNC_QUESTION_RENDERER_ID } from "./async-question-form.js";
 
@@ -42,7 +42,7 @@ async function createHost(
   host.harness.sdk.stub("threads.send", async () => ({}));
   await startPlugin(
     definePlugin({
-      inject: [Interactions, Storage, Threads],
+      inject: [Interactions, People, Storage, Threads],
       apply: registerAsyncQuestions,
     }),
     { bb: host.bb },
@@ -109,6 +109,27 @@ describe("Codex async questions", () => {
     expect(await pending.describeSubmission?.({ answers: {} })).toEqual({
       title: "Answered",
     });
+  });
+
+  it("sends the answer as the person who gave it", async () => {
+    const host = await createHost([questionRow(5)]);
+    const people = host.harness.experimental_people;
+    const senders: (string | undefined)[] = [];
+    host.harness.sdk.stub("threads.send", async () => {
+      senders.push((await host.bb.internal_DO_NOT_USE_people.me())?.name);
+      return {};
+    });
+    await notify(host);
+    await vi.waitFor(() =>
+      expect(host.harness.pendingInteractions).toHaveLength(1),
+    );
+    const { id } = host.harness.pendingInteractions[0]!;
+    await people.as(people.add("Sam"), async () =>
+      host.harness.submitInteraction(id, {
+        answers: { "question-1": { selected: ["option-1"] } },
+      }),
+    );
+    await vi.waitFor(() => expect(senders).toEqual(["Sam"]));
   });
 
   it("shortens a question title too long for the card heading and keeps the full question (#4264)", async () => {

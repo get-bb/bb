@@ -1,6 +1,8 @@
 import {
+  PEOPLE_CHANGE_KINDS,
   type ChangedMessage,
   type ClientMessage,
+  type PeopleChangeKind,
   type RealtimeSubscriptionTarget,
   realtimeSubscriptionTargetKey,
 } from "@bb/domain";
@@ -44,13 +46,19 @@ interface OptionalTargetIdMatchesArgs {
   selectorId: string | undefined;
 }
 
+const isPeopleChange = (kind: string): kind is PeopleChangeKind =>
+  (PEOPLE_CHANGE_KINDS as readonly string[]).includes(kind);
+
 type IdScopedChangedEventName =
   | "thread:changed"
   | "project:changed"
   | "environment:changed"
   | "host:changed";
 
-type UnscopedChangedEventName = "system:changed" | "system:config-changed";
+type UnscopedChangedEventName =
+  | "system:changed"
+  | "system:config-changed"
+  | "people:changed";
 
 interface IdScopedChangedListenerRecord<
   TEventName extends IdScopedChangedEventName,
@@ -241,6 +249,13 @@ export class BbRealtimeClient implements BbRealtime {
           target: { kind: "system" },
         });
       case "system:config-changed":
+        return this.activateListener({
+          active: true,
+          callback: args.callback,
+          event: args.event,
+          target: { kind: "system" },
+        });
+      case "people:changed":
         return this.activateListener({
           active: true,
           callback: args.callback,
@@ -569,12 +584,20 @@ export class BbRealtimeClient implements BbRealtime {
     }
   }
 
-  private dispatchSystemChangedMessage(message: SystemRealtimeEvent): void {
+  private dispatchSystemChangedMessage(
+    received: Extract<ChangedMessage, { entity: "system" }>,
+  ): void {
+    const people = received.changes.filter(isPeopleChange);
+    const changes = received.changes.filter((kind) => !isPeopleChange(kind));
+    const message = { ...received, changes } as SystemRealtimeEvent;
     for (const listener of this.listenerSnapshot()) {
       if (!listener.active) {
         continue;
       }
-      if (listener.event === "system:changed") {
+      if (listener.event === "people:changed" && people.length > 0) {
+        this.callListener(listener.callback, { changes: people });
+      }
+      if (listener.event === "system:changed" && changes.length > 0) {
         this.callListener(listener.callback, message);
       }
       if (

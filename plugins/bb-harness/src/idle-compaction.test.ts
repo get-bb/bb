@@ -5,7 +5,7 @@ import type {
   CompactionSettings,
   ConversationId,
 } from "@earendil-works/pi-durable";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAttachments } from "./attachments.js";
 import { CACHE_RETENTION } from "./cache-lifetimes.js";
@@ -37,6 +37,8 @@ import {
   type Rest,
 } from "./idle-compaction.js";
 import { createStopLedger } from "./machine-tools.js";
+import { createPictureShrinker } from "./picture-shrinker.js";
+import { pictureSight } from "./read-pictures.js";
 import { COMPACTION_ENTRY_KIND } from "./translate.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -249,7 +251,8 @@ function startServer(
   const echo = createEchoModels();
   const attachments = createAttachments({
     threadOf: (conversationId) => harness.threadOf(conversationId),
-    models: () => echo.models,
+    sight: (model) => pictureSight(echo.models, model),
+    shrink: createPictureShrinker(undefined).shrink,
   });
   const idle = createIdleCompaction({
     harness: () => harness.current(),

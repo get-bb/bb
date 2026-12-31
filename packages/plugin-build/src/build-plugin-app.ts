@@ -22,7 +22,11 @@ import {
   RUNTIME_EXPORT_MANIFEST,
   RUNTIME_PACKAGE_VERSIONS,
 } from "./generated/runtime-export-manifest.generated.js";
-import type { PluginBuildToolchain } from "./toolchain.js";
+import {
+  acquirePluginCompiler,
+  type PluginCompiler,
+  type PluginBuildToolchain,
+} from "./toolchain.js";
 import { createPluginArtifactMeta } from "./plugin-artifact-meta.js";
 import {
   isRecord,
@@ -824,15 +828,15 @@ export async function buildPluginApp(
   let migrationWarnings: string[] = [];
   let chunkPaths: string[] = [];
   const stageDir = await mkdtemp(join(distDir, ".stage-"));
+  let compiler: PluginCompiler | undefined;
   try {
     const stagedJsPath = join(stageDir, PLUGIN_APP_ENTRY_FILE);
     const stagedCssPath = join(stageDir, "app.css");
     const stagedMetaPath = join(stageDir, "app.meta.json");
     const stagedChunkDir = join(stageDir, PLUGIN_APP_CHUNK_DIRECTORY);
 
-    const esbuild = (await import(
-      toolchain.esbuild
-    )) as typeof import("esbuild");
+    compiler = await acquirePluginCompiler(toolchain);
+    const { esbuild } = compiler;
     const bundle = await esbuild.build({
       entryPoints: { app: appEntry },
       outdir: stageDir,
@@ -958,6 +962,7 @@ export async function buildPluginApp(
     await removeChunksExcept(chunkDir, new Set(chunkFiles));
     chunkPaths = graph.chunks.map((file) => join(distDir, file));
   } finally {
+    compiler?.release();
     await rm(stageDir, { recursive: true, force: true });
   }
   return { jsPath, cssPath, metaPath, chunkPaths, migrationWarnings };

@@ -26,6 +26,7 @@ import {
   listThreadIdsWithLatestHostDaemonRestartInterruption,
   listThreadIdsWithOwedStopForHost,
   listThreadIdsWithTurnRequestsForHost,
+  listThreadIdsWithOverdueUnreadSteers,
   listTurnStartDeadlineCandidates,
   markThreadProvisioningStartupContextDispatched,
   markThreadStorageDeleted,
@@ -769,6 +770,26 @@ export function turnStartDeadlineSweep(
         "Stopping a run whose turn never started",
       );
       await finishThreadLifecycle(deps, outcome);
+    },
+  });
+}
+
+export const UNREAD_STEER_DEADLINE_MS = 60_000;
+
+export function unreadSteerSweep(
+  deps: CommandResultSideEffectsDeps,
+  now: number,
+): ItemSweep {
+  return defineItemSweep({
+    name: "unread-steer-return",
+    concurrency: 1,
+    list: () =>
+      listThreadIdsWithOverdueUnreadSteers(deps.db, {
+        before: now - UNREAD_STEER_DEADLINE_MS,
+      }),
+    key: (threadId) => threadId,
+    process: async (threadId) => {
+      await runThreadLifecycle(deps, threadId, { type: "steer-read.overdue" });
     },
   });
 }

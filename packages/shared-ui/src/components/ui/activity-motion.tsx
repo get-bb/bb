@@ -35,6 +35,13 @@ function trackDocumentVisibility(): void {
   document.addEventListener("visibilitychange", sync);
 }
 
+function alignPhase(event: Event): void {
+  if (!(event.target instanceof Element)) return;
+  for (const animation of event.target.getAnimations()) {
+    animation.startTime = 0;
+  }
+}
+
 function observeOffscreen(element: Element): () => void {
   if (typeof IntersectionObserver === "undefined") return () => {};
   trackDocumentVisibility();
@@ -51,6 +58,15 @@ function observeOffscreen(element: Element): () => void {
   };
 }
 
+function trackMotion(element: Element): () => void {
+  element.addEventListener("animationstart", alignPhase);
+  const stopObserving = observeOffscreen(element);
+  return () => {
+    element.removeEventListener("animationstart", alignPhase);
+    stopObserving();
+  };
+}
+
 export interface ActivityMotionBinding {
   attach: (element: HTMLElement | null) => (() => void) | undefined;
   className: string | undefined;
@@ -63,7 +79,7 @@ export function useActivityMotion(
 ): ActivityMotionBinding {
   const attach = useCallback(
     (element: HTMLElement | null) =>
-      active && element !== null ? observeOffscreen(element) : undefined,
+      active && element !== null ? trackMotion(element) : undefined,
     [active],
   );
   return {

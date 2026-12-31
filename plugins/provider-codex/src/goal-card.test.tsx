@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodexGoalBanner } from "./goal-card.js";
 
+const app = await loadPluginApp(() => import("../app.js"), {
+  pluginId: "provider-codex",
+});
 const THREAD_ID = "thr_goal";
 
 const PAUSED_GOAL = {
@@ -24,6 +27,7 @@ function renderGoal(state: unknown) {
     { component: CodexGoalBanner },
     {},
     {
+      appContext: app,
       composer: {
         scope: {
           kind: "thread",
@@ -57,7 +61,10 @@ describe("Codex Goal banner", () => {
     await expect
       .poll(() => slot.inspection.sdkCalls)
       .toEqual([
-        { method: "threads.clearGoal", args: [{ threadId: THREAD_ID }] },
+        {
+          method: "threads.clearGoal",
+          args: [{ threadId: THREAD_ID, signal: expect.any(AbortSignal) }],
+        },
       ]);
   });
 

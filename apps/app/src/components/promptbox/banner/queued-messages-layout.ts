@@ -7,7 +7,8 @@ export const QUEUED_MESSAGES_COLLAPSED_HEIGHT = 44;
 const DRAWER_MIN_MAX_HEIGHT = 198;
 const DRAWER_MAX_MAX_HEIGHT = 360;
 const DRAWER_VIEWPORT_SHARE = 0.3;
-const DRAWER_CHROME_HEIGHT = 1 + 32 + 18 + 12 + 2;
+const DRAWER_HEADER_HEIGHT = 32;
+const DRAWER_FIXED_HEIGHT = 1 + 18 + 12 + 2;
 const DRAWER_LIST_PADDING = 4;
 export const QUEUED_MESSAGES_TIMELINE_RESERVE = 96;
 
@@ -53,7 +54,10 @@ function getViewportShareMaxHeight(viewportHeight: number): number {
 }
 
 const DRAWER_MIN_HEIGHT =
-  DRAWER_CHROME_HEIGHT + DRAWER_LIST_PADDING + QUEUED_MESSAGE_ROW_HEIGHT;
+  DRAWER_FIXED_HEIGHT +
+  DRAWER_HEADER_HEIGHT +
+  DRAWER_LIST_PADDING +
+  QUEUED_MESSAGE_ROW_HEIGHT;
 
 export function getQueuedMessagesDrawerMaxHeight({
   viewport,
@@ -99,7 +103,11 @@ export function getQueuedMessagesDrawerHeight({
   processingMessageId,
   viewport,
   availableSurfaceHeight,
+  headerHeight,
+  listHeight,
 }: {
+  headerHeight?: number | null;
+  listHeight?: number | null;
   queuedMessages: readonly ThreadQueuedMessage[];
   processingMessageId: string | null;
   viewport: QueuedMessagesDrawerViewport;
@@ -107,9 +115,11 @@ export function getQueuedMessagesDrawerHeight({
 }): number {
   return Math.min(
     getQueuedMessagesDrawerMaxHeight({ viewport, availableSurfaceHeight }),
-    DRAWER_CHROME_HEIGHT +
-      DRAWER_LIST_PADDING +
-      getQueuedMessagesRowsHeight({ queuedMessages, processingMessageId }),
+    DRAWER_FIXED_HEIGHT +
+      (headerHeight ?? DRAWER_HEADER_HEIGHT) +
+      (listHeight ??
+        DRAWER_LIST_PADDING +
+          getQueuedMessagesRowsHeight({ queuedMessages, processingMessageId })),
   );
 }
 

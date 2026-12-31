@@ -214,13 +214,30 @@ function toCliError(error: unknown): never {
   throw error;
 }
 
-function guarded<Args extends unknown[], Result>(
-  read: (...args: Args) => Promise<Result>,
-): (...args: Args) => Promise<Result> {
-  return (...args) => read(...args).catch(toCliError);
-}
+type Role = "viewer" | "editor";
+type Target = string | { environmentId: string };
 
-export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
+export function createGitCli(
+  gitReads: GitReads,
+  gitViewed: GitViewed,
+  require: (role: Role, environmentId: string) => Promise<void>,
+) {
+  function guarded<Args extends [Target, ...unknown[]], Result>(
+    read: (...args: Args) => Promise<Result>,
+    role: Role = "viewer",
+  ): (...args: Args) => Promise<Result> {
+    return async (...args) => {
+      try {
+        const [target] = args;
+        await require(role, typeof target === "string"
+          ? target
+          : target.environmentId);
+        return await read(...args);
+      } catch (error) {
+        return toCliError(error);
+      }
+    };
+  }
   const reads = {
     status: guarded(gitReads.status),
     diff: guarded(gitReads.diff),
@@ -231,8 +248,8 @@ export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
   };
   const viewed = {
     list: guarded(gitViewed.list),
-    mark: guarded(gitViewed.mark),
-    clear: guarded(gitViewed.clear),
+    mark: guarded(gitViewed.mark, "editor"),
+    clear: guarded(gitViewed.clear, "editor"),
   };
   async function currentRevision(
     environmentId: string,
@@ -254,6 +271,7 @@ export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
 
   return defineCli({
     name: "git",
+    access: "everyone",
     summary: "Read an environment's git status, changed files and diffs",
     description:
       "Runs git on the environment's machine. Mark files Viewed the way the Diff tab does.",

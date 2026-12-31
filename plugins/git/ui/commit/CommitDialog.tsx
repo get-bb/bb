@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
-import { DetailRow } from "@get-bb/plugin/experimental-ui";
-import { useSdk } from "@get-bb/plugin/ui";
+import { Ui, Environments } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,
@@ -50,7 +50,7 @@ export function CommitDialogOverlay() {
 }
 
 function CommitDialogTargetContent({ target }: { target: CommitDialogTarget }) {
-  const sdk = useSdk();
+  const environments = useService(Environments);
   const { workspace, failure, errorMessage } = useGitStatus(
     target.environmentId,
   );
@@ -73,7 +73,7 @@ function CommitDialogTargetContent({ target }: { target: CommitDialogTarget }) {
       }
       onCommit={() => {
         closeCommitDialog();
-        void commit(sdk, target);
+        void commit(environments, target);
       }}
     />
   );
@@ -140,14 +140,14 @@ export function CommitDialogContent({
         {branchName || gitStatusDisplay || shouldShowChangedFilesRow ? (
           <dl className="flex flex-col gap-1">
             {branchName ? (
-              <DetailRow icon="GitBranch" label="Branch">
+              <Ui.DetailRow icon="GitBranch" label="Branch">
                 <span className="block truncate" title={branchName}>
                   {branchName}
                 </span>
-              </DetailRow>
+              </Ui.DetailRow>
             ) : null}
             {gitStatusDisplay ? (
-              <DetailRow icon="FileDiff" label="Git status">
+              <Ui.DetailRow icon="FileDiff" label="Git status">
                 <div
                   className="flex min-w-0 items-baseline gap-2 whitespace-nowrap"
                   title={`${gitStatusDisplay.label} ${gitStatusDisplay.summary}`.trim()}
@@ -160,7 +160,7 @@ export function CommitDialogContent({
                   </span>
                   {gitStatusDisplay.warning ? <SquashMergeInfo /> : null}
                 </div>
-              </DetailRow>
+              </Ui.DetailRow>
             ) : null}
             {shouldShowChangedFilesRow && changedFilesSection ? (
               <ChangedFilesRow section={changedFilesSection} />

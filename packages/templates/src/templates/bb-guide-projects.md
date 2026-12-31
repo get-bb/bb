@@ -53,6 +53,7 @@ Discovery:
                                           --json reports contentEncoding)
   bb project commands <id> --provider <id>
                                           List commands and skills
+    --thread <id>                         Use this thread's environment values
     --machine <id-or-name>                Target project source machine
     --host <id-or-name>                   Alias for --machine
     --environment <id>                    Target environment folder

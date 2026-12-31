@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAtomValue, useStore } from "jotai";
-import { usePluginId } from "@get-bb/plugin/experimental-ui";
+import { Shell } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Layout } from "../../shared/layout.js";
@@ -46,7 +46,7 @@ let unsubscribe: (() => void) | undefined;
 export function usePreferencesSync(): void {
   const layout = useService(Layout);
   const store = useStore();
-  const pluginId = usePluginId();
+  const pluginId = Shell.usePluginId();
   useEffect(() => {
     unsubscribe ??= subscribe(layout, pluginId, store);
     owners++;

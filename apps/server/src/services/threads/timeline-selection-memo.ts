@@ -1,4 +1,7 @@
-import { THREAD_TIMELINE_EXCLUDED_EVENT_TYPES } from "@bb/thread-view";
+import {
+  THREAD_TIMELINE_EXCLUDED_EVENT_TYPES,
+  type EventProjectionFold,
+} from "@bb/thread-view";
 import type { ThreadEventItemType, ThreadEventType } from "@bb/domain";
 import type { ThreadHeadStateResponse, TimelineRow } from "@bb/server-contract";
 import {
@@ -101,7 +104,16 @@ export interface TimelineSelectionRowSource {
 
 export class TimelineSelectionTrimFallback extends Error {}
 
+export interface TimelineProjectionFoldSlot {
+  current: {
+    key: string;
+    fold: EventProjectionFold;
+    rows: readonly StoredEventRow[];
+  } | null;
+}
+
 export interface LatestTimelineSelectionLookup {
+  foldSlot: TimelineProjectionFoldSlot;
   budgetFloor: TimelineBudgetFloor | null;
   dataVersion: number;
   decodedPrefix: DecodedTimelineRows | null;
@@ -116,6 +128,7 @@ interface KeptPageableRows {
 }
 
 interface TimelineSelectionMemoEntry {
+  foldSlot: TimelineProjectionFoldSlot;
   active: boolean;
   budgetFloorSequence: number | undefined;
   hints: readonly TimelineWindowHint[];
@@ -178,6 +191,19 @@ const selectionMemos = new WeakMap<DbConnection, TimelineSelectionMemo>();
 
 export function clearTimelineSelectionMemo(db: DbConnection): void {
   selectionMemos.delete(db);
+}
+
+export function resetTimelineSelectionFolds(
+  db: DbConnection,
+  threadId?: string,
+): void {
+  const memo = selectionMemos.get(db);
+  if (memo === undefined) return;
+  for (const entry of memo.entries.values()) {
+    if (threadId === undefined || entry.threadId === threadId) {
+      entry.foldSlot.current = null;
+    }
+  }
 }
 
 export function countTimelineSelectionMemoEntries(db: DbConnection): number {
@@ -375,6 +401,14 @@ function findCurrentSibling(
   return undefined;
 }
 
+function takeFoldForAppend(
+  slot: TimelineProjectionFoldSlot,
+): TimelineProjectionFoldSlot {
+  const current = slot.current;
+  slot.current = null;
+  return { current };
+}
+
 function adoptSiblingSelection(
   memo: TimelineSelectionMemo,
   args: LatestTimelineSelectionMemoArgs,
@@ -397,7 +431,7 @@ function adoptSiblingSelection(
     keptPageableRows: new Map(),
     selection,
   });
-  return { ...lookup, budgetFloor, selection };
+  return { ...lookup, foldSlot: sibling.foldSlot, budgetFloor, selection };
 }
 
 function lookupFromWiderSibling(
@@ -989,6 +1023,7 @@ export function lookupLatestTimelineSelection(
   const generation = getThreadEventRewriteGeneration(args.threadId);
   const dataVersion = getDatabaseDataVersion(db);
   const miss: LatestTimelineSelectionLookup = {
+    foldSlot: { current: null },
     budgetFloor: null,
     dataVersion,
     decodedPrefix: null,
@@ -1102,8 +1137,13 @@ export function lookupLatestTimelineSelection(
         ? entry.selection.rows
         : entry.selection.rows.concat(appended.rows),
   };
+  const foldSlot =
+    selection.rows === entry.selection.rows
+      ? entry.foldSlot
+      : takeFoldForAppend(entry.foldSlot);
   storeMemoEntry(memo, key, {
     ...entry,
+    foldSlot,
     active: args.active,
     appendableTurnIds: appended.extension.appendableTurnIds,
     budgetFloorSequence: budgetFloor.sequence,
@@ -1117,7 +1157,13 @@ export function lookupLatestTimelineSelection(
     maxSeq: args.maxSeq,
     selection,
   });
-  return { ...miss, budgetFloor, decodedPrefix: entry.decoded, selection };
+  return {
+    ...miss,
+    foldSlot,
+    budgetFloor,
+    decodedPrefix: entry.decoded,
+    selection,
+  };
 }
 
 export function keepLatestTimelineHeadState(
@@ -1211,6 +1257,7 @@ export function rememberLatestTimelineSelection(
       : null;
   storeMemoEntry(memo, key, {
     active: args.active,
+    foldSlot: lookup.foldSlot,
     budgetFloorSequence: result.budgetFloorSequence,
     hints: result.hints,
     appendableTurnIds: result.fetchedTurnIds,

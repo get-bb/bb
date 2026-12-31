@@ -14,8 +14,8 @@ const { execute } = vi.hoisted(() => ({
     >(),
 }));
 
-vi.mock("@get-bb/plugin-sdk/process", () => ({
-  experimental_execHostFile: execute,
+vi.mock("@get-bb/plugin/process", () => ({
+  execHostFile: execute,
 }));
 
 const originalPlatform = process.platform;

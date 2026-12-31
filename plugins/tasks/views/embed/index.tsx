@@ -1,10 +1,9 @@
-import { Navigate } from "@get-bb/plugin";
+import { Workspace, Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import {
-  useAppPanel,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import type { MessageDirectiveProps } from "@get-bb/plugin/ui";
+  type MessageDirectiveProps,
+} from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -111,7 +110,7 @@ function embedAriaLabel(task: Task): string {
 
 export function TaskDirectiveCard({ attributes }: MessageDirectiveProps) {
   const navigate = useService(Navigate);
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   const taskKey = attributes.key?.trim() ?? "";
   const fallbackTitle = attributes.title?.trim() || null;
   const validKey = TASK_KEY_PATTERN.test(taskKey);

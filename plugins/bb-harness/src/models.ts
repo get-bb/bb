@@ -113,6 +113,10 @@ export interface AgentModels {
     providerId: string,
     signal?: AbortSignal,
   ): Promise<Credential | undefined>;
+  credentialOfAccount(
+    accountId: string,
+    signal?: AbortSignal,
+  ): Promise<Credential | undefined>;
 }
 
 export interface AgentModelsArgs {
@@ -454,8 +458,25 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
     return { models: listed, selectedOnlyModels };
   }
 
+  async function credentialOfAccount(
+    accountId: string,
+    signal?: AbortSignal,
+  ): Promise<Credential | undefined> {
+    sync();
+    if (
+      inner.getProvider(accountId) === undefined ||
+      args.store.records()[accountId] === undefined
+    ) {
+      return undefined;
+    }
+    const auth = await inner.getAuth(accountId, signal ? { signal } : {});
+    return auth === undefined ? undefined : args.store.read(accountId);
+  }
+
   return {
     models,
+
+    credentialOfAccount,
 
     list() {
       return listCatalog().models;
@@ -533,15 +554,9 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
           : providerId === base.id
             ? defaultAccountOf(base)
             : providerId;
-      if (
-        accountId === undefined ||
-        inner.getProvider(accountId) === undefined ||
-        args.store.records()[accountId] === undefined
-      ) {
-        return undefined;
-      }
-      const auth = await inner.getAuth(accountId, signal ? { signal } : {});
-      return auth === undefined ? undefined : args.store.read(accountId);
+      return accountId === undefined
+        ? undefined
+        : credentialOfAccount(accountId, signal);
     },
   };
 }

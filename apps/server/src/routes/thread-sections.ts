@@ -1,10 +1,14 @@
 import {
+  createMemberThreadSection,
   createThreadSection,
+  deleteMemberThreadSection,
   deleteThreadSection,
   listThreadSections,
   normalizeThreadSectionName,
+  renameMemberThreadSection,
   renameThreadSection,
 } from "@bb/db";
+import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import {
   publicApiRoutes,
   typedRoutes,
@@ -13,6 +17,7 @@ import {
 import type { Hono } from "hono";
 import type { AppDeps } from "../types.js";
 import { ApiError } from "../errors.js";
+import { memberOf, viewDeps } from "../services/access/access-check.js";
 
 function requireSectionName(name: string): string {
   const normalized = normalizeThreadSectionName(name);
@@ -36,12 +41,28 @@ export function registerThreadSectionRoutes(app: Hono, deps: AppDeps): void {
   });
   const routes = publicApiRoutes.threadSections;
 
-  get(routes.list, (context) => context.json(listThreadSections(deps.db)));
+  // Sections are each person's own. The hub's usual message says what changed,
+  // but a member's sections concern only that member's windows.
+  const tellMember = (userId: string): void =>
+    deps.hub.notifyPerson(userId, {
+      type: "changed",
+      entity: "project",
+      id: PERSONAL_PROJECT_ID,
+      changes: ["threads-changed"],
+    });
+
+  get(routes.list, (context) =>
+    context.json(listThreadSections(viewDeps(context, deps).db)),
+  );
 
   post(routes.create, (context, payload) => {
-    const result = createThreadSection(deps.db, deps.hub, {
-      name: requireSectionName(payload.name),
-    });
+    const name = requireSectionName(payload.name);
+    const userId = memberOf(context, deps.db);
+    const result =
+      userId === null
+        ? createThreadSection(deps.db, deps.hub, { name })
+        : createMemberThreadSection(deps.db, { userId, name });
+    if (userId !== null) tellMember(userId);
     if (result.status === "duplicate") {
       throwDuplicateSectionName();
     }
@@ -49,10 +70,13 @@ export function registerThreadSectionRoutes(app: Hono, deps: AppDeps): void {
   });
 
   patch(routes.update, (context, payload) => {
-    const result = renameThreadSection(deps.db, deps.hub, {
-      id: payload.id,
-      name: requireSectionName(payload.name),
-    });
+    const change = { id: payload.id, name: requireSectionName(payload.name) };
+    const userId = memberOf(context, deps.db);
+    const result =
+      userId === null
+        ? renameThreadSection(deps.db, deps.hub, change)
+        : renameMemberThreadSection(deps.db, { userId, ...change });
+    if (userId !== null) tellMember(userId);
     if (result.status === "not_found") {
       throw new ApiError(404, "section_not_found", "Section not found");
     }
@@ -63,7 +87,12 @@ export function registerThreadSectionRoutes(app: Hono, deps: AppDeps): void {
   });
 
   del(routes.delete, (context, payload) => {
-    const result = deleteThreadSection(deps.db, deps.hub, { id: payload.id });
+    const userId = memberOf(context, deps.db);
+    const result =
+      userId === null
+        ? deleteThreadSection(deps.db, deps.hub, { id: payload.id })
+        : deleteMemberThreadSection(deps.db, { userId, id: payload.id });
+    if (userId !== null) tellMember(userId);
     if (!result) {
       throw new ApiError(404, "section_not_found", "Section not found");
     }

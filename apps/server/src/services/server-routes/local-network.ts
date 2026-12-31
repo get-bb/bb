@@ -1,171 +1,95 @@
-import { createSocket } from "node:dgram";
 import { createServer, type Server } from "node:http";
-import type { Socket } from "node:net";
-import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
+import { BlockList, isIPv4, type Socket } from "node:net";
 import { isLoopbackHostname } from "@bb/config/loopback";
 import type { ServerBindHost } from "@bb/config/server";
+import type { ServerAccessListening } from "@get-bb/plugin-sdk";
 import type { ServerLogger } from "../../types.js";
 
-export const LOCAL_NETWORK_RESCAN_INTERVAL_MS = 30_000;
+const PRIVATE_NETWORKS = new BlockList();
+PRIVATE_NETWORKS.addSubnet("10.0.0.0", 8);
+PRIVATE_NETWORKS.addSubnet("172.16.0.0", 12);
+PRIVATE_NETWORKS.addSubnet("192.168.0.0", 16);
 
-export interface LocalNetworkState {
+export interface LocalNetworkState extends ServerAccessListening {
   bindHost: ServerBindHost;
-  addresses: string[];
-  urls: string[];
-  listenerError: string | null;
 }
 
-type ReadInterfaces = () => NodeJS.Dict<NetworkInterfaceInfo[]>;
-
-function ipv4Octets(address: string): number[] | null {
-  const parts = address.split(".");
-  if (parts.length !== 4) return null;
-  const octets = parts.map((part) => Number(part));
-  return octets.every(
-    (octet, index) =>
-      Number.isInteger(octet) &&
-      octet >= 0 &&
-      octet <= 255 &&
-      String(octet) === parts[index],
-  )
-    ? octets
-    : null;
-}
-
-export function isPrivateLanIpv4(address: string): boolean {
-  const octets = ipv4Octets(address);
-  if (octets === null) return false;
-  const [a, b] = octets as [number, number, number, number];
-  return (
-    a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
-  );
-}
-
-export function detectLocalNetworkAddresses(
-  readInterfaces: ReadInterfaces = networkInterfaces,
-): string[] {
-  const addresses = new Set<string>();
-  for (const entries of Object.values(readInterfaces())) {
-    for (const entry of entries ?? []) {
-      if (entry.family !== "IPv4" || entry.internal) continue;
-      if (isPrivateLanIpv4(entry.address)) addresses.add(entry.address);
-    }
-  }
-  return [...addresses].sort();
-}
-
-const PRIMARY_ROUTE_PROBE_ADDRESS = "1.1.1.1";
-
-export function findPrimaryIpv4Address(): Promise<string | null> {
-  return new Promise((resolve) => {
-    const socket = createSocket("udp4");
-    const finish = (address: string | null) => {
-      socket.close();
-      resolve(address);
-    };
-    socket.once("error", () => finish(null));
-    socket.connect(53, PRIMARY_ROUTE_PROBE_ADDRESS, () => {
-      try {
-        finish(socket.address().address);
-      } catch {
-        finish(null);
-      }
-    });
-  });
-}
-
-function reachableAddresses(
-  detected: readonly string[],
-  primary: string | null,
-): string[] {
-  return primary !== null && detected.includes(primary)
-    ? [primary]
-    : [...detected];
-}
-
-export interface LocalNetworkAccessOptions {
+export interface LocalNetworkListenersOptions {
   bindHost: ServerBindHost;
   port: number;
   logger: Pick<ServerLogger, "info" | "warn">;
-  isEnabled(): boolean;
-  readInterfaces?: ReadInterfaces;
-  findPrimaryAddress?: () => Promise<string | null>;
+  permission(): ServerAccessListening["permission"];
 }
 
-interface LocalNetworkListener {
+interface Listener {
   server: Server;
   sockets: Set<Socket>;
 }
 
-function closeListener(listener: LocalNetworkListener): void {
+function closeListener(listener: Listener): void {
   listener.server.close();
   for (const socket of listener.sockets) socket.destroy();
   listener.sockets.clear();
 }
 
-export class LocalNetworkAccess {
-  private readonly listeners = new Map<string, LocalNetworkListener>();
+export class LocalNetworkListeners {
+  private readonly requests = new Map<object, readonly string[]>();
+  private readonly listeners = new Map<string, Listener>();
   private readonly failures = new Map<string, string>();
   private target: Server | null = null;
-  private timer: ReturnType<typeof setInterval> | null = null;
-  private primary: string | null = null;
 
-  constructor(private readonly options: LocalNetworkAccessOptions) {}
+  constructor(private readonly options: LocalNetworkListenersOptions) {}
 
-  private detect(): string[] {
-    return reachableAddresses(
-      detectLocalNetworkAddresses(this.options.readInterfaces),
-      this.primary,
-    );
+  listenOn(owner: object, addresses: readonly string[]): LocalNetworkState {
+    for (const address of addresses) {
+      if (!isIPv4(address) || !PRIVATE_NETWORKS.check(address)) {
+        throw new Error(
+          `bb listens only on private IPv4 addresses, not on ${address}`,
+        );
+      }
+    }
+    this.requests.set(owner, [...addresses]);
+    this.reconcile();
+    return this.state();
   }
 
-  private refreshPrimary(): void {
-    const find = this.options.findPrimaryAddress ?? findPrimaryIpv4Address;
-    void find().then((primary) => {
-      if (primary === this.primary) return;
-      this.primary = primary;
-      this.reconcile();
-    });
+  release(owner: object): void {
+    if (this.requests.delete(owner)) this.reconcile();
   }
 
   state(): LocalNetworkState {
-    const enabled = this.options.isEnabled();
-    const detected = this.detect();
-    const addresses = !enabled
-      ? []
-      : !isLoopbackHostname(this.options.bindHost)
-        ? detected
-        : this.target === null
-          ? []
-          : detected.filter((address) => !this.failures.has(address));
+    const { bindHost, port } = this.options;
+    const permission = this.options.permission();
+    const listening =
+      permission === "allowed" &&
+      (this.target !== null || !isLoopbackHostname(bindHost));
     const errors = [...this.failures.values()];
     return {
-      bindHost: this.options.bindHost,
-      addresses,
-      urls: addresses.map(
-        (address) => `http://${address}:${String(this.options.port)}`,
-      ),
-      listenerError: enabled && errors.length > 0 ? errors.join("; ") : null,
+      bindHost,
+      port,
+      permission,
+      addresses: listening
+        ? this.requested().filter((address) => !this.failures.has(address))
+        : [],
+      error:
+        permission === "allowed" && errors.length > 0
+          ? errors.join("; ")
+          : null,
     };
   }
 
   attach(target: Server): void {
     this.target = target;
     this.reconcile();
-    this.refreshPrimary();
-    this.timer = setInterval(() => {
-      this.reconcile();
-      this.refreshPrimary();
-    }, LOCAL_NETWORK_RESCAN_INTERVAL_MS);
-    this.timer.unref();
   }
 
   reconcile(): void {
     const target = this.target;
     if (target === null) return;
     const wanted = new Set(
-      this.options.isEnabled() && isLoopbackHostname(this.options.bindHost)
-        ? this.detect()
+      this.options.permission() === "allowed" &&
+        isLoopbackHostname(this.options.bindHost)
+        ? this.requested()
         : [],
     );
     for (const [address, listener] of this.listeners) {
@@ -183,9 +107,21 @@ export class LocalNetworkAccess {
     }
   }
 
+  stop(): void {
+    this.target = null;
+    for (const listener of this.listeners.values()) closeListener(listener);
+    this.listeners.clear();
+    this.failures.clear();
+    this.requests.clear();
+  }
+
+  private requested(): string[] {
+    return [...new Set([...this.requests.values()].flat())];
+  }
+
   private listen(target: Server, address: string): void {
     const server = createServer();
-    const listener: LocalNetworkListener = { server, sockets: new Set() };
+    const listener: Listener = { server, sockets: new Set() };
     server.on("connection", (socket) => {
       listener.sockets.add(socket);
       socket.once("close", () => listener.sockets.delete(socket));
@@ -201,8 +137,7 @@ export class LocalNetworkAccess {
       if (this.listeners.get(address) === listener) {
         this.listeners.delete(address);
       }
-      const message = `${address}: ${error.message}`;
-      this.failures.set(address, message);
+      this.failures.set(address, `${address}: ${error.message}`);
       this.options.logger.warn(
         { address, error: error.message },
         "Could not listen on the local network address",
@@ -216,34 +151,37 @@ export class LocalNetworkAccess {
       );
     });
   }
-
-  stop(): void {
-    if (this.timer !== null) clearInterval(this.timer);
-    this.timer = null;
-    this.target = null;
-    for (const listener of this.listeners.values()) closeListener(listener);
-    this.listeners.clear();
-    this.failures.clear();
-  }
 }
 
-let current: LocalNetworkAccess | null = null;
+const CLOSED: LocalNetworkState = {
+  bindHost: "127.0.0.1",
+  port: 0,
+  permission: "off",
+  addresses: [],
+  error: null,
+};
 
-export function setLocalNetworkAccess(value: LocalNetworkAccess | null): void {
+let current: LocalNetworkListeners | null = null;
+
+export function setLocalNetworkListeners(
+  value: LocalNetworkListeners | null,
+): void {
   current = value;
 }
 
 export function localNetworkState(): LocalNetworkState {
-  return (
-    current?.state() ?? {
-      bindHost: "127.0.0.1",
-      addresses: [],
-      urls: [],
-      listenerError: null,
-    }
-  );
+  return current?.state() ?? CLOSED;
 }
 
-export function reconcileLocalNetworkAccess(): void {
-  current?.reconcile();
+export function listenOnLocalNetwork(
+  owner: object,
+  addresses: readonly string[],
+): ServerAccessListening {
+  const { bindHost: _, ...listening } =
+    current?.listenOn(owner, addresses) ?? CLOSED;
+  return listening;
+}
+
+export function releaseLocalNetwork(owner: object): void {
+  current?.release(owner);
 }

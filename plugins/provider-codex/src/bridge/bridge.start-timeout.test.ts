@@ -2,11 +2,11 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { BRIDGE_JSON_RPC_ERRORS } from "@get-bb/plugin-sdk/provider-bridge";
-import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { BRIDGE_JSON_RPC_ERRORS } from "@get-bb/plugin/provider-bridge";
+import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import {
-  experimental_trackChildProcesses,
-  type ExperimentalChildProcessTracker,
+  trackChildProcesses,
+  type ChildProcessTracker,
 } from "@get-bb/plugin/testing";
 import { handleLine } from "./bridge.js";
 import { cleanupBridgeProcessTest } from "./bridge-process.test-support.js";
@@ -20,7 +20,7 @@ const THREAD_ID = "thr_codex_start_timeout_1";
 let harness: ReturnType<typeof createBridgeJsonRpcTestHarness>;
 let workspaceDir = "";
 let requestLogPath = "";
-let children: ExperimentalChildProcessTracker | undefined;
+let children: ChildProcessTracker | undefined;
 
 beforeEach(() => {
   workspaceDir = mkdtempSync(join(tmpdir(), "bb-codex-start-timeout-"));
@@ -30,7 +30,7 @@ beforeEach(() => {
     scriptPath,
     JSON.stringify({ requestLogPath, stallThreadStart: true }),
   );
-  children = experimental_trackChildProcesses();
+  children = trackChildProcesses();
   stubFakeCodexAppServer(scriptPath);
   harness = createBridgeJsonRpcTestHarness(handleLine);
 });

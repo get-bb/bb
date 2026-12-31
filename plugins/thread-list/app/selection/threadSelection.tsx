@@ -9,7 +9,10 @@ import {
   type ReactNode,
 } from "react";
 import type { SidebarThread } from "../model/sidebar-thread.js";
-import { useSidebarData } from "../model/use-sidebar-data.js";
+import {
+  useSidebarArchivedThreads,
+  useSidebarData,
+} from "../model/use-sidebar-data.js";
 import { useSidebarScrollArea } from "../ui/sidebar.js";
 import { SIDEBAR_WINDOWED_NAV_ATTRIBUTE } from "../list/sidebarThreadShortcuts.js";
 import { isNonImeKey } from "@/lib/ime-keyboard";
@@ -291,14 +294,16 @@ export function ThreadSelectionProvider({
     store.setScrollElement(scrollElement);
   }, [scrollElement, store]);
   const { projects } = useSidebarData();
+  const { threads: archivedThreads } = useSidebarArchivedThreads();
   const listedThreadsById = useMemo(
     () =>
       new Map(
-        projects.flatMap((project) =>
-          project.threads.map((thread) => [thread.id, thread] as const),
-        ),
+        [
+          ...archivedThreads,
+          ...projects.flatMap((project) => project.threads),
+        ].map((thread) => [thread.id, thread] as const),
       ),
-    [projects],
+    [archivedThreads, projects],
   );
   useLayoutEffect(() => {
     store.setListedThreads(listedThreadsById);

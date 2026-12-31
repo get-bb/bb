@@ -73,6 +73,7 @@ export interface ItemRecordStore {
   openOutput: Set<ItemRecord>;
   textKeys: Set<string>;
   finalActivityIds: Set<string>;
+  touched: Set<ItemRecord> | null;
 }
 
 export type ItemEventRole =
@@ -125,6 +126,7 @@ export function createItemRecordStore(): ItemRecordStore {
     openOutput: new Set(),
     textKeys: new Set(),
     finalActivityIds: new Set(),
+    touched: null,
   };
 }
 
@@ -358,6 +360,7 @@ function createRecord(
     }
   }
   store.records.push(record);
+  store.touched?.add(record);
   store.currentByItemId.set(itemId, record);
   return record;
 }
@@ -532,6 +535,7 @@ function applyRole(
       record.item = role.item;
       record.completion = at;
       record.version += 1;
+      store.touched?.add(record);
     }
     return;
   }
@@ -544,6 +548,7 @@ function applyRole(
   }
   record.end = at;
   record.version += 1;
+  store.touched?.add(record);
   switch (role.kind) {
     case "item":
       applyItem(
@@ -647,6 +652,7 @@ export function freezeTextAndFlushOutputAtStop(
   for (const record of store.openOutput) {
     record.flushedOutputLength = record.output.length;
     record.version += 1;
+    store.touched?.add(record);
   }
   store.openOutput.clear();
   for (const record of store.openText) {
@@ -658,6 +664,7 @@ export function freezeTextAndFlushOutputAtStop(
     }
     store.openText.delete(record);
     record.version += 1;
+    store.touched?.add(record);
     if (record.textKind === "reasoning" && record.text.trim().length === 0) {
       record.dropped = true;
       continue;

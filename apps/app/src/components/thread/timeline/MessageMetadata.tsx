@@ -1,4 +1,4 @@
-import { memo, Suspense, useMemo } from "react";
+import { createContext, memo, Suspense, useContext, useMemo } from "react";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type {
@@ -12,6 +12,8 @@ import {
   BUBBLE_ALIGN_INSET_CLASS,
   PROSE_COLUMN_INSET_CLASS,
 } from "./MessageActionBar.js";
+
+export const InlineTimeContext = createContext(true);
 
 export type MessageMetadataProps = {
   slots: readonly PluginMessageMetadataSlot[];
@@ -35,8 +37,10 @@ export const MessageMetadata = memo(function MessageMetadata({
   createdAt,
   turnId,
   initiator,
+  isFromOther = false,
 }: MessageMetadataProps & {
   placement: ExperimentalMessageMetadataPlacement;
+  isFromOther?: boolean;
 }) {
   const message = useMemo<ExperimentalMessageMetadataContext>(
     () => ({
@@ -49,8 +53,11 @@ export const MessageMetadata = memo(function MessageMetadata({
     }),
     [id, threadId, messageSeq, role, createdAt, turnId, initiator],
   );
+  const inlineTime = useContext(InlineTimeContext);
   const contributions = slots.filter(
-    (slot) => (slot.placement ?? "above") === placement,
+    (slot) =>
+      (slot.placement ?? "above") === placement &&
+      (inlineTime || slot.pluginId !== CORE_PLUGIN_ID || slot.id !== "time"),
   );
   if (contributions.length === 0) return null;
   return (
@@ -60,7 +67,7 @@ export const MessageMetadata = memo(function MessageMetadata({
           ? ACTION_ROW_METADATA_CLASS
           : cn(
               "flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground",
-              role === "user"
+              role === "user" && !isFromOther
                 ? cn("justify-end", BUBBLE_ALIGN_INSET_CLASS)
                 : cn("justify-start", PROSE_COLUMN_INSET_CLASS),
               "has-[>*>*]:mb-1",

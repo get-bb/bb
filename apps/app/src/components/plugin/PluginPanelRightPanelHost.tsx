@@ -10,11 +10,16 @@ import { createPortal } from "react-dom";
 import { atom, useAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import type { Host } from "@bb/domain";
-import { PluginTabScope, usePluginTabs } from "./PluginTabs";
+import {
+  PluginTabScope,
+  usePluginTabs,
+  type PluginActionTabSlot,
+  type PluginTabContext,
+} from "./PluginTabs";
 import type { PluginNavTabSlot } from "@/lib/plugin-slots";
 import {
   createPanelActionDestination,
-  runPluginPanelAction,
+  usePluginTabActions,
 } from "./PluginPanelActions";
 import { Button } from "@bb/shared-ui/button";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -81,13 +86,12 @@ import {
 import { useIsSidebarFramed } from "@/components/ui/sidebar.js";
 import { UrlOpenRoutingProvider } from "@/lib/url-open-routing";
 import type { MarkdownPreviewLinkHandler } from "@/components/ui/markdown-link";
-import { usePluginSlotKind } from "@/lib/plugin-slots";
+import { isNavTab, usePluginSlotKind } from "@/lib/plugin-slots";
 import {
   AppNavigationHostCapture,
   AppNavigationSurfaceProvider,
   useAppNavigationHostRef,
 } from "@/lib/app-navigation-host";
-import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
 import {
   FixedTabTargetScope,
   getPluginFixedTabOwnerId,
@@ -108,6 +112,7 @@ import {
   NO_WORKSPACE_TAGS,
   usePanelTabPresenter,
 } from "@/components/secondary-panel/usePanelTabPresenter";
+import { usePluginTabPresentations } from "./PluginTabPresentations";
 
 const EMPTY_TERMINAL_HOSTS: readonly Host[] = [];
 
@@ -224,12 +229,15 @@ export function PluginPanelRightPanelHost({
         candidate.pluginId === pluginId && candidate.path === panelPath,
     ) ?? null;
   const awaitedPluginIds = useMemo(() => [pluginId], [pluginId]);
-  const registeredTabs = usePluginTabs(
-    panel === null
-      ? null
-      : { kind: "nav-panel", panelId: panel.id, pluginId, subPath },
-    awaitedPluginIds,
+  const panelId = panel?.id ?? null;
+  const pluginTabContext = useMemo<PluginTabContext | null>(
+    () =>
+      panelId === null
+        ? null
+        : { kind: "nav-panel", panelId, pluginId, subPath },
+    [panelId, pluginId, subPath],
   );
+  const registeredTabs = usePluginTabs(pluginTabContext, awaitedPluginIds);
   const pageTabs = useMemo(
     () =>
       registeredTabs.slots.filter(
@@ -247,11 +255,10 @@ export function PluginPanelRightPanelHost({
   );
   const pageActions = useMemo(
     () =>
-      pageTabs.filter(
-        (tab): tab is Extract<PluginNavTabSlot, { availability: "action" }> =>
-          tab.availability === "action",
+      registeredTabs.slots.filter(
+        (tab): tab is PluginActionTabSlot => tab.availability === "action",
       ),
-    [pageTabs],
+    [registeredTabs.slots],
   );
   const paneContext = useOptionalPaneContext();
   const isFocused = paneContext?.isFocused ?? true;
@@ -339,6 +346,7 @@ export function PluginPanelRightPanelHost({
     preserveWorkspaceTabsAcrossContexts: true,
     storageFiles: undefined,
     terminalSessions: undefined,
+    pluginTabContext,
   });
   const hostsQuery = useHosts();
   const primaryHostId = useSystemConfig().data?.primaryHostId ?? null;
@@ -459,7 +467,9 @@ export function PluginPanelRightPanelHost({
             revealPanel();
           },
         }),
-        tab: { ownerId: fixedTabOwnerId, tabId: action.id },
+        ...(isNavTab(action)
+          ? { tab: { ownerId: fixedTabOwnerId, tabId: action.id } }
+          : {}),
       })),
     ],
     [
@@ -488,41 +498,11 @@ export function PluginPanelRightPanelHost({
     destinations: panelDestinations,
   });
   const surfaceHost = useAppNavigationHostRef();
-  const bindPluginActionContext = useBindPluginActionContext();
-  const pluginActions = useMemo(
-    () =>
-      pageActions.map((action) => ({
-        id: `plugin-action:${action.pluginId}:${action.id}`,
-        pluginId: action.pluginId,
-        icon: action.icon,
-        title: action.title,
-        tooltip: action.tooltip,
-        onSelect: () => {
-          if (panel === null) return;
-          runPluginPanelAction({
-            action,
-            context: {
-              kind: "nav-panel",
-              pluginId,
-              panelId: panel.id,
-              subPath,
-            },
-            actionContext: bindPluginActionContext(
-              action.pluginId,
-              () => surfaceHost.current,
-            ),
-          });
-        },
-      })),
-    [
-      bindPluginActionContext,
-      pageActions,
-      panel,
-      pluginId,
-      subPath,
-      surfaceHost,
-    ],
-  );
+  const pluginActions = usePluginTabActions({
+    hostRef: surfaceHost,
+    context: pluginTabContext,
+    actions: pageActions,
+  });
   const panelFiles = usePanelFiles({
     available: panel !== null,
     openTab,
@@ -773,10 +753,15 @@ export function PluginPanelRightPanelHost({
       terminals,
     ],
   );
+  const pluginTabPresentations = usePluginTabPresentations(
+    orderedSecondaryFileTabs,
+    pluginTabContext,
+  );
   const presentPanelTab = usePanelTabPresenter({
     tabs: orderedSecondaryFileTabs,
     terminalsById,
     pluginActions: pageActions,
+    pluginPresentations: pluginTabPresentations.byTabId,
     workspaceTags: NO_WORKSPACE_TAGS,
     onPluginDetailTitleResolved: renamePluginDetailTab,
   });
@@ -1002,6 +987,7 @@ export function PluginPanelRightPanelHost({
           onOpenPluginDetail={openPluginDetailTab}
         >
           {registeredTabs.observers}
+          {pluginTabPresentations.observers}
           {routedPage}
         </PluginDetailRouteNavigationProvider>
       </AppNavigationSurfaceProvider>

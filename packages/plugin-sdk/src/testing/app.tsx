@@ -116,6 +116,7 @@ import {
   type ExperimentalThreadStorageFilesState,
   type PluginSidebarThreadsState,
   type PluginSourceCodeRendererRegistration,
+  type ExperimentalTerminalRendererRegistration,
   type ExperimentalThreadContextSegmentRegistration,
   type ExperimentalCollapsibleStackCardProps,
   type ExperimentalThreadInfoRowRegistration,
@@ -195,6 +196,7 @@ import {
 } from "./navigation-hrefs.js";
 import { sliceUtf16Head } from "@bb/text-utils";
 import { isComposerDraftEmpty } from "../internal/composer-view.js";
+import { serviceOwner, type GraphService } from "../internal/graph-contract.js";
 import {
   appendComposerDraft,
   appendQuoteToComposerDraft,
@@ -202,6 +204,7 @@ import {
   reconcileComposerMentions,
   type ComposerHandleTarget,
 } from "../internal/composer-handle.js";
+import { withPlainNames } from "../internal/preview-names.js";
 import { composerDraftFromInsertParts } from "../internal/composer-draft-transforms.js";
 import { normalizePluginThreadRowStatus } from "../internal/composer-customization-validation.js";
 import { normalizeExperimentalFileOpenOptions } from "../internal/file-navigation-validation.js";
@@ -231,6 +234,7 @@ import {
   type CollectedPluginProviderIconRegistration,
   type CollectedExperimentalSidebarFooterItem,
 } from "../internal/plugin-app-collector.js";
+import { corePart, runPart } from "../internal/graph-app.js";
 
 /**
  * `@get-bb/plugin-sdk/testing/app` — the frontend plugin test harness. Tests a
@@ -404,7 +408,13 @@ interface TestComposerStore {
 
 const appContexts = new WeakMap<object, object>();
 /** The slot that answers a loaded app's remote calls: the last one rendered. */
+type SystemSnapshot = ReturnType<
+  ReturnType<import("../system.js").AppSystem["observe"]>["getSnapshot"]
+>;
 interface AppSlotLink {
+  system?: SystemSnapshot;
+  /** The test answers calls to plugins itself, so a rendered slot only lends its SDK. */
+  remote?: boolean;
   current?: RpcQueryHost;
   sdk?: PluginBrowserBbSdk;
   /** Each rendered slot starts with an empty cache, like its own app. */
@@ -518,6 +528,19 @@ export type TestThreadBulkActionsResolver = (
 export interface ExperimentalThreadRequestCall {
   method: keyof ExperimentalThreadRequests;
   threadIds: string[];
+}
+
+function recordThreadRequests(
+  calls: ExperimentalThreadRequestCall[],
+): ExperimentalThreadRequests {
+  return {
+    async requestArchive(threadIds) {
+      calls.push({ method: "requestArchive", threadIds: [...threadIds] });
+    },
+    async requestDelete(threadIds) {
+      calls.push({ method: "requestDelete", threadIds: [...threadIds] });
+    },
+  };
 }
 
 /** @internal One recorded `experimental_useSidebarThreadActions()` call; kept for plugins built against older SDKs. */
@@ -929,6 +952,21 @@ function TestThreadActionsContextMenu({
   );
 }
 
+function always<T>(value: T) {
+  return { getSnapshot: () => value, subscribe: () => () => {} };
+}
+const LOADING = Object.freeze({ status: "loading", data: null });
+const NO_PROVIDERS = Object.freeze({
+  status: "ready",
+  data: Object.freeze([]),
+});
+const noProviders: import("../providers.js").AppProviders = {
+  observe: () => always(NO_PROVIDERS),
+  models: () => always(LOADING),
+  state: () => always(LOADING),
+  usage: () => always(LOADING),
+};
+
 /** A thread's outline items per role, for `conversationOutlines`. */
 export interface TestConversationOutlines {
   user?: readonly ExperimentalConversationOutlineItem[];
@@ -943,7 +981,6 @@ const emptyThreads = {
     getSnapshot: () => NOT_FOUND_THREAD,
     subscribe: () => () => {},
   }),
-  byId: (id: string) => ({ id, observe: emptyThreads.observe }),
 };
 const NOT_FOUND_THREAD: ExperimentalThreadState = Object.freeze({
   status: "notFound",
@@ -2012,7 +2049,7 @@ function useTestSidebarThreads(
   ) {
     return sidebarThreads;
   }
-  return { ...sidebarThreads, experimental_page: undefined };
+  return withPlainNames({ ...sidebarThreads, experimental_page: undefined });
 }
 
 const testPluginSdkApp = {
@@ -2161,6 +2198,7 @@ const testPluginSdkApp = {
     providerKind,
     provider,
     fallback,
+    model,
     ...props
   }) => (
     <span
@@ -2179,8 +2217,11 @@ const testPluginSdkApp = {
           : JSON.stringify(provider.strings.iconTint)
       }
       data-provider-fallback={fallback}
+      data-provider-model={model ?? undefined}
     />
   ),
+  experimental_useProviderIconLabel: ({ provider, model }) =>
+    model == null ? provider.displayName : `${provider.displayName}, ${model}`,
   UrlLink: TestUrlLink,
   experimental_NewThreadComposer: TestNewThreadComposer,
   experimental_FollowUpComposer: TestFollowUpComposer,
@@ -2338,17 +2379,7 @@ const testPluginSdkApp = {
     const calls = useSlotEnv(
       "experimental_useThreadRequests",
     ).threadRequestCalls;
-    return useMemo(
-      () => ({
-        async requestArchive(threadIds) {
-          calls.push({ method: "requestArchive", threadIds: [...threadIds] });
-        },
-        async requestDelete(threadIds) {
-          calls.push({ method: "requestDelete", threadIds: [...threadIds] });
-        },
-      }),
-      [calls],
-    );
+    return useMemo(() => recordThreadRequests(calls), [calls]);
   },
   experimental_useArchiveEnvironmentThreads(): (
     environmentId: string,
@@ -2528,6 +2559,19 @@ interface PluginRuntimeHost {
   };
 }
 
+/** For a component that a test renders without the app entry it belongs to. */
+const withoutEntry = {
+  service({ id }: GraphService) {
+    throw new Error(
+      `"${id}" is not available here. Render an entry of a loaded app with renderSlot(...), or pass a stand-in in its services.`,
+    );
+  },
+  usePart(service: GraphService, name: string, args: readonly unknown[]) {
+    if (!service.core) return withoutEntry.service(service);
+    return runPart(service, name, corePart(service, name), args);
+  },
+};
+
 /**
  * Install the test runtime at `globalThis.__bbPluginRuntime.pluginSdkApp`,
  * plus the React the `@get-bb/plugin-sdk/app` components render through.
@@ -2541,7 +2585,7 @@ export function installTestPluginRuntime(): void {
     ...host.__bbPluginRuntime,
     react: host.__bbPluginRuntime?.react ?? React,
     useAppContext() {
-      return useSlotEnv("usePluginContext").appContext;
+      return useContext(SlotEnvContext)?.appContext ?? withoutEntry;
     },
     pluginSdkApp: testPluginSdkApp,
   };
@@ -2587,6 +2631,7 @@ export interface CapturedPluginApp {
   browserToolbarActions: ExperimentalPluginBrowserToolbarActionRegistration[];
   fileOpeners: import("../internal/plugin-app-registration-collector.js").CollectedFileOpenerRegistration[];
   sourceCodeRenderers: PluginSourceCodeRendererRegistration[];
+  terminalRenderers: ExperimentalTerminalRendererRegistration[];
   diffRenderers: PluginDiffRendererRegistration[];
   composers: ExperimentalComposerRegistration[];
   messageDirectives: PluginMessageDirectiveRegistration[];
@@ -2614,17 +2659,19 @@ export interface LoadPluginAppOptions {
   dialogs?: import("../sidebar.js").AppDialogs;
   navigate?: BbNavigate;
   composer?: PluginComposerApi;
+  threadRequests?: ExperimentalThreadRequests;
   /** Injected host snapshots for app tests. */
   terminals?: import("../terminals.js").AppTerminals;
   preferences?: import("../preferences.js").AppPreferences;
   system?: import("../system.js").AppSystem;
   hosts?: import("../resources.js").AppHosts;
+  /** Omitted: a directory without providers. */
   providers?: import("../providers.js").AppProviders;
   projects?: import("../resources.js").AppProjects;
   environments?: import("../resources.js").AppEnvironments;
   /** Thread service double for an entry injecting threads. Omitted IDs report notFound. */
   threads?: import("../client.js").AppThreads;
-  /** Owner for Context app service declarations. */
+  /** The plugin's ID. Omitted: the owner of the first service the app provides. */
   pluginId?: string;
   /** Transport double for declared Context namespaces, scoped to this app generation. */
   remote?: {
@@ -2645,6 +2692,16 @@ export interface LoadPluginAppOptions {
    * Omitted → false, as in a web browser.
    */
   hasServers?: boolean;
+  /** IDs of `optional` services that are not available. Omitted: all of them are. */
+  without?: readonly string[];
+  /** Stand-ins for bb's own services, by ID, from `fakeInApp` of `@get-bb/plugin/testing/app`. */
+  coreFakes?: ReadonlyMap<string, object>;
+}
+
+function providedAs(definition: object): string | undefined {
+  const { provides } = definition as { provides?: unknown };
+  if (!Array.isArray(provides) || provides.length === 0) return undefined;
+  return serviceOwner((provides as readonly GraphService[])[0]!.id);
 }
 
 /**
@@ -2672,9 +2729,13 @@ export async function loadPluginApp(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
-  const appId = options.pluginId ?? "test-plugin";
+  const appId = options.pluginId ?? providedAs(definition) ?? "test-plugin";
   const lifetime = remote?.signal ?? new AbortController().signal;
-  const link: AppSlotLink = { forget: () => {}, provide: () => {} };
+  const link: AppSlotLink = {
+    remote: remote !== undefined,
+    forget: () => {},
+    provide: () => {},
+  };
   const linkedSlot = () => {
     if (!link.current)
       throw new Error("Render a slot before the app calls its services");
@@ -2735,8 +2796,15 @@ export async function loadPluginApp(
       ...appActions(
         lifetime,
         () => {
-          if (!options.navigate) throw new Error("Missing test navigation");
-          return { navigate: options.navigate, composer: options.composer };
+          const { navigate, composer, threadRequests } = options;
+          return {
+            get navigate() {
+              if (!navigate) throw new Error("Missing test navigation");
+              return navigate;
+            },
+            composer,
+            threadRequests,
+          };
         },
         options.workspace,
       ),
@@ -2752,13 +2820,18 @@ export async function loadPluginApp(
       ...(options.environments
         ? { "@bb/environments": options.environments }
         : {}),
-      ...(options.providers ? { "@bb/providers": options.providers } : {}),
+      "@bb/providers": options.providers ?? noProviders,
       ...(options.projects ? { "@bb/projects": options.projects } : {}),
       ...(options.terminals ? { "@bb/terminals": options.terminals } : {}),
       ...(options.preferences
         ? { "@bb/preferences": options.preferences }
         : {}),
-      ...(options.system ? { "@bb/system": options.system } : {}),
+      "@bb/system": options.system ?? {
+        observe: () => ({
+          getSnapshot: () => link.system ?? LOADING,
+          subscribe: () => () => {},
+        }),
+      },
       ...(options.hosts ? { "@bb/hosts": options.hosts } : {}),
     },
   );
@@ -2779,6 +2852,7 @@ export async function loadPluginApp(
   };
   loadingWithServers = options.hasServers ?? false;
   let appContext: object | undefined;
+  const coreEntries: { slot: string; entry: object }[] = [];
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
     collected = collectPluginAppRegistrations(
@@ -2792,7 +2866,7 @@ export async function loadPluginApp(
       },
       clients.binding,
       {
-        pluginId: options.pluginId ?? "test-plugin",
+        pluginId: appId,
         capture(context) {
           appContext = context;
         },
@@ -2801,6 +2875,9 @@ export async function loadPluginApp(
             listeners.add(receive);
             return () => listeners.delete(receive);
           }),
+        available: ({ id }) => !options.without?.includes(id),
+        added: (slot, entry) => void coreEntries.push({ slot, entry }),
+        faked: (service) => options.coreFakes?.get(service),
       },
     );
     if (appContext) {
@@ -2809,10 +2886,17 @@ export async function loadPluginApp(
         ...(item.actions ?? []),
         ...(item.experimental_popups ?? []),
       ]);
-      for (const items of [...Object.values(collected), nested])
+      const written = coreEntries.flatMap(({ entry }) => [
+        entry,
+        ...["banners", "actions", "popups"].flatMap((name) => {
+          const parts: unknown = Reflect.get(entry, name);
+          return Array.isArray(parts) ? (parts as object[]) : [];
+        }),
+      ]);
+      for (const items of [...Object.values(collected), nested, written])
         for (const registration of items) {
           appContexts.set(registration, appContext);
-          if (!remote) slotLinks.set(registration, link);
+          slotLinks.set(registration, link);
           signalSinks.set(registration, send);
         }
     }
@@ -2825,9 +2909,10 @@ export async function loadPluginApp(
     ...collected,
     ...capturedCommands(collected.commandPaletteActions),
   };
+  Object.defineProperty(captured, "coreEntries", { value: coreEntries });
   if (appContext) {
     appContexts.set(captured, appContext);
-    if (!remote) slotLinks.set(captured, link);
+    slotLinks.set(captured, link);
   }
   return captured;
 }
@@ -3306,7 +3391,7 @@ export interface RenderedSlotInspectionState {
    * call, in order.
    */
   readonly experimental_environmentArchiveCalls: string[];
-  /** Every `experimental_useThreadRequests()` call, in order. */
+  /** Every request to archive or delete threads with bb's confirmation, in order. */
   readonly experimental_threadRequestCalls: ExperimentalThreadRequestCall[];
   /** Every `useSdk()` call, in order, as `"<area>.<method>"`. */
   readonly sdkCalls: SdkCall[];
@@ -3553,6 +3638,7 @@ export function renderSlot<
       return {
         tab: tabOptions.tab,
         ...(tabOptions.title === undefined ? {} : { title: tabOptions.title }),
+        ...(tabOptions.key === undefined ? {} : { key: tabOptions.key }),
         ...(tabOptions.params === undefined
           ? {}
           : { params: strictJsonRoundTrip(tabOptions.params, "tab params") }),
@@ -3735,7 +3821,7 @@ export function renderSlot<
   const sidebarShortcuts = new Map(
     Object.entries(options.sidebarShortcuts ?? {}),
   );
-  const sidebarThreads: PluginSidebarThreadsState = {
+  const sidebarThreads: PluginSidebarThreadsState = withPlainNames({
     experimental_page: options.sidebarThreads?.experimental_page,
     experimental_archived:
       options.sidebarThreads?.experimental_archived ?? null,
@@ -3744,7 +3830,7 @@ export function renderSlot<
     experimental_hosts: options.sidebarThreads?.experimental_hosts ?? [],
     projects: options.sidebarThreads?.projects ?? [],
     sections: options.sidebarThreads?.sections ?? [],
-  };
+  });
   const providers: PluginProvidersState = {
     status: options.providers?.status ?? "ready",
     providers: options.providers?.providers ?? [],
@@ -4168,15 +4254,34 @@ export function renderSlot<
       : registration;
   const link = slotLinks.get(app);
   if (link) {
+    link.sdk = sdk;
+    link.system = {
+      status: "ready",
+      data: {
+        experiments: Object.fromEntries(
+          (options.experiments ?? []).map((key) => [key, true]),
+        ),
+      },
+    } as unknown as SystemSnapshot;
+  }
+  if (link && !link.remote) {
     link.forget();
     link.current = rpcQueryHost;
-    link.sdk = sdk;
     link.provide(options.appServices ?? {});
   }
   const env: SlotEnv = {
     appContext: scopeAppActions(
       appContexts.get(app) ?? options.appContext,
-      () => ({ navigate, composer: composerHandle }),
+      () => ({
+        navigate,
+        composer: composerHandle,
+        threadRequests: {
+          ...recordThreadRequests(threadRequestCalls),
+          requestArchiveEnvironment: async (id: string) => {
+            environmentArchiveCalls.push(id);
+          },
+        },
+      }),
     ),
     rpcQueryHost,
     rpcClient,
@@ -4184,12 +4289,12 @@ export function renderSlot<
     realtimeHandlers,
     realtimeConnection,
     settingsState: { values: options.settings, isLoading: false },
-    bbContext: {
+    bbContext: withPlainNames({
       projectId,
       threadId,
       experimental_pluginPanel:
         options.context?.experimental_pluginPanel ?? null,
-    },
+    }),
     pluginId: options.pluginId ?? "test-plugin",
     questionFormHost: {
       density: "default",
@@ -4263,7 +4368,12 @@ export function renderSlot<
     composerLog.inputLocked = false;
   };
   let pageTitle: ExperimentalPageTitle | null = null;
-  const usePageTitle = registration.experimental_usePageTitle;
+  const usePageTitle =
+    registration.experimental_usePageTitle ??
+    (Reflect.get(
+      registration,
+      "usePageTitle",
+    ) as typeof registration.experimental_usePageTitle);
   function SlotPageTitle({ children }: { children: ReactNode }) {
     const value = usePageTitle ? usePageTitle(props) : null;
     useLayoutEffect(() => {

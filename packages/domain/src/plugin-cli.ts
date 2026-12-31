@@ -8,6 +8,7 @@ export const RESERVED_BB_CLI_COMMANDS: readonly string[] = [
   "help",
   "machine",
   "marketplace",
+  "people",
   "plugin",
   "project",
   "prompt-history",

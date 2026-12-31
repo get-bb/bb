@@ -12,7 +12,7 @@ import {
   BRIDGE_INBOUND_REQUEST_METHODS,
   type PendingInteractionResolution,
   type PromptInput,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 
 const { queryMock } = vi.hoisted(() => ({
   queryMock: vi.fn(),
@@ -26,15 +26,15 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
 
 import { handleLine } from "../bridge.js";
 import {
-  experimental_createBridgeDeltaEventCollector as createBridgeDeltaEventCollector,
-  experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness,
-  experimental_describeCalibrationEvents as describeCalibrationEvents,
-  experimental_normalizeCalibrationEvents as normalizeCalibrationEvents,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+  createBridgeDeltaEventCollector,
+  createBridgeJsonRpcTestHarness,
+  describeCalibrationEvents,
+  normalizeCalibrationEvents,
+} from "@get-bb/plugin/provider-bridge/testing";
 import type {
   BridgeJsonRpcTestHarness,
   ThreadEvent,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 
 const THREAD_ID = "thr_calibration_1";
 const TOOL_USE_ID = "toolu_01AbCdEfGhIjKlMnOpQrStUv";

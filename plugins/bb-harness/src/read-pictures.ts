@@ -190,6 +190,7 @@ export function pictureResult(args: {
       path: picture.path,
       content: note,
       truncated: false,
+      next_offset: null,
       picture: pictureSummary(picture),
     },
     ...(picture.refusal === null ? {} : { isError: true }),

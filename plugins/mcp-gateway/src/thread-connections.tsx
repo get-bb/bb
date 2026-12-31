@@ -2,14 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type ThreadContextCardProps,
   type ThreadInfoProps,
-  Icon,
-  InfoList,
-  InfoListRow,
-  InfoSection,
-  ThreadContextCardRow,
-  useExperiment,
-} from "@get-bb/plugin/experimental-ui";
-import { Navigate } from "@get-bb/plugin";
+} from "@get-bb/plugin/ui";
+import { ThreadsView, Ui, Navigate } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Switch } from "@/components/ui/switch";
@@ -19,8 +13,6 @@ type Contract = Client<typeof McpGateway, "app">;
 type ThreadAccess = Awaited<ReturnType<Contract["accessThread"]>>;
 type Entry = ThreadAccess["connections"][number];
 type Probe = Awaited<ReturnType<Contract["connectionsTest"]>>;
-
-const EXPERIMENT = "mcpGateway";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -177,8 +169,8 @@ function ConnectionRow({
   );
   if (place === "card") {
     return (
-      <ThreadContextCardRow
-        leading={<Icon name="Plug02" aria-hidden />}
+      <ThreadsView.ThreadContextCardRow
+        leading={<Ui.Icon name="Plug02" aria-hidden />}
         label={name}
         title={title}
         trailing={
@@ -191,10 +183,10 @@ function ConnectionRow({
     );
   }
   return (
-    <InfoListRow
+    <Ui.InfoListRow
       leading={
         <span className="flex items-center text-subtle-foreground [&_[data-icon-root]]:size-3">
-          <Icon name="Plug02" aria-hidden />
+          <Ui.Icon name="Plug02" aria-hidden />
         </span>
       }
       name={name}
@@ -228,7 +220,7 @@ function ThreadConnections({
   );
 
   return (
-    <InfoSection
+    <Ui.InfoSection
       label="MCP connections"
       count={count}
       trailing={
@@ -241,7 +233,7 @@ function ThreadConnections({
         </button>
       }
     >
-      <InfoList
+      <Ui.InfoList
         items={connections}
         getKey={(entry) => entry.id}
         limit={5}
@@ -261,26 +253,14 @@ function ThreadConnections({
           {error}
         </p>
       )}
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 
-function ExperimentGate({
-  threadId,
-  place,
-}: {
-  threadId: string;
-  place: Place;
-}) {
-  const enabled = useExperiment(EXPERIMENT);
-  if (!enabled) return null;
-  return <ThreadConnections key={threadId} threadId={threadId} place={place} />;
-}
-
 export function ThreadConnectionsSection({ threadId }: ThreadContextCardProps) {
-  return <ExperimentGate threadId={threadId} place="card" />;
+  return <ThreadConnections key={threadId} threadId={threadId} place="card" />;
 }
 
 export function ThreadConnectionsInfoSection({ threadId }: ThreadInfoProps) {
-  return <ExperimentGate threadId={threadId} place="info" />;
+  return <ThreadConnections key={threadId} threadId={threadId} place="info" />;
 }

@@ -350,6 +350,7 @@ describe("server move routes", () => {
           activeThreads: [],
           openThreadWork: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
         },
         daemonHeaders(WORKER),
       );

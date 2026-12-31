@@ -1,9 +1,5 @@
-import {
-  InfoList,
-  InfoSection,
-  ThreadContextCardRow,
-  type ThreadContextCardProps,
-} from "@get-bb/plugin/experimental-ui";
+import { Ui, ThreadsView } from "@get-bb/plugin";
+import { type ThreadContextCardProps } from "@get-bb/plugin/ui";
 import {
   ThreadWorktrees,
   WorktreeIcon,
@@ -28,14 +24,14 @@ function Section({
   if (worktrees.length === 0) return null;
   const showMachine = spansMachines(worktrees);
   return (
-    <InfoSection label="Worktrees" count={worktrees.length}>
-      <InfoList
+    <Ui.InfoSection label="Worktrees" count={worktrees.length}>
+      <Ui.InfoList
         items={worktrees}
         getKey={(worktree) => worktree.id}
         limit={4}
         renderItem={(worktree) => (
           <li className="list-none" data-worktree={worktree.id}>
-            <ThreadContextCardRow
+            <ThreadsView.ThreadContextCardRow
               leading={<WorktreeIcon worktree={worktree} />}
               label={
                 <WorktreeLabel worktree={worktree} showMachine={showMachine} />
@@ -52,7 +48,7 @@ function Section({
           </li>
         )}
       />
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 

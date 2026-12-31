@@ -1,6 +1,5 @@
 import { useMemo } from "react";
-import { useSidebarThreads } from "@get-bb/plugin/experimental-ui";
-import { ThreadTitle } from "@get-bb/plugin/ui";
+import { ThreadsView } from "@get-bb/plugin";
 import { Icon } from "@/components/ui/icon";
 import { ProjectAvatar } from "../project-avatar.js";
 import { findWorkspace, projectDisplayName } from "../workspace.js";
@@ -16,7 +15,7 @@ export function WorkspaceBreadcrumb({
   environmentId,
   threadId,
 }: WorkspaceBreadcrumbProps) {
-  const { threads, projects } = useSidebarThreads();
+  const { threads, projects } = ThreadsView.useSidebar();
   const workspace = useMemo(
     () =>
       environmentId === null
@@ -54,7 +53,7 @@ export function WorkspaceBreadcrumb({
         {workspace !== null ? (
           workspace.label
         ) : threadId === null ? null : (
-          <ThreadTitle threadId={threadId} />
+          <ThreadsView.ThreadTitle threadId={threadId} />
         )}
       </span>
     </span>

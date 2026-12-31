@@ -250,26 +250,33 @@ function formatItemRecord(
   return itemRecordMessages(record, settled);
 }
 
+export function readItemRecordMessages(
+  record: ItemRecord,
+  settled: boolean,
+): readonly EventProjectionMessage[] {
+  let formatted = record.formatted;
+  if (
+    formatted === null ||
+    formatted.version !== record.version ||
+    formatted.settled !== settled
+  ) {
+    formatted = {
+      version: record.version,
+      settled,
+      messages: formatItemRecord(record, settled),
+    };
+    record.formatted = formatted;
+  }
+  return formatted.messages;
+}
+
 export function collectItemRecordMessages(
   store: ItemRecordStore,
   settled: boolean,
 ): EventProjectionMessage[] {
   const messages: EventProjectionMessage[] = [];
   for (const record of store.records) {
-    let formatted = record.formatted;
-    if (
-      formatted === null ||
-      formatted.version !== record.version ||
-      formatted.settled !== settled
-    ) {
-      formatted = {
-        version: record.version,
-        settled,
-        messages: formatItemRecord(record, settled),
-      };
-      record.formatted = formatted;
-    }
-    messages.push(...formatted.messages);
+    messages.push(...readItemRecordMessages(record, settled));
   }
   return messages;
 }

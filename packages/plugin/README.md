@@ -1,6 +1,9 @@
 # @get-bb/plugin
 
-Everything you need to write a bb plugin.
+> This is a preview of bb's next plugin API, and names still change between
+> releases. `bb plugin new` uses
+> [`@get-bb/plugin-sdk`](https://github.com/get-bb/bb/tree/main/packages/plugin-sdk);
+> add `--preview-api` to try this one.
 
 A plugin is a function. It names the services it needs, bb passes them in on
 `ctx`, and bb removes everything it did when it stops. A plugin can also
@@ -65,14 +68,13 @@ function Blockers({ id }: { id: string }) {
 
 ## Entries
 
-| Import                        | Runs          | Put here                                               |
-| ----------------------------- | ------------- | ------------------------------------------------------ |
-| `@get-bb/plugin`              | everywhere    | `defineService`, its members, and bb's stable services |
-| `@get-bb/plugin/server`       | the bb server | state, policy, tools, commands                         |
-| `@get-bb/plugin/app`          | the bb app    | React components, slots                                |
-| `@get-bb/plugin/host`         | each machine  | files and processes on that machine                    |
-| `@get-bb/plugin/experimental` | the server    | services whose shape may still change                  |
-| `@get-bb/plugin/testing`      | your tests    | `startPlugin`, `fakeService`, a fake bb                |
+| Import                   | Runs          | Put here                                               |
+| ------------------------ | ------------- | ------------------------------------------------------ |
+| `@get-bb/plugin`         | everywhere    | `defineService`, its members, and bb's stable services |
+| `@get-bb/plugin/server`  | the bb server | state, policy, tools, commands                         |
+| `@get-bb/plugin/app`     | the bb app    | React components, slots                                |
+| `@get-bb/plugin/host`    | each machine  | files and processes on that machine                    |
+| `@get-bb/plugin/testing` | your tests    | `startPlugin`, `fakeService`, `createFakeHost`         |
 
 Tests run in Node, so the test helpers need these packages in your plugin:
 
@@ -100,14 +102,19 @@ A service is on `ctx` under its ID in camel case: `notes/search` is
 
 ## Members of a service
 
-| Member   | Callers get                                            |
-| -------- | ------------------------------------------------------ |
-| `method` | a promise                                              |
-| `state`  | a value to `await` once, or follow with `useObserve`   |
-| `event`  | `ctx.on("tasks/closed", …)`                            |
-| `hook`   | a question they can answer before something happens    |
-| `slot`   | a place in your UI to add to                           |
-| `local`  | an in-process call that is never sent over the network |
+| Member      | Callers get                                            |
+| ----------- | ------------------------------------------------------ |
+| `method`    | a promise                                              |
+| `state`     | a value to `await` once, or follow with `useObserve`   |
+| `event`     | `ctx.on("tasks/closed", …)`                            |
+| `hook`      | a question they can answer before something happens    |
+| `slot`      | a place in your UI to add to                           |
+| `local`     | an in-process call that is never sent over the network |
+| `component` | a component to draw: `<TasksView.TaskChip />`          |
+| `reactHook` | a React hook to call: `TasksView.useTask(id)`          |
+
+bb's own components and hooks come from its services in the same way. Add `Ui`
+to `inject` of your app entry, then draw `<Ui.Markdown content={text} />`.
 
 A slot can also be a part of your UI that another plugin draws instead:
 

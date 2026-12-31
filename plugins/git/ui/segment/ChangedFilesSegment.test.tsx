@@ -3,11 +3,11 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
-  EnvironmentState,
-  ThreadContextSegmentProps,
-  ThreadState,
-} from "@get-bb/plugin/experimental-ui";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+  ExperimentalEnvironmentState as EnvironmentState,
+  ExperimentalThreadState as ThreadState,
+} from "@get-bb/plugin-sdk";
+import type { ThreadContextSegmentProps } from "@get-bb/plugin/ui";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import {
   makeEnvironment,
   makeThreadWithRuntime,
@@ -322,7 +322,7 @@ describe("the changed-files line of a thread that runs in an environment", () =>
         .map((call) => [call.method, JSON.stringify(call.input)].join(" "))
         .sort(),
     ).toEqual([
-      `${wire("repos")} {"environmentId":"env-b"}`,
+      `${wire("repos")} "env-b"`,
       `${wire("status")} {"keys":["env-b"]}`,
     ]);
   });

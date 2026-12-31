@@ -360,6 +360,7 @@ describe("public host management", () => {
             hostName: "Build Machine",
             instanceId: "instance-cloud-2",
             loadedEnvironments: [],
+            runningTerminalIds: [],
             localApiPort: 38_888,
             platform: "linux",
             protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
@@ -998,6 +999,7 @@ describe("public host management", () => {
         connectMachineId: "machine-cloud-remove",
         id: "host_cloud_remove",
       });
+      harness.pluginService.bindSdk({ baseUrl: "http://127.0.0.1:1" });
       const connectPlugin = await harness.pluginService.install(
         "builtin:connect",
         { kind: "root" },
@@ -1008,6 +1010,7 @@ describe("public host management", () => {
       });
       const revokeHandler = vi.fn(async () => ({ ok: true }));
       const revokeRecord = {
+        access: null,
         publication: null,
         declarations: {},
         inputSchema: z.object({ machineId: z.string() }),
@@ -1076,6 +1079,7 @@ describe("public host management", () => {
         connectMachineId: "machine-cloud-stuck",
         id: "host_cloud_stuck",
       });
+      harness.pluginService.bindSdk({ baseUrl: "http://127.0.0.1:1" });
       await harness.pluginService.install("builtin:connect", { kind: "root" });
       vi.spyOn(harness.pluginService, "invokeRpcHandler").mockResolvedValue({
         ok: false,

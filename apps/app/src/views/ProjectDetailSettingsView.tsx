@@ -2,7 +2,7 @@ import {
   ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION,
   ScopedMachineEnvironmentSettings,
 } from "@/components/settings/MachineEnvironmentSettings";
-import { getSettingsSectionLabel } from "@/components/settings/settings-sections";
+import { getSettingsSectionLabel } from "@/lib/settings-sections";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
@@ -79,7 +79,7 @@ import {
 } from "@/hooks/useLocalPathPicker";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 const FOLDERS_DESCRIPTION =
   "Where this project lives on each machine, plus extra folders its threads there can also read and write. A machine needs a main folder before it can run threads for this project. Folder changes apply from each thread's next turn.";

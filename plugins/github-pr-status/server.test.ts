@@ -2,10 +2,9 @@ import { HttpError } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
   startPlugin,
-  makeHostResponse,
-  makeThreadResponse,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse, makeThreadResponse } from "@get-bb/plugin/testing";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {

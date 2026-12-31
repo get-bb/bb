@@ -31,12 +31,11 @@ import { blurActiveKeyboardInputWithin } from "@bb/shared-ui/overlay-trigger";
 import { Pill } from "@bb/shared-ui/pill";
 import { TruncateStart } from "@bb/shared-ui/truncate-start";
 import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
-import { useBranches } from "@get-bb/plugin/experimental-ui";
-import type {
-  JsonValue,
-  EnvironmentProviderInputsProps,
+import {
+  type JsonValue,
+  type EnvironmentProviderInputsProps,
 } from "@get-bb/plugin/ui";
-import { Navigate, Shell } from "@get-bb/plugin";
+import { Workspace, Navigate, Shell } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {
   Worktrees,
@@ -226,7 +225,7 @@ function WorktreeInputsControl({
     existingPath === null ? "new" : "existing";
   const [intent, setIntent] = useState<WorktreeIntent>(selectedIntent);
 
-  const branchState = useBranches({
+  const branchState = Workspace.useBranches({
     hostId,
     projectId,
     query: intent === "new" ? deferredQuery.trim().toLowerCase() : "",
@@ -700,7 +699,7 @@ function WorktreeInputsControl({
 }
 
 export default definePlugin({
-  inject: [Navigate, Shell, Worktrees],
+  inject: [Workspace, Navigate, Shell, Worktrees],
   apply(ctx) {
     ctx.shell.settingsSection.add({
       id: "warm-worktrees",

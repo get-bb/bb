@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { eq } from "drizzle-orm";
 import {
   getOwnerUserId,
+  installedPlugins,
   setExperiments,
   setPluginSettingsValues,
   type DbConnection,
@@ -63,6 +65,14 @@ const clock = (time: string, extra = "") => `${head}
     },
   });
 `;
+const at = (version: string, source: string) =>
+  source
+    .replace(
+      "export default",
+      `const Versioned = { ...Clock, version: "${version}" }; export default`,
+    )
+    .replaceAll("[Clock]", "[Versioned]")
+    .replace("(Clock,", "(Versioned,");
 const clockReader = `${head}
   export default definePlugin({
     inject: [Clock],
@@ -472,6 +482,25 @@ describe("plugin service graph", () => {
     expect(trace).toEqual(["k:1", "k:2", "stop 1", "k:9"]);
   });
 
+  it("answers the cleanup of a version that ended, and nothing after it", async () => {
+    await install(
+      "ends",
+      `${head} export default definePlugin({
+        inject: [core.Server],
+        apply(ctx) {
+          const dataDir = () => typeof ctx.server.dataDir;
+          globalThis.__bbDataDir = dataDir;
+          ctx.effect(() => () => { trace.push("cleanup " + dataDir()); });
+        },
+      });`,
+    );
+    const dataDir = stub<string>("__bbDataDir");
+    expect(dataDir()).toBe("string");
+    await service.setEnabled("ends", false);
+    expect(trace).toEqual(["cleanup string"]);
+    expect(() => dataDir()).toThrow(/abort/iu);
+  });
+
   it("changes a live setting in place", async () => {
     await install(
       "steady",
@@ -682,6 +711,37 @@ describe("plugin service graph", () => {
     );
   });
 
+  it("refuses the bb-only parts in a plugin installed from elsewhere", async () => {
+    const plugin = (uses: string) => `${head}
+      import { PluginUse, Sdk } from "@get-bb/plugin/bb-only";
+      export default definePlugin({ ${uses}, apply(ctx) {
+        trace.push("applied");
+        ctx.inject([PluginUse], () => void trace.push("counted"));
+      } });`;
+    await install("own", plugin("inject: [Sdk], optional: [PluginUse]"));
+    expect(status("own")).toEqual(["running", null]);
+    await vi.waitFor(() => expect(trace).toEqual(["applied", "counted"]));
+
+    const publish = (id: string) =>
+      db
+        .update(installedPlugins)
+        .set({ sourceKind: "git" })
+        .where(eq(installedPlugins.id, id))
+        .run();
+    publish("own");
+    await service.reload("own").catch(() => {});
+    expect(status("own")[1]).toContain(
+      '"sdk" is only for plugins that ship with bb',
+    );
+    trace.length = 0;
+    await install("copy", plugin("optional: [PluginUse]"));
+    publish("copy");
+    trace.length = 0;
+    await service.reload("copy");
+    expect(status("copy")).toEqual(["running", null]);
+    expect(trace).toEqual(["applied"]);
+  });
+
   it("names a dependency cycle instead of waiting forever", async () => {
     await install(
       "clock",
@@ -746,15 +806,6 @@ describe("plugin service graph", () => {
   });
 
   describe("contract versions", () => {
-    const at = (version: string, source: string) =>
-      source
-        .replace(
-          "export default",
-          `const Versioned = { ...Clock, version: "${version}" }; export default`,
-        )
-        .replaceAll("[Clock]", "[Versioned]")
-        .replace("(Clock,", "(Versioned,");
-
     it("waits for a version that fits, whichever plugin provides it", async () => {
       await install("sundial", at("2.1", clock("sun")));
       await install("reader", at("2.2", clockReader));
@@ -797,10 +848,14 @@ describe("plugin service graph", () => {
             },
           });`,
       );
-      expect(status("reader")[0]).toBe("running");
+      expect(status("reader")).toEqual([
+        "running",
+        "Not using clock ^1.1 (found 1.0)",
+      ]);
       expect(trace).toEqual(["start noon"]);
       await update("clock", at("1.1", clock("noon")));
       await vi.waitFor(() => expect(trace).toContain("with clock"));
+      expect(status("reader")).toEqual(["running", null]);
     });
   });
 
@@ -872,6 +927,27 @@ describe("plugin service graph", () => {
       await service.setEnabled("hourglass", false);
       await restart(null);
       expect(trace).toEqual(["start sun", "read sun"]);
+    });
+
+    it("tells the app which services run, and which plugin provides each", async () => {
+      const provided = () =>
+        Object.fromEntries(
+          service
+            .shellSummary()
+            .plugins.map(({ id, provides }) => [
+              id,
+              provides?.map(({ id: name, version }) => `${name} ${version}`),
+            ]),
+        );
+      await install("clock", at("1.1", clock("official")));
+      await install("sundial", clock("sun"));
+      expect(provided()).toEqual({ clock: ["clock 1.1"], sundial: [] });
+      await service.useProvider("clock", "sundial");
+      expect(provided()).toEqual({ clock: [], sundial: ["clock 1.0"] });
+      await service.setEnabled("sundial", false);
+      await vi.waitFor(() =>
+        expect(provided()).toEqual({ clock: ["clock 1.1"], sundial: [] }),
+      );
     });
 
     it("goes back to the provider that was in use before a choice", async () => {

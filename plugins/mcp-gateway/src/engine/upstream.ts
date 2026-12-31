@@ -92,6 +92,7 @@ export interface UpstreamOptions {
   fetch?: typeof fetch;
   resolve?: Resolve;
   lateAnswerMs?: number;
+  now?: () => number;
 }
 
 export interface UpstreamInfo {
@@ -112,6 +113,9 @@ const RELISTEN_STABLE_MS = 5_000;
 const RELISTEN_QUICK_LOSSES = 3;
 const SESSION_REPLY_MAX_BYTES = 1024 * 1024;
 const MAX_RESUMABLE_REPLIES = 256;
+const INSTRUCTIONS_FRESH_MIN_MS = 10_000;
+
+const discoveredTtlSchema = z.looseObject({ ttlMs: z.number() });
 
 function rpcMethodOf(body: unknown): string | null {
   if (typeof body !== "string") return null;
@@ -128,9 +132,11 @@ function rpcMethodOf(body: unknown): string | null {
   }
 }
 
+const callScopes = new AsyncLocalStorage<{ owner: symbol; scope: CallScope }>();
+
 export class Upstream {
   readonly #options: UpstreamOptions;
-  readonly #scopes = new AsyncLocalStorage<CallScope>();
+  readonly #scopeOwner = Symbol();
 
   readonly #requestScopes = new Map<string, CallScope>();
 
@@ -142,6 +148,8 @@ export class Upstream {
   #lastUsed = Date.now();
   #connecting: Promise<Client> | null = null;
   #info: UpstreamInfo | null = null;
+  #instructionsFreshUntil = 0;
+  #rediscovery: Promise<void> | null = null;
   #closed = false;
   #standaloneStreamOpened: () => void = () => undefined;
   #standaloneStream: Promise<void> = Promise.resolve();
@@ -175,6 +183,47 @@ export class Upstream {
     return attempt;
   }
 
+  async refreshInstructions(): Promise<void> {
+    const client = await this.client();
+    if (
+      this.#info?.era !== "modern" ||
+      this.#now() < this.#instructionsFreshUntil
+    )
+      return;
+    this.#rediscovery ??= this.#rediscover(client).finally(() => {
+      this.#rediscovery = null;
+    });
+    await this.#rediscovery;
+  }
+
+  #now(): number {
+    return this.#options.now?.() ?? Date.now();
+  }
+
+  #instructionsRead(discovered: unknown): void {
+    const { data } = discoveredTtlSchema.safeParse(discovered);
+    this.#instructionsFreshUntil =
+      this.#now() + Math.max(data?.ttlMs ?? 0, INSTRUCTIONS_FRESH_MIN_MS);
+  }
+
+  async #rediscover(client: Client): Promise<void> {
+    const before = this.#info;
+    try {
+      const discovered = await client.discover({
+        timeout: this.#options.requestTimeoutMs,
+      });
+      if (before === null || this.#info !== before) return;
+      this.#info = { ...before, instructions: discovered.instructions };
+      this.#instructionsRead(discovered);
+    } catch (error) {
+      this.#instructionsRead(null);
+      this.#options.log("upstream-rediscover-failed", {
+        slug: this.target.slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   async notificationsReady(): Promise<void> {
     if (this.#info?.era === "legacy") await this.#standaloneStream;
   }
@@ -193,13 +242,8 @@ export class Upstream {
       for (const wait of RELISTEN_WAITS_MS) {
         if (wait > 0) await sleep(wait);
         if (stopped || this.#closed) return true;
-        let same: Client;
-        try {
-          same = await this.client();
-        } catch {
-          continue;
-        }
-        if (same !== client) return true;
+        const open = await this.#connecting?.catch(() => null);
+        if (open !== client) return true;
         try {
           const next = await client.listen(filter, options);
           if (stopped) {
@@ -266,7 +310,9 @@ export class Upstream {
     this.#running.add(scope);
     this.#lastUsed = Date.now();
     try {
-      return await this.#scopes.run(scope, () => run(client));
+      return await callScopes.run({ owner: this.#scopeOwner, scope }, () =>
+        run(client),
+      );
     } finally {
       this.#running.delete(scope);
       this.#lastUsed = Date.now();
@@ -428,6 +474,7 @@ export class Upstream {
       capabilities: client.getServerCapabilities() ?? {},
       instructions: client.getInstructions(),
     };
+    this.#instructionsRead(client.getDiscoverResult());
     if (era === "modern" && this.#options.watchCatalog) {
       const advertised = this.#info.capabilities;
       const filter = {
@@ -476,7 +523,9 @@ export class Upstream {
         : { fetch: this.#options.fetch }),
     });
     return async (input, init) => {
-      const scope = this.#scopes.getStore();
+      const current = callScopes.getStore();
+      const scope =
+        current?.owner === this.#scopeOwner ? current.scope : undefined;
       const logs = currentLogRoute();
       if ((init?.method ?? "GET").toUpperCase() === "GET") {
         try {
@@ -691,7 +740,8 @@ export class Upstream {
       throw new Error(
         `the server answered the new session with HTTP ${opened.status}`,
       );
-    const agreed = versionOf(reply);
+    const introduced = initializeReplySchema.safeParse(reply).data?.result;
+    const agreed = introduced?.protocolVersion ?? null;
     if (agreed !== version)
       throw new Error(
         `the server now speaks ${agreed ?? "no version"}, not ${version}`,
@@ -715,6 +765,8 @@ export class Upstream {
       );
     if (this.#session !== null) this.#retired.add(this.#session);
     this.#session = fresh;
+    if (this.#info !== null)
+      this.#info = { ...this.#info, instructions: introduced?.instructions };
     this.#options.log("upstream-session-renewed", { slug: this.target.slug });
     for (const [uri, request] of this.#subscribed) {
       const message: unknown = JSON.parse(request);
@@ -1102,13 +1154,11 @@ function uriOf(body: string): string | null {
 }
 
 const initializeReplySchema = z.looseObject({
-  result: z.looseObject({ protocolVersion: z.string() }),
+  result: z.looseObject({
+    protocolVersion: z.string(),
+    instructions: z.string().optional().catch(undefined),
+  }),
 });
-
-function versionOf(reply: unknown): string | null {
-  const parsed = initializeReplySchema.safeParse(reply);
-  return parsed.success ? parsed.data.result.protocolVersion : null;
-}
 
 async function replyTo(response: Response, id: string): Promise<unknown> {
   if (response.body === null) return null;

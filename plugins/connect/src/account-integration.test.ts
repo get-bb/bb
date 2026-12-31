@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
-  fakeService,
   startPlugin,
   type FakePluginHost,
-  type StartedPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { type StartedPlugin } from "@get-bb/plugin/bb-only/testing";
+import { fakeService } from "@get-bb/plugin/testing";
 import { isAllowedBaseUrl } from "bb-plugin-bb-account/src/base-url";
 import { Account, AccountSetup } from "bb-plugin-bb-account/src/contract";
 import { createBbAccountPlugin } from "bb-plugin-bb-account/src/plugin";
@@ -116,6 +116,7 @@ async function loadBoth(
   connectHost = createFakePluginHost({
     pluginId: "connect",
     sdk: {
+      subscribe: () => () => {},
       system: {
         config: async () =>
           ({

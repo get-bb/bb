@@ -12,6 +12,7 @@ const allEventTypes: readonly ThreadStatusMove[] = [
   "run.succeeded",
   "run.failed",
   "stop.requested",
+  "stop.missed",
   "stop.settled",
 ];
 
@@ -40,6 +41,7 @@ describe("THREAD_LIFECYCLE table", () => {
       stopping: {
         "run.succeeded": "idle",
         "run.failed": "error",
+        "stop.missed": "active",
         "stop.settled": "idle",
       },
       error: {
@@ -56,6 +58,7 @@ describe("THREAD_LIFECYCLE table", () => {
       "run.succeeded": {},
       "run.failed": { notDeleted: true },
       "stop.requested": {},
+      "stop.missed": { notArchived: true, notDeleted: true },
       "stop.settled": {},
     });
   });

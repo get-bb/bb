@@ -25,9 +25,24 @@ function memberWorker(entry, worker) {
   };
 }
 
+// These take only an environment ID now, and ignore other fields instead of
+// refusing them.
+const ID_ONLY = [
+  "fetchRemoteBranches",
+  "markDraft",
+  "markReady",
+  "refresh",
+  "repos",
+];
+
 const publicMethods = (harness) =>
   harness.registrations.experimental_publishedRpcMethods
     .filter(({ method }) => !method.startsWith("svc."))
+    .map((entry) => {
+      if (!ID_ONLY.includes(entry.method)) return entry;
+      const { additionalProperties: _, ...inputSchema } = entry.inputSchema;
+      return { ...entry, inputSchema };
+    })
     .sort((a, b) => (a.method < b.method ? -1 : 1));
 
 const publicTags = (tags) => tags?.filter((tag) => !tag.startsWith("svc."));

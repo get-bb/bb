@@ -1,13 +1,6 @@
-import { Shell, type Client } from "@get-bb/plugin";
+import { Ui, Workspace, ThreadsView, Shell, type Client } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import {
-  type SidebarFooterDisclosureProps,
-  lazy,
-  ProviderIcon,
-  useSidebarThreads,
-  usePluginId,
-} from "@get-bb/plugin/experimental-ui";
-import { useBbContext } from "@get-bb/plugin/ui";
+import { type SidebarFooterDisclosureProps, lazy } from "@get-bb/plugin/ui";
 import {
   useCallback,
   useEffect,
@@ -368,7 +361,7 @@ function AccountUsage({
     >
       <div className="col-span-full flex h-5 min-w-0 items-center gap-1.5">
         {showProvider ? (
-          <ProviderIcon
+          <Ui.ProviderIcon
             providerKind="agent"
             provider={{ ...account, id: account.providerId }}
             fallback="Bot"
@@ -799,7 +792,7 @@ export function ProviderUsageStatusContent({
                   onClick={() => selectProvider(provider.id)}
                   onKeyDown={(event) => handleTabKeyDown(event, index)}
                 >
-                  <ProviderIcon
+                  <Ui.ProviderIcon
                     providerKind="agent"
                     provider={
                       isActive
@@ -923,15 +916,15 @@ export function ProviderUsageStatusContent({
 }
 
 function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
-  const pluginId = usePluginId();
+  const pluginId = Shell.usePluginId();
   const { getUsage } = useService(UsageReports);
   const snapshot = useSyncExternalStore(
     subscribeStore,
     getStoreSnapshot,
     getStoreSnapshot,
   );
-  const { threadId } = useBbContext();
-  const sidebarThreads = useSidebarThreads();
+  const { threadId } = Workspace.usePlace();
+  const sidebarThreads = ThreadsView.useSidebar();
   const threadMachineId = useMemo(
     () =>
       sidebarThreads.threads.find((thread) => thread.id === threadId)?.host
@@ -950,7 +943,7 @@ function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
 }
 
 export default definePlugin({
-  inject: [Shell, UsageReports],
+  inject: [Ui, Workspace, ThreadsView, Shell, UsageReports],
   apply(ctx) {
     const { signal } = ctx;
     ctx.shell.settingsSection.add({

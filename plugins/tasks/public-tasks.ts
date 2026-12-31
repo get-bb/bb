@@ -10,11 +10,25 @@ function taskOf(result: TaskMutationResult) {
 
 export function publicTasks(
   handlers: ReturnType<typeof registerHandlers>,
-): Implementation<typeof Tasks> {
+): Omit<Implementation<typeof Tasks>, "canEdit"> {
   return {
     get: (taskId) => handlers.getTask({ taskId }).task,
     byKey: (taskKey) => handlers.getTaskByKey({ taskKey }).task,
     list: (filter) => handlers.listAllTasks(filter).tasks,
+    projects: () =>
+      handlers
+        .listProjects({})
+        .projects.map(({ id, name, prefix, color, linkedBbProjectId }) => ({
+          id,
+          name,
+          prefix,
+          color,
+          linkedBbProjectId,
+        })),
+    labels: (projectId) =>
+      handlers
+        .listLabels({ projectId })
+        .labels.map(({ id, name, color }) => ({ id, name, color })),
     create: (task) => taskOf(handlers.createTask(task)),
     update: (taskId, changes, { plugin }) =>
       taskOf(

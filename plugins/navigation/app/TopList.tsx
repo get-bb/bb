@@ -5,13 +5,11 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import { Shell } from "@get-bb/plugin";
 import {
   type SidebarNavigationProps,
-  SidebarNavigationIcon,
-  useSidebarNavigation,
-  useSidebarNavigationSplit,
   type SidebarNavigationItem,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { Button } from "@/components/ui/button";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
@@ -76,8 +74,8 @@ function NavigationListRow({
   isCompactViewport: boolean;
 }) {
   const { activeItemId, actions, isShortcutModifierHeld } =
-    useSidebarNavigation();
-  const split = useSidebarNavigationSplit(item.id);
+    Shell.useNavigation();
+  const split = Shell.useNavigationSplit(item.id);
   const [isDropdownOpen, setDropdownOpen] = useState(false);
   const [isContextMenuOpen, setContextMenuOpen] = useState(false);
   const shortcut = isShortcutModifierHeld ? item.shortcut : null;
@@ -117,7 +115,7 @@ function NavigationListRow({
           })
         }
       >
-        <SidebarNavigationIcon icon={item.icon} />
+        <Shell.SidebarNavigationIcon icon={item.icon} />
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
           {split.layout ? (
@@ -232,7 +230,7 @@ function useScrollOverflow(itemCount: number) {
 }
 
 export function TopList({ isCompactViewport }: SidebarNavigationProps) {
-  const { items } = useSidebarNavigation();
+  const { items } = Shell.useNavigation();
   const visible = items.filter((item) => item.isVisible);
   const hidden = items.filter((item) => !item.isVisible);
   const hiddenBadgeLabels = hiddenNavigationBadgeLabels(hidden);

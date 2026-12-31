@@ -1,30 +1,30 @@
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderInputsSchema,
-  PluginEnvironmentProviderProgress,
-  PluginEnvironmentProviderRestoreContext,
-} from "@get-bb/plugin-sdk/environment-provider";
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
+  EnvironmentProviderCreateContext,
+  EnvironmentProviderInputsSchema,
+  EnvironmentProviderProgress,
+  EnvironmentProviderRestoreContext,
+  EnvironmentProviderRequirements,
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
   type FakePluginHarness,
   type FakeSdkOverrides,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { WorktreeHost } from "./contract.js";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin, { worktreeInputsSchema } from "./server.js";
 
-type CreateContext = PluginEnvironmentProviderCreateContext<
+type CreateContext = EnvironmentProviderCreateContext<
   EnvironmentProviderRequirements,
-  PluginEnvironmentProviderInputsSchema
+  EnvironmentProviderInputsSchema
 >;
-type RestoreContext = PluginEnvironmentProviderRestoreContext<
+type RestoreContext = EnvironmentProviderRestoreContext<
   EnvironmentProviderRequirements,
-  PluginEnvironmentProviderInputsSchema
+  EnvironmentProviderInputsSchema
 >;
 type Project = CreateContext["project"];
 type HostRpcCall = FakePluginHarness["experimental_hostRpcCalls"][number];
@@ -81,7 +81,7 @@ async function setup(
   if (provider.apiVersion !== 2) throw new Error("Expected version 2");
   const steps: string[] = [];
   const logs: string[] = [];
-  const report: PluginEnvironmentProviderProgress = {
+  const report: EnvironmentProviderProgress = {
     step: (text) => steps.push(text),
     log: (text) => logs.push(text),
   };

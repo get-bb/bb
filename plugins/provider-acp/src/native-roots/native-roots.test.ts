@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { experimental_nativeRootsResolveOutputSchema } from "@get-bb/plugin-sdk/host";
+import { nativeRootsResolveOutputSchema } from "@get-bb/plugin/host";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveFxNativeRoots } from "./fx.js";
 import { resolveGrokNativeRoots } from "./grok.js";
@@ -51,7 +51,7 @@ async function resolveSkills(
   args: AcpNativeRootsResolverArgs,
 ): Promise<AcpResolvedSkillRoot[]> {
   const answer = await resolver(args);
-  const parsed = experimental_nativeRootsResolveOutputSchema.safeParse(answer);
+  const parsed = nativeRootsResolveOutputSchema.safeParse(answer);
   expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
   return answer.skills ?? [];
 }

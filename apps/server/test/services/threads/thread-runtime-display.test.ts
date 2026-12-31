@@ -233,7 +233,9 @@ function createThreadListEntry(
   return {
     ...args.thread,
     createdByUserId: "usr_owner",
+    isPrivate: false,
     modelOverride: null,
+    lastModel: null,
     reasoningLevelOverride: null,
     storageDeletedAt: null,
     failureKind: null,

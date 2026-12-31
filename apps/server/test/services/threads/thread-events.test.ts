@@ -348,7 +348,7 @@ describe("thread event appends", () => {
       expect(getThread(harness.db, thread.id)?.lastReadAt).toBe(2_000);
       expect(notifyThreadSpy).toHaveBeenCalledWith(
         thread.id,
-        ["events-appended", "read-state-changed"],
+        ["events-appended", "title-changed", "read-state-changed"],
         {
           eventTypes: ["client/turn/requested"],
           timelineSequence: 1,
@@ -400,7 +400,7 @@ describe("thread event appends", () => {
       expect(getThread(harness.db, thread.id)?.lastReadAt).toBe(1_000);
       expect(notifyThreadSpy).toHaveBeenCalledWith(
         thread.id,
-        ["events-appended"],
+        ["events-appended", "title-changed"],
         { eventTypes: ["client/turn/requested"], timelineSequence: 1 },
       );
     } finally {
@@ -448,7 +448,7 @@ describe("thread event appends", () => {
       expect(getThread(harness.db, thread.id)?.lastReadAt).toBe(1_000);
       expect(notifyThreadSpy).toHaveBeenCalledWith(
         thread.id,
-        ["events-appended"],
+        ["events-appended", "title-changed"],
         { eventTypes: ["client/turn/requested"], timelineSequence: 1 },
       );
     } finally {

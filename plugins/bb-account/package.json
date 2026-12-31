@@ -6,7 +6,7 @@
   "description": "Signs this bb in to your getbb.app account and holds its server credential for remote access and hosted services.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "bb account",
@@ -16,6 +16,11 @@
     },
     "server": "./src/server.ts",
     "app": "./app.tsx"
+  },
+  "exports": {
+    "./contract": "./src/contract.ts",
+    "./src/*.js": "./src/*.ts",
+    "./src/*": "./src/*.ts"
   },
   "keywords": [
     "bb-plugin"

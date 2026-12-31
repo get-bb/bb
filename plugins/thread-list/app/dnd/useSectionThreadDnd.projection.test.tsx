@@ -22,14 +22,11 @@ import {
   type ProjectThreadItem,
 } from "../model/project-thread-groups.js";
 import { buildPinnedSidebarState } from "../model/pinned-sidebar-threads.js";
-import {
-  installTestPluginRuntime,
-  renderSlot,
-} from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { getSidebarThreadRowDroppableId } from "../rows/sidebarThreadRowDroppable.js";
 import type { SectionThreadDndState } from "./useSectionThreadDnd.js";
 
-installTestPluginRuntime();
+const app = await loadPluginApp(() => import("../../app.js"));
 const {
   collectSectionThreadDndLookup,
   NEST_HOVER_DELAY_MS,
@@ -150,6 +147,7 @@ function renderSectionThreadDnd(
     { component: Harness },
     { rootItems: initialRootItems },
     {
+      appContext: app,
       sdk: {
         threads: {
           update: updateThreadFake,
@@ -164,6 +162,10 @@ function renderSectionThreadDnd(
     result,
     rerender: (props: HarnessProps) => slot.rerender(<Harness {...props} />),
   };
+}
+
+function request(threadId: string) {
+  return { threadId, signal: expect.any(AbortSignal) };
 }
 
 describe("useSectionThreadDnd item order", () => {
@@ -203,7 +205,7 @@ describe("useSectionThreadDnd pin mutations", () => {
     await flushTasks();
 
     expect(inspection.sdkCalls).toEqual([
-      { method: "threads.pin", args: [{ threadId: "loose" }] },
+      { method: "threads.pin", args: [request("loose")] },
     ]);
   });
 
@@ -222,7 +224,7 @@ describe("useSectionThreadDnd pin mutations", () => {
 
     expect(inspection.sdkCalls).toContainEqual({
       method: "threads.unpin",
-      args: [{ threadId: pinned.id }],
+      args: [request(pinned.id)],
     });
   });
 
@@ -312,8 +314,8 @@ describe("useSectionThreadDnd pin mutations", () => {
     expect(
       inspection.sdkCalls.filter((call) => call.method === "threads.pin"),
     ).toEqual([
-      { method: "threads.pin", args: [{ threadId: "first" }] },
-      { method: "threads.pin", args: [{ threadId: "second" }] },
+      { method: "threads.pin", args: [request("first")] },
+      { method: "threads.pin", args: [request("second")] },
     ]);
   });
 
@@ -362,8 +364,8 @@ describe("useSectionThreadDnd pin mutations", () => {
     expect(
       inspection.sdkCalls.filter((call) => call.method === "threads.unpin"),
     ).toEqual([
-      { method: "threads.unpin", args: [{ threadId: "first" }] },
-      { method: "threads.unpin", args: [{ threadId: "second" }] },
+      { method: "threads.unpin", args: [request("first")] },
+      { method: "threads.unpin", args: [request("second")] },
     ]);
     expect(inspection.sdkCalls).toEqual(
       expect.arrayContaining([

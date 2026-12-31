@@ -10,13 +10,11 @@ import type {
   AutomationRunStatus,
   AgentExecutionUpdate,
 } from "./src/schemas";
+import { Ui, Composer } from "@get-bb/plugin";
 import {
-  PermissionModePicker,
-  ProviderIcon,
-  ProviderModelPicker,
   type ProviderModelPickerRouting,
   type ProviderModelPickerValue,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "@/components/ui/hover-reveal";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
@@ -338,7 +336,7 @@ function AutomationEnvironmentIcon({
   } as const;
   const provider = providers[environment.workspace.type];
   return (
-    <ProviderIcon
+    <Ui.ProviderIcon
       providerKind="environment"
       provider={{ id: provider.id }}
       fallback={provider.fallback}
@@ -567,7 +565,7 @@ export function AgentAutomationDefinition({
         />
       </div>
       {editing ? (
-        <PermissionModePicker
+        <Composer.PermissionModePicker
           providerId={providerModel.providerId}
           value={permissionMode}
           onChange={setPermissionMode}
@@ -576,7 +574,7 @@ export function AgentAutomationDefinition({
           className="h-6 shrink-0"
         />
       ) : (
-        <PermissionModePicker
+        <Composer.PermissionModePicker
           providerId={execution.providerId}
           value={execution.permissionMode}
           onChange={ignorePermissionModeChange}
@@ -616,7 +614,7 @@ export function AgentAutomationDefinition({
         className="flex min-w-0 shrink-0 items-center gap-3 pb-2 pl-3.5 pr-2 pt-1.5"
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">
-          <ProviderModelPicker
+          <Composer.ProviderModelPicker
             value={providerModel}
             onChange={setProviderModel}
             {...(pickerRouting === undefined ? {} : { routing: pickerRouting })}
@@ -654,7 +652,7 @@ export function AgentAutomationDefinition({
       context={[
         {
           label: (
-            <ProviderModelPicker
+            <Composer.ProviderModelPicker
               value={providerModelValue(execution)}
               onChange={ignoreProviderModelChange}
               {...(pickerRouting === undefined

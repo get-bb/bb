@@ -9,8 +9,7 @@ import {
   type GraphService,
 } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type { Client, RequestOptions, Service } from "../contract.js";
-
-export * from "@get-bb/plugin-sdk/testing/host";
+import type { HostPlugin } from "../host.js";
 
 /** A machine service as this one worker answers it, so without a machine ID. */
 export type HostClient<S extends Service> = {
@@ -24,6 +23,12 @@ export type HostClient<S extends Service> = {
 export interface StartedHost {
   /** Call a service the entry provides. Values are checked as bb checks them. */
   service<S extends Service<string, any, "host">>(contract: S): HostClient<S>;
+  /** Call a method by its name on the wire, as another plugin or an older server does. */
+  call(
+    method: string,
+    input: unknown,
+    options?: RequestOptions,
+  ): Promise<unknown>;
   /** What the entry has emitted for one of a service's events so far. */
   emitted<S extends Service<string, any, "host">>(
     contract: S,
@@ -38,7 +43,7 @@ export interface StartedHost {
 
 /** Run a host entry in this process, with the checks and limits of a real worker. */
 export function startHost(
-  entry: ExperimentalHostEntry,
+  entry: HostPlugin,
   {
     paths,
     watch,
@@ -47,11 +52,16 @@ export function startHost(
     watch?: ExperimentalCreateHostEntryHarnessOptions["experimental_watch"];
   } = {},
 ): StartedHost {
-  const worker = experimental_createHostEntryHarness(entry, {
-    ...(paths ? { experimental_paths: paths } : {}),
-    ...(watch ? { experimental_watch: watch } : {}),
-  });
+  const worker = experimental_createHostEntryHarness(
+    entry as HostPlugin & ExperimentalHostEntry,
+    {
+      ...(paths ? { experimental_paths: paths } : {}),
+      ...(watch ? { experimental_watch: watch } : {}),
+    },
+  );
   return {
+    call: (method, input, options) =>
+      worker.experimental_call(method, input as never, options),
     service<S extends Service>(contract: S) {
       const { id, members } = contract as unknown as GraphService;
       return Object.fromEntries(

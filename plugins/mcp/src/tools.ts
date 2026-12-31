@@ -1,4 +1,4 @@
-import { sliceUtf16Head } from "@get-bb/plugin/server";
+import { sliceUtf16Head } from "@get-bb/plugin";
 import type { CliRunner } from "./cli-runner.js";
 import {
   SEARCH_DEFAULT_LIMIT,

@@ -309,3 +309,15 @@ it.each(["/acme.svg", null])(
     expect(view.container.querySelector('[data-icon="Zap"]')).not.toBeNull();
   },
 );
+
+it("draws an icon as the plugin that added it", () => {
+  const Owner = () => (
+    <svg data-owner={pluginSdkAppImplementation.experimental_usePluginId()} />
+  );
+  setPluginSlotRegistrations(
+    "acme",
+    registrations({ name: "acme/owner", component: Owner }),
+  );
+  const view = render(<Icon name="acme/owner" />);
+  expect(view.container.querySelector('[data-owner="acme"]')).not.toBeNull();
+});

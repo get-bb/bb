@@ -23,10 +23,11 @@ What lives here:
   `extension_ui_request` lines, the bridge forwards each dialog as a
   `provider-pi/extension-ui` interaction request, and the plugin's pending
   interaction renderer (`app.tsx`) shows it and returns the answer to pi.
-  Fire-and-forget requests (`notify`, `setStatus`, `setWidget`, `setTitle`,
-  `set_editor_text`) are accepted and dropped. A dialog left pending when the
-  session closes is answered cancelled. Requests that fail validation are
-  answered cancelled, never forwarded. Select answers must match an offered
+  The bridge shows `notify` messages as thread warnings with the Pi level
+  in the title, even outside a turn. They need no reply. It ignores
+  `setStatus`, `setWidget`, `setTitle`, and `set_editor_text`.
+  Dialogs that fail validation or are pending when the session closes are
+  answered cancelled. Select answers must match an offered
   option. Helper sessions without a dialog handler automatically cancel dialogs
   so extensions cannot block helper startup waiting for user input.
 

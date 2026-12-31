@@ -37,10 +37,12 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizeBundledDts } from "./normalize-bundled-dts.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const api = process.argv.includes("--api");
-const directory = api ? "plugin" : "plugin-sdk";
+const contracts = process.argv.includes("--contracts");
+const directory = contracts ? "plugins" : api ? "plugin" : "plugin-sdk";
 const repoRoot = path.resolve(here, "..", "..", "..");
 const pkgRoot = path.join(repoRoot, "packages", directory);
 const PACKAGE_NAME = `@get-bb/${directory}`;
@@ -67,11 +69,13 @@ export const COMPARED_MANIFEST_FIELDS = [
 /**
  * Normalize a packed text file for content comparison: line endings differ
  * across the checkout and the packed tarball, and trailing whitespace at EOF is
- * not part of what ships. Nothing else is touched — we want real drift to be
- * visible.
+ * not part of what ships. In declarations, the order of enum members, Zod object
+ * keys, and literal unions carries no meaning and changes from build to build, so
+ * it is sorted. Nothing else is touched — we want real drift to be visible.
  */
-export function normalizePackedFile(text) {
-  return text.replace(/\r\n/gu, "\n").replace(/\s+$/u, "") + "\n";
+export function normalizePackedFile(text, name = "") {
+  const normalized = text.replace(/\r\n/gu, "\n").replace(/\s+$/u, "") + "\n";
+  return name.endsWith(".d.ts") ? normalizeBundledDts(normalized) : normalized;
 }
 
 /** Stable stringify so key order in package.json is not reported as drift. */
@@ -154,8 +158,8 @@ export function decideNpmVersionGuard({ version, local, registry }) {
   ].sort();
   const changedFiles = allPaths.filter(
     (name) =>
-      normalizePackedFile(local.files[name] ?? "") !==
-      normalizePackedFile(registry.files[name] ?? ""),
+      normalizePackedFile(local.files[name] ?? "", name) !==
+      normalizePackedFile(registry.files[name] ?? "", name),
   );
 
   const changedManifestFields = COMPARED_MANIFEST_FIELDS.filter((field) =>
@@ -186,12 +190,16 @@ export function decideNpmVersionGuard({ version, local, registry }) {
       ...changed.map((name) => `  - ${name}`),
       "",
       "A published version is never republished, so this change would never reach",
-      "npm consumers. Bump the version, then re-run:",
-      "",
-      `  node scripts/bump-plugin-sdk.mjs ${api ? "--api " : ""}--patch`,
-      "",
-      "That moves packages/domain/src/plugin-sdk-version.ts and",
-      `packages/${directory}/package.json together; they must stay in sync.`,
+      ...(contracts
+        ? ["npm consumers. Raise the version in packages/plugins/package.json."]
+        : [
+            "npm consumers. Bump the version, then re-run:",
+            "",
+            `  node scripts/bump-plugin-sdk.mjs ${api ? "--api " : ""}--patch`,
+            "",
+            "That moves packages/domain/src/plugin-sdk-version.ts and",
+            `packages/${directory}/package.json together; they must stay in sync.`,
+          ]),
     ].join("\n"),
   };
 }
@@ -250,7 +258,7 @@ function loadLocalPackage() {
         "turbo",
         "run",
         "build",
-        ...(api ? [] : ["build:types"]),
+        ...(directory === "plugin-sdk" ? ["build:types"] : []),
         `--filter=${PACKAGE_NAME}`,
         "--output-logs=errors-only",
       ],

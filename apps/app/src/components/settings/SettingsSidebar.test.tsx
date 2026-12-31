@@ -16,9 +16,11 @@ import {
   type AppKeybindingOverrides,
 } from "@bb/domain";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
+import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { readSettingsSearchAnchor } from "./settings-search";
-import { SETTINGS_NAV_SECTIONS } from "./settings-sections";
+import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
+import { readSettingsSearchAnchor } from "@/lib/settings-sections";
+import { CORE_SETTINGS_SECTIONS } from "@/test/fixtures/settings-sections";
 import {
   SettingsSidebarContent,
   type SettingsSidebarPluginSettingSearch,
@@ -97,37 +99,44 @@ function LocationProbe() {
   );
 }
 
-function renderSidebar({
+function sidebarTree({
   activePluginId = null,
   pluginSettingSearch,
 }: RenderSidebarOptions = {}) {
-  return render(
+  return (
     <MemoryRouter initialEntries={["/settings"]}>
       <LocationProbe />
-      <AppCommandProvider>
-        <SidebarProvider>
-          <SettingsSidebarContent
-            backTo={null}
-            isResizing={false}
-            navigation={{
-              activePluginId,
-              activeSection: activePluginId === null ? "general" : null,
-              pluginEntries: [configurablePlugin],
-              sections: SETTINGS_NAV_SECTIONS,
-            }}
-            onResizeMouseDown={() => {}}
-            pluginSettingSearch={{
-              entries: [linearApiKeySetting],
-              isLoading: false,
-              onActivate: () => {},
-              ...pluginSettingSearch,
-            }}
-            searchConditions={new Set()}
-          />
-        </SidebarProvider>
-      </AppCommandProvider>
-    </MemoryRouter>,
+      <RouteNavigationProvider>
+        <AppCommandProvider>
+          <SidebarProvider>
+            <SettingsSidebarContent
+              backTo={null}
+              isResizing={false}
+              navigation={{
+                activePluginId,
+                activeSection: activePluginId === null ? "general" : null,
+                pluginEntries: [configurablePlugin],
+                sections: CORE_SETTINGS_SECTIONS,
+              }}
+              onResizeMouseDown={() => {}}
+              pluginSettingSearch={{
+                entries: [linearApiKeySetting],
+                isLoading: false,
+                onActivate: () => {},
+                ...pluginSettingSearch,
+              }}
+              hiddenSettings={{}}
+            />
+          </SidebarProvider>
+        </AppCommandProvider>
+      </RouteNavigationProvider>
+    </MemoryRouter>
   );
+}
+
+function renderSidebar(options?: RenderSidebarOptions) {
+  const { wrapper } = createQueryClientTestHarness();
+  return render(sidebarTree(options), { wrapper });
 }
 
 afterEach(cleanup);
@@ -157,6 +166,27 @@ function pressKey(target: EventTarget, key: string): KeyboardEvent {
 function resultNames(): (string | null)[] {
   return screen.getAllByRole("option").map((option) => option.textContent);
 }
+
+describe("SettingsSidebarContent rows", () => {
+  it("marks the open page and opens another one from its row", () => {
+    renderSidebar();
+    expect(
+      screen
+        .getByRole("link", { name: "General" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+
+    fireEvent.click(screen.getByRole("link", { name: "Keyboard" }));
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/settings/keyboard",
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "Linear" }));
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/settings/plugins/linear",
+    );
+  });
+});
 
 describe("SettingsSidebarContent search", () => {
   it("opens the highlighted setting with Enter and returns to the section list", () => {
@@ -223,30 +253,7 @@ describe("SettingsSidebarContent search", () => {
     expect(screen.queryByRole("option")).toBeNull();
 
     rerender(
-      <MemoryRouter initialEntries={["/settings"]}>
-        <LocationProbe />
-        <AppCommandProvider>
-          <SidebarProvider>
-            <SettingsSidebarContent
-              backTo={null}
-              isResizing={false}
-              navigation={{
-                activePluginId: null,
-                activeSection: "general",
-                pluginEntries: [configurablePlugin],
-                sections: SETTINGS_NAV_SECTIONS,
-              }}
-              onResizeMouseDown={() => {}}
-              pluginSettingSearch={{
-                entries: [],
-                isLoading: false,
-                onActivate: () => {},
-              }}
-              searchConditions={new Set()}
-            />
-          </SidebarProvider>
-        </AppCommandProvider>
-      </MemoryRouter>,
+      sidebarTree({ pluginSettingSearch: { entries: [], isLoading: false } }),
     );
     expect(screen.getByRole("status").textContent).toBe("No settings found");
   });

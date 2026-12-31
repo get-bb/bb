@@ -3,6 +3,7 @@ import type { ExperimentalPageTitle } from "@get-bb/plugin-sdk/app";
 import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
 import { useHosts } from "@/hooks/queries/host-queries";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
+import { useSettingsSections } from "@/hooks/useSettingsNavSections";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import {
   SETTINGS_MACHINE_ROUTE_PATH,
@@ -14,7 +15,8 @@ import { resolveSettingsRoute } from "./settings-nav";
 import {
   getSettingsSectionLabel,
   getSettingsTargetPath,
-} from "./settings-sections";
+  type SettingsNavSection,
+} from "@/lib/settings-sections";
 
 interface SettingsCrumb {
   label: string;
@@ -25,6 +27,7 @@ export interface SettingsPageTitleNames {
   machineName: (hostId: string) => string | undefined;
   pluginName: (pluginId: string) => string | undefined;
   projectName: (projectId: string) => string | undefined;
+  sections: readonly Pick<SettingsNavSection, "id" | "label">[];
 }
 
 function isSettingsPath(pathname: string): boolean {
@@ -84,6 +87,7 @@ export function resolveSettingsPageTitle(
   const { activePluginId, activeSection } = resolveSettingsRoute({
     pathname,
     search,
+    sections: names.sections,
   });
   if (activePluginId !== null) {
     return settingsTitle([
@@ -105,17 +109,15 @@ export function resolveSettingsPageTitle(
       ),
     );
   }
-  return settingsTitle(
-    activeSection === null
-      ? []
-      : [{ label: getSettingsSectionLabel(activeSection) }],
-  );
+  const section = names.sections.find(({ id }) => id === activeSection);
+  return settingsTitle(section === undefined ? [] : [{ label: section.label }]);
 }
 
 export function useSettingsPageTitle(
   pathname: string,
   search: string,
 ): ExperimentalPageTitle | null {
+  const sections = useSettingsSections();
   const onSettings = isSettingsPath(pathname);
   const onMachine =
     onSettings && matchPath(SETTINGS_MACHINE_ROUTE_PATH, pathname) !== null;
@@ -131,5 +133,6 @@ export function useSettingsPageTitle(
     },
     projectName: (projectId) =>
       projects?.find((project) => project.id === projectId)?.name,
+    sections,
   });
 }

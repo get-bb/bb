@@ -78,9 +78,7 @@ describe("useEnvironmentPullRequest refreshes", () => {
   it("re-checks GitHub when a thread's PR first shows, before its row has loaded", async () => {
     renderHook(() => useEnvironmentPullRequest("env-new"));
     await settle();
-    expect(keyedQuery.refresh.mock.calls).toEqual([
-      [{ environmentId: "env-new" }],
-    ]);
+    expect(keyedQuery.refresh.mock.calls).toEqual([["env-new"]]);
     expect(keyedQuery.refetch).not.toHaveBeenCalled();
   });
 

@@ -18,8 +18,8 @@ const saveDraft: ComposerMenuItem = {
     }
     try {
       await composer.submit({
-        experimental_mode: "queue-if-active",
-        experimental_data: { kind: "draft" },
+        mode: "queue-if-active",
+        data: { kind: "draft" },
       });
       toast.success("Draft saved");
     } catch (error: unknown) {

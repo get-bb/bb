@@ -15,6 +15,7 @@ import {
   takeLegacyPluginWorkspaceTabs,
 } from "@/components/plugin/plugin-workspace-state";
 import { PluginDetailTabContent } from "@/components/plugin/plugin-detail-navigation";
+import { NO_PLUGIN_TAB_PRESENTATIONS } from "@/components/plugin/PluginTabPresentations";
 import {
   NO_WORKSPACE_TAGS,
   usePanelTabPresenter,
@@ -100,7 +101,7 @@ import { secondaryPanelWidthPercentAtom } from "@/components/secondary-panel/thr
 import { ThreadSecondaryPanel } from "@/components/secondary-panel/ThreadSecondaryPanel";
 import type { SecondaryPanelRenderableTab } from "@/components/secondary-panel/secondaryPanelTab";
 import type { SecondaryPanelFixedTab } from "@/components/secondary-panel/ThreadSecondaryPanel";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 function ResourceBodyFallback() {
   return (
@@ -629,6 +630,7 @@ export function PluginsView({ detailKey }: { detailKey?: string } = {}) {
     tabs: detailTabs,
     terminalsById: NO_TERMINALS,
     pluginActions: [],
+    pluginPresentations: NO_PLUGIN_TAB_PRESENTATIONS,
     workspaceTags: NO_WORKSPACE_TAGS,
     onPluginDetailTitleResolved: renamePluginDetailTab,
   });

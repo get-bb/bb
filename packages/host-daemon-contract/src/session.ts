@@ -166,6 +166,7 @@ export const hostDaemonSessionOpenRequestSchema = z
     openThreadWork: z.array(hostDaemonOpenThreadWorkSchema),
     undeliveredEventThreadIds: z.array(z.string().min(1)).default([]),
     loadedEnvironments: z.array(hostDaemonLoadedEnvironmentSchema).default([]),
+    runningTerminalIds: z.array(z.string().min(1)).default([]),
     route: hostDaemonSessionRouteSchema.nullable().default(null),
   })
   .strict();
@@ -493,6 +494,7 @@ const hostDaemonOnlineRpcResponseSuccessSchema = z.discriminatedUnion(
     onlineRpcResponseSuccessSchemaFor("host.pick_folder"),
     onlineRpcResponseSuccessSchemaFor("environment.hook.run"),
     onlineRpcResponseSuccessSchemaFor("environment.hook.cancel"),
+    onlineRpcResponseSuccessSchemaFor("environment.retire"),
     onlineRpcResponseSuccessSchemaFor("environment.inspect_cleanup"),
     onlineRpcResponseSuccessSchemaFor("plugin.host.call"),
     onlineRpcResponseSuccessSchemaFor("plugin.host.cancel"),
@@ -686,7 +688,21 @@ const hostDaemonTerminalAckMessageSchema = z
   })
   .strict();
 
+export const DAEMON_EVENT_SOCKET_HEADER = "x-bb-event-socket";
+export const DAEMON_EVENT_BATCH_ID_HEADER = "x-bb-event-batch-id";
+export const DAEMON_EVENT_SOCKET_LIMIT = 32_768;
+export const DAEMON_EVENT_SOCKET_CONCURRENCY = 4;
+
 export const hostDaemonServerWsMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("events.policy"), enabled: z.boolean() }).strict(),
+  z
+    .object({
+      type: z.literal("events.result"),
+      requestId: z.string().uuid(),
+      status: z.union([z.literal(200), z.number().int().min(400).max(599)]),
+      body: z.string().max(131_072),
+    })
+    .strict(),
   z
     .object({
       type: z.literal("server-routes.replace"),
@@ -895,6 +911,13 @@ const hostDaemonTerminalErrorMessageSchema = z
   .strict();
 
 export const hostDaemonDaemonWsMessageSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("events.submit"),
+      requestId: z.string().uuid(),
+      groups: z.string().max(DAEMON_EVENT_SOCKET_LIMIT),
+    })
+    .strict(),
   desktopBrowserChangedSchema,
   hostDaemonMachineShutdownAckMessageSchema,
   hostDaemonHeartbeatMessageSchema,

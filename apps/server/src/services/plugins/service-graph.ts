@@ -1,15 +1,9 @@
 import { acceptedSettings } from "@get-bb/plugin-sdk/internal/host-policy";
-import {
-  readTags,
-  bindBackground,
-  createContextRuntime,
-  createWatch,
-  isServerCapability,
-  describeRpcError,
-  validateRpcValue,
-} from "@get-bb/plugin-sdk/internal/host-policy";
+import { bindBackground } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   envelope,
+  isBbOnly,
+  refuseBbOnly,
   serviceOwner,
   wireMethod,
   wireSubject,
@@ -23,13 +17,11 @@ import {
   publishedMember,
   type GraphEntry,
   type GraphProvider,
-  type GraphPublication,
 } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import {
   createServerEnv,
   settingsParts,
 } from "@get-bb/plugin-sdk/internal/graph-server";
-import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import {
   experimental_PluginRpcRefusal,
   type PluginSettingDescriptors,
@@ -47,15 +39,11 @@ import {
   coreEvents,
   coreProvider,
   coreServiceIds,
-  coreServiceOf,
 } from "@get-bb/plugin/internal/core-services";
+import { currentActor, runFor, type CurrentCall } from "./plugin-actor.js";
 import type { PluginRpcHandler } from "./plugin-api.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
-type PreviewEntry = ReturnType<typeof definePlugin>;
-type Entry =
-  | { readonly syntax: "preview"; readonly value: PreviewEntry }
-  | { readonly syntax: "plugin"; readonly value: GraphEntry };
 type Invoke = (
   owner: LoadedPlugin,
   label: string,
@@ -66,52 +54,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function previewOwner(key: string) {
-  const match = /^([a-z0-9-]+):[a-zA-Z0-9_.-]+$/.exec(key);
-  if (!match) throw new Error("Expected a plugin-id:service key, got " + key);
-  return match[1]!;
-}
-const isPreviewKey = (key: string) => key.includes(":");
-
-export function parseServerEntry(value: unknown): Entry {
+export function parseServerEntry(value: unknown): GraphEntry {
   if (!isRecord(value) || !("apiVersion" in value)) {
     throw new Error(
       "server entry must default-export a factory (bb) => void or a definePlugin(...) value",
     );
   }
-  if (isGraphEntry(value))
-    return { syntax: "plugin", value: parseGraphEntry(value, "server") };
-  if (value.apiVersion !== "context-preview.1") {
-    throw new Error(
-      "Unsupported server Context version: " + String(value.apiVersion),
-    );
-  }
-  if (
-    typeof value.apply !== "function" ||
-    !isRecord(value.inject) ||
-    !Object.values(value.inject).every((key) => typeof key === "string")
-  ) {
-    throw new Error("Invalid server Context definition");
-  }
-  return {
-    syntax: "preview",
-    value: {
-      apiVersion: value.apiVersion,
-      direct: value.direct === true,
-      inject: { ...value.inject } as PreviewEntry["inject"],
-      apply: value.apply.bind(value),
-    },
-  };
+  if (isGraphEntry(value)) return parseGraphEntry(value, "server");
+  throw new Error(
+    "Unsupported plugin API version: " + String(value.apiVersion),
+  );
 }
 
-type Subscribe = NonNullable<Parameters<typeof createContextRuntime>[5]>;
-type Binding = (consumer: AbortSignal, plugin: string) => object;
 interface Mount {
   plugin: LoadedPlugin;
-  runtime?: ReturnType<typeof createContextRuntime>;
   draft?: View;
-
-  services: Map<string, Binding>;
 
   graph: Map<string, GraphProvider>;
   starts: (() => void)[];
@@ -122,11 +79,13 @@ export interface SettingsState {
   readonly missing: readonly string[];
 }
 export interface Source {
-  readonly entry: Entry;
+  readonly entry: GraphEntry;
 
   readonly order: string;
 
   readonly bundled: boolean;
+
+  readonly published: boolean;
 
   readonly descriptors: PluginSettingDescriptors;
 
@@ -152,6 +111,8 @@ interface Host {
   wake(id: string): void;
   loaded(id: string): LoadedPlugin | undefined;
   swapped(service: string): void;
+  /** Whom the running code works for. */
+  actor(): CurrentCall;
 }
 
 export type Selection = ReadonlyMap<string, string>;
@@ -172,25 +133,13 @@ const core = Symbol("core");
 type Provider = string | typeof core | undefined;
 
 function requirements({ entry }: Source): readonly string[] {
-  if (entry.syntax === "plugin")
-    return entry.value.inject.flatMap(({ id, on }) =>
-      on === "server" ? [id] : [],
-    );
-  const keys = new Set<string>();
-  for (const key of Object.values(entry.value.inject)) {
-    const id = key.startsWith("@bb/") ? coreServiceOf(key) : key;
-    if (id !== undefined) keys.add(id);
-    else if (!isServerCapability(key)) keys.add(key);
-  }
-  return [...keys];
+  return entry.inject.flatMap(({ id, on }) => (on === "server" ? [id] : []));
 }
 function offers(source: Source | undefined, service: string) {
   return declared(source, service) !== undefined;
 }
 function declared(source: Source | undefined, service: string) {
-  return source?.entry.syntax === "plugin"
-    ? source.entry.value.provides.find(({ id }) => id === service)
-    : undefined;
+  return source?.entry.provides.find(({ id }) => id === service);
 }
 function versionProblem(wanted?: GraphService, found?: GraphService) {
   if (wanted?.version === undefined || found?.version === undefined)
@@ -199,9 +148,8 @@ function versionProblem(wanted?: GraphService, found?: GraphService) {
     ? undefined
     : `${wanted.id} ^${wanted.version} (found ${found.version})`;
 }
-function has(mount: Mount | undefined, key: string) {
-  return !!mount && (mount.services.has(key) || mount.graph.has(key));
-}
+const waitingFor = (missing: readonly string[]) =>
+  "Waiting for " + missing.join(", ");
 
 export class ServiceGraph {
   private readonly nodes = new Map<string, Node>();
@@ -269,7 +217,7 @@ export class ServiceGraph {
 
   restartsFor(id: string, settings: readonly string[]) {
     const node = this.nodes.get(id);
-    if (node?.source.entry.syntax !== "plugin") return false;
+    if (!node) return false;
     const { liveSettings } = node.source;
     return !node.mount || settings.some((key) => !liveSettings.includes(key));
   }
@@ -314,15 +262,13 @@ export class ServiceGraph {
       if (active) found.set(id, active);
     }
     for (const { source } of this.nodes.values())
-      if (source.entry.syntax === "plugin")
-        collect(source.entry.value.provides);
+      collect(source.entry.provides);
     for (const { source } of this.nodes.values())
-      if (source.entry.syntax === "plugin")
-        collect(
-          [...source.entry.value.inject, ...source.entry.value.optional].filter(
-            ({ on }) => on === "host",
-          ),
-        );
+      collect(
+        [...source.entry.inject, ...source.entry.optional].filter(
+          ({ on }) => on === "host",
+        ),
+      );
     return found;
   }
 
@@ -398,19 +344,23 @@ export class ServiceGraph {
     };
   }
 
+  providedServices(id: string): { id: string; version: string | null }[] {
+    return [...(this.nodes.get(id)?.mount?.graph.values() ?? [])]
+      .filter(({ service }) => this.provider(service.id, this.live) === id)
+      .map(({ service }) => ({
+        id: service.id,
+        version: service.version ?? null,
+      }));
+  }
+
   private serviceIds(): string[] {
     const ids = new Set<string>();
     for (const { source } of this.nodes.values())
-      if (source.entry.syntax === "plugin")
-        for (const { id } of source.entry.value.provides) ids.add(id);
+      for (const { id } of source.entry.provides) ids.add(id);
     return [...ids];
   }
 
   private provider(service: string, view: View): Provider {
-    if (isPreviewKey(service)) {
-      const owner = previewOwner(service);
-      return view.get(owner) ? owner : undefined;
-    }
     const chosen = view.selected(service);
     if (chosen !== undefined && offers(view.get(chosen)?.source, service))
       return chosen;
@@ -436,18 +386,14 @@ export class ServiceGraph {
   }
 
   private standby(id: string, source: Source, view: View) {
-    if (source.entry.syntax !== "plugin") return false;
-    const { provides } = source.entry.value;
+    const { provides } = source.entry;
     return (
       provides.length > 0 &&
       provides.every(({ id: service }) => this.provider(service, view) !== id)
     );
   }
   private standbyDetail(id: string, source: Source, view: View) {
-    const service =
-      source.entry.syntax === "plugin"
-        ? source.entry.value.provides[0]!.id
-        : "";
+    const service = source.entry.provides[0]!.id;
     const provider = this.provider(service, view);
     const rivals = this.eligible(service, view);
     if (provider === undefined && rivals.length > 1)
@@ -463,7 +409,19 @@ export class ServiceGraph {
     if (this.standby(id, node.source, this.live))
       return this.standbyDetail(id, node.source, this.live);
     const waiting = this.waitsFor(node, this.live);
-    return waiting.length ? this.waitingFor(node.source, waiting) : undefined;
+    return waiting.length ? waitingFor(waiting) : undefined;
+  }
+
+  unusedDetail(id: string): string | undefined {
+    const entry = this.nodes.get(id)?.source.entry;
+    if (!entry) return undefined;
+    const problems = entry.optional.flatMap((wanted) => {
+      const provider = this.provider(wanted.id, this.live);
+      if (typeof provider !== "string") return [];
+      const found = declared(this.live.get(provider)?.source, wanted.id);
+      return versionProblem(wanted, found) ?? [];
+    });
+    return problems.length ? "Not using " + problems.join(", ") : undefined;
   }
 
   private waitsFor({ source, unset }: Node, view: View) {
@@ -484,20 +442,11 @@ export class ServiceGraph {
         ];
       }
       const node = view.get(id);
-      const wanted =
-        source.entry.syntax === "plugin"
-          ? source.entry.value.inject.find((service) => service.id === key)
-          : undefined;
+      const wanted = source.entry.inject.find(({ id }) => id === key);
       const problem = versionProblem(wanted, declared(node?.source, key));
       if (problem !== undefined) return [problem];
-      return has(node?.mount, key) ? [] : [key];
+      return node?.mount?.graph.has(key) ? [] : [key];
     });
-  }
-
-  private waitingFor(source: Source, missing: readonly string[]) {
-    return source.entry.syntax === "preview"
-      ? "Waiting for Context services: " + missing.join(", ")
-      : "Waiting for " + missing.join(", ");
   }
 
   ready(id: string) {
@@ -525,10 +474,6 @@ export class ServiceGraph {
     if (!node) return;
     const { source, mount } = node;
     const { entry } = source;
-    const requires =
-      entry.syntax === "preview"
-        ? [...new Set(Object.values(entry.value.inject))]
-        : entry.value.inject.map((service) => service.id);
     const standby = !mount && this.standby(id, source, this.live);
     return {
       state: mount
@@ -536,26 +481,27 @@ export class ServiceGraph {
         : standby
           ? ("standby" as const)
           : ("waiting" as const),
-      provides:
-        entry.syntax === "plugin"
-          ? entry.value.provides.map((service) => service.id).sort()
-          : [...(mount?.services.keys() ?? [])].sort(),
-      requires: requires.sort(),
+      provides: entry.provides.map((service) => service.id).sort(),
+      requires: entry.inject.map((service) => service.id).sort(),
       missing: standby ? [] : this.waitsFor(node, this.live),
     };
   }
 
-  follow(service: string, change: (active?: GraphProvider) => void) {
+  follow(
+    service: string,
+    change: (active?: GraphProvider, pluginId?: string) => void,
+  ) {
     let current: GraphProvider | undefined;
     const check = () => {
       const id = this.provider(service, this.live);
+      const pluginId = typeof id === "string" ? id : undefined;
       const next =
-        typeof id === "string"
-          ? this.nodes.get(id)?.mount?.graph.get(service)
-          : undefined;
+        pluginId === undefined
+          ? undefined
+          : this.nodes.get(pluginId)?.mount?.graph.get(service);
       if (next === current) return;
       current = next;
-      change(next);
+      change(next, pluginId);
     };
     this.optional.add(check);
     check();
@@ -612,7 +558,7 @@ export class ServiceGraph {
         const next = this.provider(key, view);
         if (next === target)
           throw new Error(
-            "Cyclic Context dependency: " + [...path, id, target].join(" → "),
+            "Cyclic dependency: " + [...path, id, target].join(" → "),
           );
         if (typeof next !== "string" || seen.has(next)) continue;
         seen.add(next);
@@ -647,7 +593,7 @@ export class ServiceGraph {
       const missing = this.missing(source, this.live);
       await this.host.suspend(
         other,
-        missing.length ? this.waitingFor(source, missing) : "Restarting",
+        missing.length ? waitingFor(missing) : "Restarting",
       );
     }
     this.wakeReady();
@@ -658,8 +604,10 @@ export class ServiceGraph {
     request: Source,
     choose?: { readonly service: string; readonly plugin: string | null },
   ) {
-    if (request.entry.syntax === "plugin" && !request.bundled)
-      for (const { id } of request.entry.value.provides)
+    if (request.published)
+      refuseBbOnly([...request.entry.inject, ...request.entry.provides]);
+    if (!request.bundled)
+      for (const { id } of request.entry.provides)
         if (coreServiceIds.has(id))
           throw new Error(
             `Only a plugin that ships with bb can provide "${id}" for now`,
@@ -706,7 +654,7 @@ export class ServiceGraph {
           ...settings.missing.map((key) => `setting ${key}`),
         ];
         if (waiting.length) {
-          const detail = this.waitingFor(source, waiting);
+          const detail = waitingFor(waiting);
 
           if (previous?.mount && missing.length && !toggled)
             throw new Error(id + ": " + detail);
@@ -717,7 +665,6 @@ export class ServiceGraph {
         const mount: Mount = {
           plugin: source.create(),
           draft: view,
-          services: new Map(),
           graph: new Map(),
           starts: [],
         };
@@ -725,9 +672,7 @@ export class ServiceGraph {
         changes.push(mount.plugin);
         if (previous?.mount) replaced.push(previous.mount.plugin);
         await this.host.run(mount.plugin, () =>
-          source.entry.syntax === "plugin"
-            ? this.applyPlugin(mount, source, source.entry.value, settings)
-            : this.applyPreview(mount, source.entry.value),
+          this.applyPlugin(mount, source, settings),
         );
       }
     } catch (error) {
@@ -755,9 +700,7 @@ export class ServiceGraph {
         for (const id of new Set([
           ...this.serviceIds(),
           ...[...draft.values()].flatMap(({ source }) =>
-            source.entry.syntax === "plugin"
-              ? source.entry.value.provides.map((service) => service.id)
-              : [],
+            source.entry.provides.map((service) => service.id),
           ),
         ]))
           if (this.provider(id, was) !== this.provider(id, view)) moved.add(id);
@@ -769,7 +712,7 @@ export class ServiceGraph {
               id,
               this.standby(id, node.source, view)
                 ? this.standbyDetail(id, node.source, view)
-                : this.waitingFor(node.source, this.waitsFor(node, view)),
+                : waitingFor(this.waitsFor(node, view)),
             );
           this.nodes.set(id, node);
         }
@@ -818,15 +761,19 @@ export class ServiceGraph {
     const view = mount.draft ?? this.live;
     const id = this.provider(service.id, view);
     if (id === core)
-      return coreProvider(service, (signal) => ({
-        api: plugin.handle.api,
-        products: this.products(mount, signal),
-        background: bindBackground(
-          plugin.handle.api.background,
-          signal,
-          registering,
-        ),
-      }));
+      return coreProvider(
+        service,
+        (signal) => ({
+          api: plugin.handle.api,
+          products: this.products(mount, signal),
+          background: bindBackground(
+            plugin.handle.api.background,
+            signal,
+            registering,
+          ),
+        }),
+        plugin.released.signal,
+      );
     const provider =
       id === undefined ? undefined : view.get(id)?.mount?.graph.get(service.id);
     if (!provider) throw new Error(`"${service.id}" is not available`);
@@ -834,11 +781,11 @@ export class ServiceGraph {
   }
 
   private products(mount: Mount, signal: AbortSignal) {
-    return mount.plugin.handle.products(
-      signal,
-      () => this.isCurrent(mount),
-      true,
-    );
+    return mount.plugin.handle.products(signal, () => this.isCurrent(mount));
+  }
+
+  private isPublished(id: string) {
+    return this.nodes.get(id)?.source.published === true;
   }
 
   private observer(
@@ -885,7 +832,6 @@ export class ServiceGraph {
   private async applyPlugin(
     mount: Mount,
     source: Source,
-    entry: GraphEntry,
     settings: SettingsState,
   ) {
     const { plugin } = mount;
@@ -894,10 +840,10 @@ export class ServiceGraph {
     const stored = handle.api.settings.define(source.descriptors);
     let registering = true;
     const live = () => this.isCurrent(mount);
-    const env = createServerEnv(entry, {
+    const env = createServerEnv({
       api: handle.api,
       signal,
-      products: handle.products(signal, live, true),
+      products: handle.products(signal, live),
       hooks: {
         api: handle.api.experimental_hooks,
         contributions: handle.contributions,
@@ -928,6 +874,8 @@ export class ServiceGraph {
           (key) => {
             const service = services.find(({ id }) => id === key)!;
             if (service.on === "host") return service.id;
+            if (isBbOnly(service) && this.isPublished(plugin.pluginId))
+              return undefined;
             const id = this.provider(key, this.live);
             if (id === undefined || id === core) return id;
             if (
@@ -938,21 +886,21 @@ export class ServiceGraph {
           },
           (child) => run(child, env.resolve),
         ),
+      actor: () => this.host.actor(),
+      own: (run) => runFor(null, run),
+      forCaller(run) {
+        const actor = currentActor();
+        return () => runFor(actor, run);
+      },
+      publish: (channel, payload, access) =>
+        handle.publishEvent(channel, payload, access),
       registerRpc: (contract, handlers, options) =>
         handle.registerRpc(contract, handlers, options),
-      provided: (provider, publication) => {
-        mount.graph.set(provider.service.id, provider);
-        for (const [key, members] of Object.entries(
-          provider.service.formerly ?? {},
-        ))
-          mount.services.set(
-            key,
-            previewClient(provider, publication, members),
-          );
-      },
+      provided: (provider) =>
+        void mount.graph.set(provider.service.id, provider),
       whenLive(run) {
         if (live() && !mount.draft)
-          void this.invoke("effect", run).catch(() => {});
+          void runFor(null, () => this.invoke("effect", run)).catch(() => {});
         else mount.starts.push(run);
       },
       onStop: (cleanup) => void handle.disposeHooks.push(cleanup),
@@ -960,220 +908,11 @@ export class ServiceGraph {
     try {
       if (source.experiment?.on === false)
         handle.api.agents.configure(() => ({ tools: [], skills: [] }));
-      await applyGraphEntry(entry, env);
+      await applyGraphEntry(source.entry, env);
     } finally {
       registering = false;
     }
   }
-
-  private async applyPreview(mount: Mount, entry: PreviewEntry) {
-    const { plugin } = mount;
-    const id = plugin.pluginId;
-    const signal = plugin.stopping.signal;
-    let registering = true;
-    const lookup = (key: string, view: View) =>
-      view.get(previewOwner(key))?.mount?.services.get(key);
-    const provide = (key: string, methods: unknown, scoped = false) => {
-      if (!registering || signal.aborted)
-        throw new Error("Service registration closed: " + key);
-      if (previewOwner(key) !== id)
-        throw new Error("Cannot provide another plugin's service: " + key);
-      if (mount.services.has(key))
-        throw new Error("Duplicate Context service: " + key);
-      if (!isRecord(methods) || (!scoped && !Object.keys(methods).length))
-        throw new Error("Expected service methods: " + key);
-      const wrapped = Object.entries(methods).map(([name, method]) => {
-        if (typeof method !== "function" || name === "then")
-          throw new Error("Invalid service method: " + name);
-        return [
-          name,
-          async (consumer: AbortSignal, ...args: unknown[]) => {
-            const check = () => {
-              if (
-                signal.aborted ||
-                (!mount.draft && this.nodes.get(id)?.mount !== mount)
-              )
-                throw new Error("Stale Context service: " + key);
-              consumer.throwIfAborted();
-            };
-            check();
-            const value = await this.host.invoke(plugin, key + "." + name, () =>
-              Reflect.apply(
-                method,
-                methods,
-                scoped ? [AbortSignal.any([consumer, signal]), ...args] : args,
-              ),
-            );
-            check();
-            return value;
-          },
-        ] as const;
-      });
-      mount.services.set(key, (consumer) =>
-        Object.freeze(
-          Object.fromEntries(
-            wrapped.map(([name, method]) => [
-              name,
-              method.bind(undefined, consumer),
-            ]),
-          ),
-        ),
-      );
-    };
-    const get = (key: string) => {
-      signal.throwIfAborted();
-      if (previewOwner(key) === id) return undefined;
-      const staged = Object.values(entry.inject).includes(key);
-      return lookup(key, (staged && mount.draft) || this.live)?.(signal, id);
-    };
-
-    try {
-      const current = () => this.isCurrent(mount);
-      const products = plugin.handle.products(signal, current, entry.direct);
-      const subscribe =
-        (keys: readonly string[]): Subscribe =>
-        (service, name, listener, options) => {
-          signal.throwIfAborted();
-          if (!keys.includes(service.key))
-            throw Error("Undeclared service: " + service.key);
-          const owner = previewOwner(service.key);
-          const source = (mount.draft ?? this.live).get(owner)?.mount;
-          const schema = service.options.events?.[name];
-          if (
-            !source?.runtime ||
-            !schema ||
-            !Object.hasOwn(service.options.events!, name)
-          )
-            throw Error("Unknown service event: " + name);
-          const subscription = new AbortController();
-          const lifetime = AbortSignal.any([
-            signal,
-            subscription.signal,
-            ...(options?.signal ? [options.signal] : []),
-          ]);
-          const active = () =>
-            current() &&
-            !lifetime.aborted &&
-            this.nodes.get(owner)?.mount === source;
-          source.runtime.receive(
-            service.key,
-            name,
-            async (value) => {
-              if (!active()) return;
-              await this.host.invoke(
-                plugin,
-                service.key + "/" + name,
-                async () => {
-                  const result = await schema["~standard"].validate(value);
-                  if (!result.issues && active()) await listener(result.value);
-                },
-              );
-            },
-            lifetime,
-          );
-          return () => subscription.abort();
-        };
-      mount.runtime = createContextRuntime(
-        plugin.handle.api,
-        signal,
-        products,
-        entry.inject,
-        {
-          api: plugin.handle.api.experimental_hooks,
-          contributions: plugin.handle.contributions,
-          records: plugin.handle.hooks,
-          registering: () => registering,
-          current,
-        },
-        subscribe(Object.values(entry.inject)),
-      );
-      await entry.apply(plugin.handle.api, {
-        signal,
-        products,
-        runtime: mount.runtime,
-        observe: (keys, run) => {
-          if (keys.some((key) => previewOwner(key) === id))
-            throw Error("Cannot inject own service");
-          return this.observer(
-            mount,
-            keys,
-            (key) => lookup(key, this.live),
-            (child) =>
-              run(
-                child,
-                (key) =>
-                  keys.includes(key)
-                    ? lookup(key, this.live)?.(child, id)
-                    : undefined,
-                subscribe(keys),
-              ),
-          );
-        },
-        readTags,
-        watch: createWatch(plugin.handle.api.rpc, signal),
-        get,
-        provide,
-        publish(key, methods, { contract, handlers, options }) {
-          provide(key, methods, true);
-          try {
-            if (Object.keys(contract).length)
-              plugin.handle.registerRpc(contract, handlers, options);
-          } catch (error) {
-            mount.services.delete(key);
-            throw error;
-          }
-        },
-      });
-    } finally {
-      registering = false;
-    }
-  }
-}
-
-function previewClient(
-  provider: GraphProvider,
-  { contract, handlers }: GraphPublication,
-  members: Readonly<Record<string, string>>,
-): Binding {
-  return (signal, plugin) => {
-    const client = provider.client({
-      plugin,
-      signal,
-      order: "",
-      live: () => !signal.aborted,
-      invoke: async (_label, run) => run(),
-    });
-    const viaAlias =
-      (method: string) =>
-      async (input: unknown, options?: { signal?: AbortSignal }) => {
-        const lifetime = options?.signal
-          ? AbortSignal.any([signal, options.signal])
-          : signal;
-        lifetime.throwIfAborted();
-        const fail = (error: Parameters<typeof describeRpcError>[0]) => {
-          throw new Error(`${method}: ${describeRpcError(error)}`);
-        };
-        const { input: accepts, output } = contract[method]!;
-        const value = await validateRpcValue(accepts, input, "input", fail);
-        const result = await handlers[method]!(value, {
-          plugin,
-          user: null,
-          signal: lifetime,
-        });
-        lifetime.throwIfAborted();
-        return validateRpcValue(output, result, "output", fail);
-      };
-    return Object.freeze(
-      Object.fromEntries(
-        Object.entries(members).map(([name, target]) => [
-          name,
-          Object.hasOwn(provider.service.members, target)
-            ? Reflect.get(client, target)
-            : viaAlias(target),
-        ]),
-      ),
-    );
-  };
 }
 
 function describeMember(
@@ -1213,6 +952,7 @@ export function machineRelay(
 ): PluginRpcHandler | undefined {
   if (plugin.hostArtifact === null) return undefined;
   return {
+    access: null,
     declarations: {},
     publication: null,
     inputSchema: anything,

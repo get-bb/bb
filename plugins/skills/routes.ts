@@ -2,7 +2,9 @@ export const PANEL_PATH = "library";
 export const MY_SKILLS = "my-skills";
 
 export type SkillsPage =
-  | { kind: "browse" | "library" | "not-found" }
+  | {
+      kind: "browse" | "library" | "loading" | "no-marketplace" | "not-found";
+    }
   | { kind: "registry" | "skill"; id: string };
 
 export function parseSkillsPage(subPath: string): SkillsPage {

@@ -1,0 +1,99 @@
+.bots-task-past > summary,
+.bots-task-history > summary {
+  cursor: pointer;
+  padding: 3px 0;
+  color: var(--muted-foreground);
+}
+.bots-task-past > summary:hover,
+.bots-task-history > summary:hover {
+  color: var(--foreground);
+}
+.bots-activity {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bots-indicator {
+  display: block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.bots-indicator[data-status="active"] {
+  background: #29ae83;
+}
+.bots-indicator[data-status="blocked"] {
+  background: var(--destructive);
+}
+.bots-task > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  cursor: pointer;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+.bots-task > summary:hover {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.bots-task > summary::-webkit-details-marker {
+  display: none;
+}
+.bots-task-title {
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bots-task[open] .bots-task-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bots-task > summary svg,
+.bots-task-status {
+  color: var(--muted-foreground);
+  flex: none;
+}
+.bots-task-status {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.bots-task[open] > summary svg {
+  transform: rotate(90deg);
+}
+.bots-task-content {
+  padding: 0 0 8px 15px;
+  overflow-wrap: anywhere;
+}
+.bots-task-content p,
+.bots-task-content li {
+  white-space: pre-wrap;
+  margin-bottom: 4px;
+}
+.bots-task-content ol {
+  list-style: none;
+  max-height: 150px;
+  overflow: auto;
+  padding: 0;
+  margin: 4px 0;
+}
+.bots-task-meta,
+.bots-task-content time {
+  color: var(--muted-foreground);
+}
+.bots-task-content time {
+  display: block;
+}
+@media (pointer: coarse) {
+  .bots-task > summary {
+    min-height: 32px;
+  }
+}
+
+.bots-task-content summary {
+  cursor: pointer;
+}

@@ -151,6 +151,7 @@ export function resolveProjectCommandWorkspace(
 }
 
 export interface ProjectSkillWorkspace {
+  projectId: string;
   hostId: string | null;
   cwd: string | null;
 }
@@ -164,7 +165,10 @@ export function resolveProjectSkillWorkspace(
     args.hostId === undefined &&
     resolvePrimaryHostId(deps) === null
   ) {
-    return { hostId: null, cwd: null };
+    return { projectId: args.projectId, hostId: null, cwd: null };
   }
-  return resolveProjectCommandWorkspace(deps, args);
+  return {
+    projectId: args.projectId,
+    ...resolveProjectCommandWorkspace(deps, args),
+  };
 }

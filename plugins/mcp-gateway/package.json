@@ -6,10 +6,10 @@
   "description": "Connect MCP servers to bb once and use them from every agent.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
-    "name": "MCP connections [Early access]",
+    "name": "MCP connections",
     "description": "Connect MCP servers to bb once and use them from every agent.",
     "branding": {
       "icon": "Plug02"
@@ -37,8 +37,8 @@
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
     "@bb/text-utils": "workspace:*",
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "smol-toml": "^1.9.1",
     "strip-json-comments": "^5.0.3",
     "zod": "^4.6.7"

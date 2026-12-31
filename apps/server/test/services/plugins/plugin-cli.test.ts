@@ -6,12 +6,12 @@ import {
   generatedSkillsRootPath,
   pluginCommandsSkillDir,
 } from "../../../src/services/plugins/plugin-commands-skill.js";
-import { resolveSkillCatalogEntries } from "../../../src/services/skills/injected-skills.js";
 import {
   createTestAppHarness,
   testLogger,
   type TestAppHarness,
 } from "../../helpers/test-app.js";
+import { resolveSkillCatalogEntries } from "../../helpers/agent-skills.js";
 
 const BASE = "http://127.0.0.1:3334";
 

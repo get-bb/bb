@@ -6,6 +6,8 @@ import {
   derivePluginId,
   isCodeThemeFilePath,
   isPluginOwnedIconPath,
+  pluginManifestIcons,
+  pluginManifestProviders,
   pluginPackageJsonSchema,
   type UiCodeThemeDeclaration,
 } from "@bb/domain";
@@ -141,10 +143,9 @@ export async function readPluginManifest(
     }
   }
   const brandingIcons = new Map<string, string>();
-  for (const [name, entry] of Object.entries(
-    bb.branding.experimental_icons ?? {},
-  )) {
-    const label = `bb.branding.experimental_icons["${name}"]`;
+  const { field, icons } = pluginManifestIcons(bb);
+  for (const [name, entry] of Object.entries(icons)) {
+    const label = `${field}["${name}"]`;
     const realAsset = await resolveManifestAssetFile(
       rootDir,
       resolveManifestPath(rootDir, entry, label),
@@ -232,9 +233,10 @@ export async function readPluginManifest(
     },
     bbEngineRange: engines?.bb,
     bbPluginSdkRange: engines?.bbPluginSdk,
-    providerCatalog: (bb.experimental_providers ?? []).map(
-      ({ id, displayName }) => ({ id, displayName }),
-    ),
+    providerCatalog: pluginManifestProviders(bb).map(({ id, displayName }) => ({
+      id,
+      displayName,
+    })),
     serverEntry,
     appEntry: bb.app
       ? resolveManifestPath(rootDir, bb.app, "bb.app")

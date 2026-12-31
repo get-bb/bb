@@ -1,0 +1,1 @@
+ALTER TABLE `thread_turn_requests` ADD `messages` text;

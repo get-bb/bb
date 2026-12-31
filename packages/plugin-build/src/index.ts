@@ -9,13 +9,13 @@ export {
   PLUGIN_SERVER_EXTERNALS,
 } from "./build-plugin-server.js";
 export { buildPluginHost } from "./build-plugin-host.js";
-export { installedPluginSdkDirectory } from "./plugin-sdk-install.js";
 export { pluginBuildCodeDigest } from "./code-digest.js";
 export {
   findPluginSdkInstallImports,
   type PluginSdkInstallImport,
 } from "./plugin-sdk-install-imports.js";
 export * from "./plugin-dev-loop.js";
+export { watchPluginFolder } from "./watch-plugin-folder.js";
 export {
   PLUGIN_TOOLCHAIN_PINS,
   resolvePluginBuildToolchain,

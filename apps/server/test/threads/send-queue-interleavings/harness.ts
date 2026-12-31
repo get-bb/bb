@@ -8,6 +8,7 @@ import {
   type QueuedThreadMessageRow,
 } from "@bb/db";
 import {
+  clientTurnRequestIdSchema,
   queuedMessageWaitingOnSchema,
   turnScope,
   type PromptInput,
@@ -82,10 +83,12 @@ type ScenarioEvent =
   | "fail-turn"
   | "provider-turn"
   | "reconnect"
+  | "subagent"
   | "timeout";
 
 export interface Scenario {
   name: string;
+  agentReadsSteersLate?: boolean;
   start: "idle" | "running-turn";
   holdPreparation: boolean;
   pluginGatedLabels: string[];
@@ -108,6 +111,7 @@ interface DaemonTurn {
   requestIds: string[];
   startedAfterStop: boolean;
   startedBy: "request" | "provider";
+  unread: { labels: string[]; requestId: string }[];
 }
 
 interface UserOutcome {
@@ -204,6 +208,9 @@ class FakeDaemon {
   readonly deliveryOrder: string[] = [];
   readonly violations: string[] = [];
   activeTurn: DaemonTurn | null = null;
+  runningSubagent: string | null = null;
+  turnAtStop: string | null = null;
+  private subagents = 0;
   connected = true;
   private nextRpcId = 1;
   private bufferedEvents: ThreadEvent[] = [];
@@ -220,6 +227,7 @@ class FakeDaemon {
     readonly threadId: string,
     private readonly providerThreadId: string,
     private readonly holdPreparation: boolean,
+    private readonly readsSteersLate: boolean,
   ) {
     const hub = harness.hub;
     const request = hub.requestHostOnlineRpc.bind(hub);
@@ -361,6 +369,11 @@ class FakeDaemon {
           aimedAt.requestIds.includes(requestId),
         )
       ) {
+        if (turn.id === this.turnAtStop) {
+          this.violations.push(
+            `the stop was not aimed at ${turn.id}, which ran when the user stopped the thread`,
+          );
+        }
         this.respond(held.request, held.sessionId, {
           ok: true,
           result: { providerCheckpointId: null, activeTurnRetained: true },
@@ -399,6 +412,15 @@ class FakeDaemon {
     }
     const labels = labelsOf(command.input);
     let turn = this.activeTurn;
+    if (turn !== null && this.readsSteersLate) {
+      turn.unread.push({ labels, requestId: command.requestId });
+      turn.requestIds.push(command.requestId);
+      this.respond(held.request, held.sessionId, {
+        ok: true,
+        result: { trace: { spans: [] } },
+      });
+      return;
+    }
     if (turn === null) {
       turn = await this.startTurn("request", labels, command.input.length);
     } else {
@@ -434,6 +456,7 @@ class FakeDaemon {
       requestIds: [],
       startedAfterStop: false,
       startedBy,
+      unread: [],
     };
     this.turns.push(turn);
     this.activeTurn = turn;
@@ -451,6 +474,22 @@ class FakeDaemon {
   async endTurn(status: "completed" | "interrupted" | "failed"): Promise<void> {
     const turn = this.activeTurn;
     if (turn === null) throw new Error("Expected a running daemon turn");
+    const next = status === "completed" ? turn.unread.shift() : undefined;
+    if (next !== undefined) {
+      turn.labels.push(...next.labels);
+      turn.inputs += 1;
+      this.deliveryOrder.push(...next.labels);
+      await this.post([
+        {
+          type: "turn/input/accepted",
+          threadId: this.threadId,
+          providerThreadId: this.providerThreadId,
+          scope: turnScope(turn.id),
+          clientRequestId: clientTurnRequestIdSchema.parse(next.requestId),
+        },
+      ]);
+      return;
+    }
     this.activeTurn = null;
     await this.post([
       {
@@ -459,6 +498,35 @@ class FakeDaemon {
         providerThreadId: this.providerThreadId,
         scope: turnScope(turn.id),
         status,
+      },
+    ]);
+  }
+
+  async startSubagent(): Promise<void> {
+    this.subagents += 1;
+    this.runningSubagent = `subagent-${this.subagents}`;
+    await this.post([
+      {
+        type: "turn/started",
+        threadId: this.threadId,
+        providerThreadId: this.providerThreadId,
+        scope: turnScope(this.runningSubagent),
+        parentToolCallId: `delegation-${this.subagents}`,
+      },
+    ]);
+  }
+
+  async finishSubagent(): Promise<void> {
+    const turnId = this.runningSubagent;
+    if (turnId === null) throw new Error("Expected a running subagent");
+    this.runningSubagent = null;
+    await this.post([
+      {
+        type: "turn/completed",
+        threadId: this.threadId,
+        providerThreadId: this.providerThreadId,
+        scope: turnScope(turnId),
+        status: "completed",
       },
     ]);
   }
@@ -845,6 +913,9 @@ class Run {
           } else if (nextUser.kind === "retry") {
             this.retry();
           } else {
+            this.daemon.turnAtStop = this.daemon.connected
+              ? (this.daemon.activeTurn?.id ?? null)
+              : null;
             this.stop();
           }
         },
@@ -871,7 +942,10 @@ class Run {
     const activeTurn = this.daemon.activeTurn;
     if (activeTurn !== null) {
       actions.push({
-        label: `complete ${activeTurn.id}`,
+        label:
+          activeTurn.unread.length > 0
+            ? `${activeTurn.id} reads a steer`
+            : `complete ${activeTurn.id}`,
         run: () => this.daemon.endTurn("completed"),
       });
     }
@@ -899,6 +973,21 @@ class Run {
         run: async () => {
           consume("fail-turn");
           await this.daemon.endTurn("failed");
+        },
+      });
+    }
+    if (this.daemon.runningSubagent !== null) {
+      actions.push({
+        label: "subagent finishes",
+        run: () => this.daemon.finishSubagent(),
+      });
+    }
+    if (this.remainingEvents.includes("subagent") && activeTurn !== null) {
+      actions.push({
+        label: "subagent starts",
+        run: async () => {
+          consume("subagent");
+          await this.daemon.startSubagent();
         },
       });
     }
@@ -961,6 +1050,11 @@ class Run {
       }
       if (this.daemon.activeTurn !== null) {
         const status = getThread(this.harness.db, this.threadId)?.status;
+        if (status === "stopping") {
+          this.tailViolations.push(
+            `the thread stayed stopping while ${this.daemon.activeTurn.id} ran and no stop was on its way`,
+          );
+        }
         if (status === "idle" || status === "error") {
           this.tailViolations.push(
             `${this.daemon.activeTurn.id} ran while the thread showed ${status}`,
@@ -1209,6 +1303,7 @@ function seedRun(harness: TestAppHarness, scenario: Scenario): Run {
     thread.id,
     providerThreadId,
     scenario.holdPreparation,
+    scenario.agentReadsSteersLate === true,
   );
   return new Run(harness, daemon, scenario, environment.id);
 }

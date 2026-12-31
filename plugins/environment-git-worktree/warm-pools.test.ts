@@ -1,23 +1,23 @@
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
+import type {
+  EnvironmentProviderRequirements,
+  EnvironmentProviderCreateContext,
+  EnvironmentProviderInputsSchema,
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import type { JsonValue } from "@get-bb/plugin-sdk";
-import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderInputsSchema,
-} from "@get-bb/plugin-sdk/environment-provider";
 import { describe, expect, it, vi } from "vitest";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin from "./server.js";
 import { Worktrees } from "./contract.js";
 
-type CreateContext = PluginEnvironmentProviderCreateContext<
+type CreateContext = EnvironmentProviderCreateContext<
   EnvironmentProviderRequirements,
-  PluginEnvironmentProviderInputsSchema
+  EnvironmentProviderInputsSchema
 >;
 
 const PLUGIN_ID = "environment-git-worktree";

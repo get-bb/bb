@@ -1,9 +1,6 @@
-import {
-  copyToClipboard,
-  InfoList,
-  InfoSection,
-  type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
+import { useService } from "@get-bb/plugin/app";
+import { type Client, Device, Ui } from "@get-bb/plugin";
+import { type ThreadInfoProps } from "@get-bb/plugin/ui";
 import { InfoListRow, InfoRowTime } from "@bb/shared-ui/info-list-row";
 import { InfoListRail, InfoSubheading } from "./info-parts.js";
 import { toast } from "sonner";
@@ -18,8 +15,11 @@ import {
 import { useGitStatus } from "../queries.js";
 import type { WorkspaceStatus } from "../../contract.js";
 
-function copyCommitSha(sha: string): void {
-  void copyToClipboard({ text: sha }).then((written) => {
+function copyCommitSha(
+  device: Client<typeof Device, "app">,
+  sha: string,
+): void {
+  void device.copyToClipboard({ text: sha }).then((written) => {
     if (written) toast.success("Commit SHA copied");
     else toast.error("Failed to copy commit SHA");
   });
@@ -32,13 +32,14 @@ export function CommitsSectionView({
   workspace: WorkspaceStatus | undefined;
   actions: ChangedFileActions;
 }) {
+  const device = useService(Device);
   const commits = selectWorkspaceAheadCommits(workspace);
   const committedFiles = selectChangedFilesSection(workspace, "committed");
   if (commits.length === 0 && committedFiles === undefined) return null;
   return (
-    <InfoSection label="Commits" count={commits.length}>
+    <Ui.InfoSection label="Commits" count={commits.length}>
       <InfoListRail count={commits.length}>
-        <InfoList
+        <Ui.InfoList
           items={commits}
           getKey={(commit) => commit.sha}
           renderItem={(commit) => (
@@ -61,7 +62,7 @@ export function CommitsSectionView({
                 {
                   icon: "Copy",
                   label: "Copy commit SHA",
-                  onSelect: () => copyCommitSha(commit.sha),
+                  onSelect: () => copyCommitSha(device, commit.sha),
                 },
               ]}
               trailing={
@@ -84,7 +85,7 @@ export function CommitsSectionView({
           <ChangedFilesList section={committedFiles} actions={actions} />
         </>
       ) : null}
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 

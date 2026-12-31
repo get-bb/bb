@@ -19,7 +19,7 @@ import type {
   AppEnvironments,
   Observable,
   ResourceSnapshot,
-} from "@get-bb/plugin-sdk/next";
+} from "@get-bb/plugin-sdk/internal/graph-types";
 import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
 import { environmentQueryOptions } from "@/hooks/queries/environment-queries";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
@@ -48,7 +48,15 @@ import { wsManager } from "./ws";
 type Listener = () => void;
 const loading = { status: "loading", data: null } as const;
 const missing = { status: "notFound", data: null } as const;
-const failed = { status: "error", data: null } as const;
+const failures = new WeakMap<Error, ResourceSnapshot<never>>();
+function failed(error: Error) {
+  let snapshot = failures.get(error);
+  if (!snapshot) {
+    snapshot = { status: "error", data: null, error };
+    failures.set(error, snapshot);
+  }
+  return snapshot;
+}
 
 function resources<D extends object, T extends object, K extends QueryKey>(
   client: QueryClient,
@@ -64,13 +72,7 @@ function resources<D extends object, T extends object, K extends QueryKey>(
     checkId(id);
     return observe(id, options(id), target(id));
   }
-  return {
-    observe: read,
-    byId(id: string) {
-      checkId(id);
-      return { id, observe: () => read(id) };
-    },
-  };
+  return { observe: read };
 }
 function checkId(id: string) {
   if (typeof id !== "string" || !id.trim())
@@ -101,7 +103,8 @@ function observations<D extends object, T extends object>(
       const state = client.getQueryState<D>(query.queryKey);
       if (state?.error instanceof BbHttpError && state.error.status === 404)
         return missing;
-      if (state?.data === undefined) return state?.error ? failed : loading;
+      if (state?.data === undefined)
+        return state?.error ? failed(state.error) : loading;
       const data = select(state.data, id);
       if (!data) return missing;
       let value = snapshots.get(data);
@@ -161,7 +164,7 @@ function observations<D extends object, T extends object>(
     return source;
   };
 }
-function providerResources(
+export function providerResources(
   client: QueryClient,
   signal: AbortSignal,
 ): AppProviders {
@@ -195,7 +198,7 @@ function providerResources(
     signal,
     (data: Awaited<ReturnType<typeof sdk.system.usageLimits>>) => data,
   );
-  const providers: AppProviders = {
+  return {
     observe: () =>
       directory("directory", systemProviderCatalogQueryOptions(), system),
     models(id, route) {
@@ -223,25 +226,6 @@ function providerResources(
       );
     },
   };
-  const compatible = {
-    ...providers,
-    byId(id: string) {
-      checkId(id);
-      return {
-        id,
-        models: (route?: Parameters<AppProviders["models"]>[1]) => ({
-          observe: () => providers.models(id, route),
-        }),
-        state: (route?: Parameters<AppProviders["state"]>[1]) => ({
-          observe: () => providers.state(id, route),
-        }),
-        usage: (route?: Parameters<AppProviders["usage"]>[1]) => ({
-          observe: () => providers.usage(id, route),
-        }),
-      };
-    },
-  };
-  return compatible;
 }
 
 function directory<D extends object, K extends QueryKey>(
@@ -253,21 +237,34 @@ function directory<D extends object, K extends QueryKey>(
   const read = observations(client, signal, (data: D) => data);
   return { observe: () => read("directory", query, target) };
 }
-export function createAppResources(client: QueryClient, signal: AbortSignal) {
-  const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
-  const list = directory(client, signal, hosts, { kind: "host-list" });
-  const detail = resources(
+function listed<T extends { id: string }, K extends QueryKey>(
+  client: QueryClient,
+  signal: AbortSignal,
+  query: QueryObserverOptions<T[], Error, T[], T[], K> & { queryKey: K },
+  target: RealtimeSubscriptionTarget,
+) {
+  const all = directory(client, signal, query, target);
+  const one = resources(
     client,
     signal,
-    () => hosts,
-    () => ({ kind: "host-list" }),
-    (rows, id) => rows.find((host) => host.id === id),
+    () => query,
+    () => target,
+    (rows, id) => rows.find((row) => row.id === id),
   );
-  function observeHosts(): ReturnType<typeof list.observe>;
-  function observeHosts(id: string): ReturnType<typeof detail.observe>;
-  function observeHosts(id?: string) {
-    return id === undefined ? list.observe() : detail.observe(id);
+  function observe(): ReturnType<typeof all.observe>;
+  function observe(id: string): ReturnType<typeof one.observe>;
+  function observe(id?: string) {
+    return id === undefined ? all.observe() : one.observe(id);
   }
+  return { ...one, observe };
+}
+export function createAppResources(client: QueryClient, signal: AbortSignal) {
+  const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
+  const projects = {
+    queryKey: projectsQueryKey(),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      sdk.projects.list({ includePersonal: true, signal }),
+  };
   return {
     "@bb/preferences": directory(client, signal, uiPreferencesQueryOptions(), {
       kind: "system",
@@ -279,17 +276,9 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
     "@bb/sidebar": sidebarService(client, signal),
     "@bb/dialogs": dialogService(signal),
     "@bb/providers": providerResources(client, signal),
-    "@bb/projects": resources(
-      client,
-      signal,
-      () => ({
-        queryKey: projectsQueryKey(),
-        queryFn: ({ signal }) =>
-          sdk.projects.list({ includePersonal: true, signal }),
-      }),
-      () => ({ kind: "project-list" }),
-      (projects, id) => projects.find((project) => project.id === id),
-    ) satisfies AppProjects,
+    "@bb/projects": listed(client, signal, projects, {
+      kind: "project-list",
+    }) satisfies AppProjects,
     "@bb/environments": resources(
       client,
       signal,
@@ -297,10 +286,9 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
       (environmentId) => ({ kind: "environment-detail", environmentId }),
       (env) => env,
     ) satisfies AppEnvironments,
-    "@bb/hosts": {
-      ...detail,
-      observe: observeHosts,
-    } satisfies AppHosts,
+    "@bb/hosts": listed(client, signal, hosts, {
+      kind: "host-list",
+    }) satisfies AppHosts,
   };
 }
 
@@ -352,7 +340,10 @@ export function createAppWorkspace(
       return stop;
     },
   };
-  return { observe: () => view, tabs: tabs.byId };
+  return {
+    observe: () => view,
+    tabs: (id: string) => ({ observe: () => tabs.observe(id) }),
+  };
 }
 
 function terminalResources(
@@ -361,7 +352,7 @@ function terminalResources(
 ): AppTerminals {
   type Session = Awaited<ReturnType<typeof sdk.terminals.get>>;
   const observe = observations(client, signal, (data: Session) => data);
-  const sessions: AppTerminals = {
+  return {
     observe(terminalId) {
       checkId(terminalId);
       const key = terminalSessionQueryKey(terminalId);
@@ -384,19 +375,6 @@ function terminalResources(
       return sdk.terminals.output({ ...options, terminalId, signal: scope });
     },
   };
-  const compatible = {
-    ...sessions,
-    byId(id: string) {
-      checkId(id);
-      return {
-        id,
-        observe: () => sessions.observe(id),
-        output: (opts?: Parameters<AppTerminals["output"]>[1]) =>
-          sessions.output(id, opts),
-      };
-    },
-  };
-  return compatible;
 }
 function sidebarService(client: QueryClient, signal: AbortSignal): AppSidebar {
   const observe = observations(

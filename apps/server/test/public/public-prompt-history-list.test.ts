@@ -1,4 +1,5 @@
-import { createPromptHistoryEntry, listQueuedThreadMessages } from "@bb/db";
+import { insertPromptHistoryEntry } from "../helpers/prompt-history.js";
+import { listQueuedThreadMessages } from "@bb/db";
 import { promptHistoryListResponseSchema } from "@bb/server-contract";
 import { describe, expect, it } from "vitest";
 import {
@@ -43,7 +44,7 @@ describe("public prompt history list route", () => {
             },
           ),
         );
-        createPromptHistoryEntry(harness.deps.db, {
+        insertPromptHistoryEntry(harness.deps.db, {
           projectId: source.id,
           threadId: sourceThread.id,
           scope: "thread",
@@ -130,7 +131,7 @@ describe("public prompt history list route", () => {
           }).id,
         });
       const source = threadOn(hostA.id);
-      createPromptHistoryEntry(harness.deps.db, {
+      insertPromptHistoryEntry(harness.deps.db, {
         projectId: project.id,
         threadId: source.id,
         scope: "thread",
@@ -187,7 +188,7 @@ describe("public prompt history list route", () => {
         createdAt: number,
         scope: "project" | "thread" = "thread",
       ) =>
-        createPromptHistoryEntry(harness.deps.db, {
+        insertPromptHistoryEntry(harness.deps.db, {
           projectId: project.id,
           threadId,
           scope,

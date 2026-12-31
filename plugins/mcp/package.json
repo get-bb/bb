@@ -6,7 +6,7 @@
   "description": "Control bb from ChatGPT, Claude and other MCP clients.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "MCP server",
@@ -18,6 +18,9 @@
     "skills": [
       "skills"
     ]
+  },
+  "exports": {
+    "./contract": "./src/contract.ts"
   },
   "keywords": [
     "bb-plugin"
@@ -31,7 +34,7 @@
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "quickjs-emscripten-core": "^0.32.0",
     "zod": "^4.6.7"
   },
@@ -39,7 +42,8 @@
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
-    "@modelcontextprotocol/client": "^2.4.0",
+    "bb-plugin-bb-account": "workspace:*",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
     "better-sqlite3": "13.0.3",

@@ -1,7 +1,6 @@
 import { Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import { Icon } from "@get-bb/plugin/experimental-ui";
-import type { FileOpenerProps } from "@get-bb/plugin/ui";
+import { type FileOpenerProps } from "@get-bb/plugin/ui";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { loadPdfBlob, resolvePdfUrl } from "./pdf-source.js";

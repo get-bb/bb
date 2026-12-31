@@ -16,6 +16,7 @@ import type { PluginCatalogSearchEntry } from "@/hooks/queries/plugin-catalog-qu
 import { makeInstalledPlugin } from "@/test/fixtures/plugins";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { renderHookStatically } from "@/test/render-hook-statically";
+import { NO_PLUGIN_TAB_PRESENTATIONS } from "@/components/plugin/PluginTabPresentations";
 import { usePanelTabPresenter } from "./usePanelTabPresenter";
 
 const queries = vi.hoisted(() => ({
@@ -114,6 +115,7 @@ function present(workspaceTags: ReadonlyMap<string, string>) {
         [running, exited, elsewhere].map((session) => [session.id, session]),
       ),
       pluginActions: [],
+      pluginPresentations: NO_PLUGIN_TAB_PRESENTATIONS,
       workspaceTags,
       onPluginDetailTitleResolved: () => {},
     }),
@@ -158,6 +160,7 @@ describe("plugin detail tabs", () => {
         tabs,
         terminalsById: new Map(),
         pluginActions: [],
+        pluginPresentations: NO_PLUGIN_TAB_PRESENTATIONS,
         workspaceTags: TAGS,
         onPluginDetailTitleResolved: () => {},
       }),
@@ -255,6 +258,7 @@ describe("plugin detail tabs", () => {
         tabs: [tab],
         terminalsById: new Map(),
         pluginActions: [],
+        pluginPresentations: NO_PLUGIN_TAB_PRESENTATIONS,
         workspaceTags: TAGS,
         onPluginDetailTitleResolved: renamed,
       }),

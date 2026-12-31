@@ -6,11 +6,13 @@ import {
   isStoredTurnProviderCompactionRunning,
   getLastStoredProviderThreadId,
   getLastStoredTurnRequestEvent,
+  getOwnerUserId,
   getStoredProviderSession,
   getStoredTurnRequestEventForTurn,
   getThread,
   listStoredTurnStartedKeys,
   noopNotifier,
+  setMemberThreadState,
   supersedeQueuedRetriesInTransaction,
   updateThread,
   type StoredTurnRequestEventRow,
@@ -240,11 +242,13 @@ interface ThreadReadStateUpdate {
 }
 
 interface AppendThreadEventTransactionResult {
+  modelChanged: boolean;
   readStateUpdate: ThreadReadStateUpdate | null;
   sequence: number;
 }
 
 interface AppendThreadEventsTransactionResult {
+  modelChanged: boolean;
   readStateUpdates: readonly ThreadReadStateUpdate[];
   sequences: number[];
 }
@@ -326,6 +330,15 @@ function applyUserTurnReadForEvent(
     return null;
   }
 
+  const { senderUserId } = args.data;
+  if (senderUserId != null && senderUserId !== getOwnerUserId(db)) {
+    setMemberThreadState(db, {
+      userId: senderUserId,
+      threadId: args.threadId,
+      set: { lastReadAt: Date.now() },
+    });
+    return null;
+  }
   const previousThread = getThread(db, args.threadId);
   const updatedThread = updateThread(db, noopNotifier, args.threadId, {
     lastReadAt: Date.now(),
@@ -346,12 +359,21 @@ function appendThreadEventsInTransactionWithAttention(
   args: readonly AppendThreadEventArgs[],
 ): AppendThreadEventsTransactionResult {
   assertStoredTurnStartedForEvents(db, args);
+  const modelChanged = args.some((eventArgs) => {
+    if (eventArgs.type !== "client/turn/requested") return false;
+    const previous = getLastStoredTurnRequestEvent(db, eventArgs.threadId);
+    return (
+      previous === null ||
+      parseStoredTurnRequestEvent(previous).execution.model !==
+        eventArgs.data.execution.model
+    );
+  });
   const sequences = appendStoredThreadEventsInTransaction(db, args);
   const readStateUpdates = args
     .map((eventArgs) => applyUserTurnReadForEvent(db, eventArgs))
     .filter(isThreadReadStateUpdate);
 
-  return { readStateUpdates, sequences };
+  return { modelChanged, readStateUpdates, sequences };
 }
 
 function appendThreadEventInTransactionWithAttention(
@@ -365,6 +387,7 @@ function appendThreadEventInTransactionWithAttention(
   }
 
   return {
+    modelChanged: result.modelChanged,
     readStateUpdate: result.readStateUpdates[0] ?? null,
     sequence,
   };
@@ -372,8 +395,12 @@ function appendThreadEventInTransactionWithAttention(
 
 function buildAppendThreadEventNotificationChanges(
   readStateUpdate: ThreadReadStateUpdate | null,
+  modelChanged: boolean,
 ): ThreadChangeKind[] {
   const changes: ThreadChangeKind[] = ["events-appended"];
+  if (modelChanged) {
+    changes.push("title-changed");
+  }
   if (readStateUpdate?.changed === true) {
     changes.push("read-state-changed");
   }
@@ -491,7 +518,10 @@ export function appendThreadEvent(
   );
   deps.hub.notifyThread(
     args.threadId,
-    buildAppendThreadEventNotificationChanges(result.readStateUpdate),
+    buildAppendThreadEventNotificationChanges(
+      result.readStateUpdate,
+      result.modelChanged,
+    ),
     buildAppendThreadEventNotificationMetadata({
       sequence: result.sequence,
       readStateUpdate: result.readStateUpdate,
@@ -565,6 +595,7 @@ export function appendPreparedClientTurnRequestedEventWithNotificationInTransact
   });
   const notificationChanges = buildAppendThreadEventNotificationChanges(
     result.readStateUpdate,
+    result.modelChanged,
   );
   return {
     requestId: args.requestId,

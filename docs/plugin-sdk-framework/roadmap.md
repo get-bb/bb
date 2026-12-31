@@ -1,7 +1,7 @@
 # Plugin redesign roadmap
 
 **Plan for review, not release approval.** Start with the [design](design.md)
-and [current SDK decisions](decisions.md). BB-92 is the initiative in BB
+and [decisions](decisions.md). BB-92 is the initiative in BB
 Tasks. Filter the BB project by `sdk-redesign` for the live backlog. These
 R numbers belong to the redesign, not the earlier M6.12R experiments.
 
@@ -11,32 +11,10 @@ requires a link to the relevant merged evidence.
 
 ## Starting point
 
-At [d316e53c50](https://github.com/get-bb/bb/tree/d316e53c50a1179f437d80c488fb3ee73b1e4112)
-the V1 SDK is still the default. Of 118 bundled entries, 58 use Context:
-27/54 server, 26/49 app and 5/15 machine. Six servers still request
-`legacy`. These numbers count entry points, not migrated component hooks
-or domains routed through the proposed graph.
-
-The independent M7.6 review stack is [workers](https://github.com/get-bb/bb/pull/9955),
-[PR Status](https://github.com/get-bb/bb/pull/9956) and
-[Git](https://github.com/get-bb/bb/pull/9958). Its tested tip has 60
-Context entries and five mixed servers. Track it in BB-201–BB-203;
-this plan neither merges it nor assumes it has landed. Proposed after
-that stack: pause preview-only conversions, not fixes or compatibility
-tests. Retain BB-105 (service inversion), BB-104 (adoption) and BB-103
-(compatibility and release policy) as the history and evidence for those
-workstreams.
-
-Recompute the inventory on the revision under review:
-
-```sh
-pnpm --silent plugin-sdk:migration-report --json
-pnpm exec turbo run build:types --filter=@get-bb/plugin-sdk
-pnpm plugin-sdk:parity --check
-```
-
-See [parity](../plugin-sdk-parity.md) for how to interpret gaps. Refresh
-this baseline with a revision, not estimates from the number of PRs.
+V1 (`@get-bb/plugin-sdk`) is the default for new plugins, and `@get-bb/plugin` is
+the new API. The [decisions](decisions.md) say what it does today. Keep BB-105
+(service inversion), BB-104 (adoption) and BB-103 (compatibility and release
+policy) as the history and evidence for those workstreams.
 
 ## Milestone map
 
@@ -47,14 +25,14 @@ first time old callers are tested.
 
 | Milestone                       | BB Tasks | After          | Exit criterion                                                                                                                             |
 | ------------------------------- | -------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| R1 · Design                     | BB-204   | —              | Review the contract, decision changes, migration pause and packaging. Record dispositions before implementation.                           |
+| R1 · Design                     | BB-204   | —              | Review the contract, decision changes and packaging. Record dispositions before implementation.                                            |
 | R2 · Contracts                  | BB-205   | R1             | Two independently packed providers with different package majors satisfy the same contract; an incompatible one waits with a clear reason. |
 | R3 · Graph                      | BB-206   | R2             | Built-ins and plugins resolve together. A failed dependent, stale callback or withdrawn optional binding cannot corrupt the live graph.    |
 | R4 · Authoring                  | BB-207   | R2, R3         | Prove all six member kinds, whole-service grants, scoped refresh, live settings and hook semantics on the real runtime.                    |
 | R5 · Machines                   | BB-208   | R3, R4         | Keep Awake addresses the right worker and survives cancellation, disconnect and replacement without duplicate commands.                    |
 | R6 · Core proof                 | BB-209   | R3, R4         | Route bb and plugin callers through AI services, change provider without changing consumers, and demonstrate recovery.                     |
 | R7 · Extension proof            | BB-210   | R3, R4         | An independently installed plugin uses Tasks reads, change events and two slots without a core change.                                     |
-| R8 · Compatibility              | BB-211   | R3, R4, R5     | Test installed V1, compiled preview and mixed-generation entries across upgrade and rollback with BB-103.                                  |
+| R8 · Compatibility              | BB-211   | R3, R4, R5     | Test installed V1 plugins, and plugins that mix both APIs, across upgrade and rollback with BB-103.                                        |
 | R9 · Coverage                   | BB-212   | R5, R6, R7, R8 | Complete the five pilots and remaining wrappers. Map every supported behavior and review each exception.                                   |
 | R10 · Preview                   | BB-213   | R9             | Independently build from packaged contracts, exercise opt-in tooling and block incompatible contract changes in CI.                        |
 | R11 · Release review            | BB-214   | R8, R9, R10    | Record evidence or a blocker for every launch check and a separate go/no-go decision.                                                      |
@@ -73,8 +51,8 @@ Link dependent PRs as a stack; a green stack is not authorization to merge.
 
 1. Wrap AI selection and execution. Distinguish the single selected registry
    from the many model implementations it can contain. Inventory server
-   callers, including [availability and execution](../../apps/server/src/services/ai/ai-tasks.ts),
-   [settings](../../apps/server/src/services/ai/ai-services-view.ts), jobs,
+   callers, including [availability and execution](../../plugins/ai-services/tasks.ts),
+   [settings](../../plugins/ai-services/services.ts), jobs,
    app controls, SDK, CLI and plugin callers.
 2. Route those callers through one binding. Use deterministic providers
    with distinguishable output and call logs. Prove core and plugins both
@@ -117,13 +95,13 @@ as the controls. A new package name alone changes neither the
 [engine check](../../apps/server/src/services/plugins/sdk-compat.ts) nor the
 [artifact checks](../../apps/server/src/services/plugins/app-bundle.ts).
 
-| Consumer                  | Required evidence                                                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| V1 server and CLI         | Preserve factory shape, caller policy, wire aliases, configuration reporting and error behavior through reload.                                                  |
-| V1 app                    | Preserve slot props, identity, subscriptions and cache behavior with the old caller.                                                                             |
-| Archived V1 and preview   | Run all six historical SDK fixtures without rebuilding them. Preserve string bindings, events and grants; do not grant old decision-only listeners new commands. |
-| Installed packages        | Exercise stale server fallback, unchanged app chunks, worker metadata and digest checks, and mismatched versions. Never relabel a bundle to pass validation.     |
-| Partially migrated plugin | Upgrade one entry at a time and roll back on a real server, browser and machine. Retain plugin IDs, settings and storage.                                        |
+| Consumer                  | Required evidence                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| V1 server and CLI         | Preserve factory shape, caller policy, wire aliases, configuration reporting and error behavior through reload.                                              |
+| V1 app                    | Preserve slot props, identity, subscriptions and cache behavior with the old caller.                                                                         |
+| Archived V1               | Run the archived SDK 0.6.304 plugin without rebuilding it.                                                                                                   |
+| Installed packages        | Exercise stale server fallback, unchanged app chunks, worker metadata and digest checks, and mismatched versions. Never relabel a bundle to pass validation. |
+| Partially migrated plugin | Upgrade one entry at a time and roll back on a real server, browser and machine. Retain plugin IDs, settings and storage.                                    |
 
 ### Source migration is separate from running old bundles
 
@@ -139,7 +117,6 @@ promotion is approved.
   Never silently widen access or replay a command during migration.
 - Validate the result against its original behavior. Running archived
   artifacts tests the adapters; it does not prove a source migration works.
-  Review preview source notice separately from binary support.
 
 ### Release checklist
 
@@ -166,9 +143,8 @@ evidence for each gate. These are not automatic release instructions.
 
 ## Extraction matrix
 
-**Track A: convert entries.** Use the generated inventory with BB-104.
-Split work by dependency cluster and test mixed versions. An entry that
-no longer requests `legacy` may still contain old query hooks.
+**Track A: convert entries.** Track it with BB-104.
+Split work by dependency cluster and test mixed versions.
 
 **Track B: move implementations.** Use the matrix below, independently of
 Track A. R6 is the early exception to the later extraction work. Rows are

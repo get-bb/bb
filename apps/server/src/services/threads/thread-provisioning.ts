@@ -1,3 +1,5 @@
+import { emitThreadWrite } from "../plugins/plugin-thread-writes.js";
+import { hostIdForEnvironmentIntent } from "./dispatch-attempt.js";
 import {
   getLatestThreadSequence,
   getNonDestroyedHostByLaunchKey,
@@ -61,7 +63,6 @@ import {
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
 import { finishThreadLifecycleInBackground } from "./lifecycle/finish.js";
 import { runtimeErrorLogFields } from "../lib/error-log-fields.js";
-import { recordAcceptedPromptHistoryEntry } from "../prompt-history.js";
 
 interface RequestThreadProvisionArgs {
   author: DispatchAuthor;
@@ -326,13 +327,17 @@ export function requestThreadProvision(
       source: "spawn",
       target,
     });
-    recordAcceptedPromptHistoryEntry(deps, {
-      thread: args.thread,
-      input: args.input,
+    emitThreadWrite(deps.db, "messageSent", () => ({
+      threadId: args.thread.id,
+      projectId: args.thread.projectId,
+      parentThreadId: args.thread.parentThreadId,
+      sequence: request.sequence,
+      opening: true,
       initiator,
-      target,
-      requestSequence: request.sequence,
-    });
+      userId: args.senderUserId,
+      input: args.input,
+      hostId: hostIdForEnvironmentIntent(deps, args.environmentIntent),
+    }));
     appendClientTurnEvent(deps, {
       threadId: args.thread.id,
       environmentId: args.thread.environmentId,
@@ -480,16 +485,17 @@ function appendReprovisionTurnRequest(
             requestId,
           },
         );
-      recordAcceptedPromptHistoryEntry(
-        { db: tx },
-        {
-          thread: args.thread,
-          input: args.input,
-          initiator: args.initiator,
-          target: { kind: "new-turn" },
-          requestSequence: request.sequence,
-        },
-      );
+      emitThreadWrite(tx, "messageSent", () => ({
+        threadId: args.thread.id,
+        projectId: args.thread.projectId,
+        parentThreadId: args.thread.parentThreadId,
+        sequence: request.sequence,
+        opening: false,
+        initiator: args.initiator,
+        userId: args.senderUserId,
+        input: args.input,
+        hostId: args.environment.hostId,
+      }));
       return request;
     },
     { behavior: "immediate" },

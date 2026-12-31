@@ -1,7 +1,7 @@
 import {
-  experimental_killProcessesWithCwdUnder,
-  experimental_readProcessIdentity,
-} from "@get-bb/plugin-sdk/host";
+  killProcessesWithCwdUnder,
+  readProcessIdentity,
+} from "@get-bb/plugin/host";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -213,7 +213,7 @@ function isAlive(pid: number) {
 async function isRecordedLauncher(
   record: z.infer<typeof runtimeProcessSchema>,
 ) {
-  const identity = await experimental_readProcessIdentity(record.pid);
+  const identity = await readProcessIdentity(record.pid);
   if (identity?.command == null || identity.startedAt === null) return false;
   const command = identity.command;
   const recordedStart = Date.parse(record.startedAt);
@@ -286,7 +286,7 @@ export async function removeDeveloperEntries(
         ? inspected
         : inspected.filter((entry) => !running.includes(entry));
   let stoppedProcessCount = (
-    await experimental_killProcessesWithCwdUnder({
+    await killProcessesWithCwdUnder({
       directories: missing.map((entry) => entry.sourcePath),
     })
   ).length;

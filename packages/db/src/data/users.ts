@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { prepareCachedQuery, type DbQueryConnection } from "../connection.js";
 import { users } from "../schema.js";
 
@@ -6,7 +6,7 @@ const prepareGetOwnerUserId = (db: DbQueryConnection) =>
   db
     .select({ id: users.id })
     .from(users)
-    .orderBy(sql`rowid`)
+    .where(eq(users.isOwner, true))
     .limit(1)
     .prepare();
 

@@ -207,6 +207,19 @@ const PaletteStrokeRoundedIcon: IconSvgElement = [
   ],
 ];
 
+const StopCircleSolidIcon: IconSvgElement = [
+  [
+    "path",
+    {
+      d: "M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM9 7.5h6A1.5 1.5 0 0 1 16.5 9v6a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 15V9A1.5 1.5 0 0 1 9 7.5z",
+      fill: "currentColor",
+      fillRule: "evenodd",
+      clipRule: "evenodd",
+      key: "0",
+    },
+  ],
+];
+
 const DiscordLogoIcon: IconSvgElement = [
   [
     "path",
@@ -352,6 +365,7 @@ export const EXTENDED_ICON_MAP: ExtendedIconMap = {
   Sparkles: SparklesIcon,
   Square: SquareIcon,
   SquareUnlock02: SquareUnlock02Icon,
+  StopCircle: StopCircleSolidIcon,
   Star: StarIcon,
   TextWrap: TextWrapIcon,
   TimeSchedule: TimeScheduleIcon,

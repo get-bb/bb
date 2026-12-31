@@ -23,9 +23,7 @@ it("uses one host list watch, filters unrelated changes and releases on unload",
   const host = makeHost({ id: "h", name: "Desktop" });
   const list = vi.spyOn(sdk.hosts, "list").mockResolvedValue([host]);
   const hosts = createAppResources(client, scope.signal)["@bb/hosts"];
-  const oldHost = hosts.byId("h");
   const store = hosts.observe("h");
-  expect(oldHost.observe().getSnapshot()).toEqual(store.getSnapshot());
   const other = hosts.observe("h");
   expect(store.getSnapshot().status).toBe("loading");
   expect(list).not.toHaveBeenCalled();
@@ -99,9 +97,9 @@ it("observes project-list changes including the personal project without a priva
     name: "Personal",
   });
   const list = vi.spyOn(sdk.projects, "list").mockResolvedValue([project]);
-  const store = createAppResources(client, scope.signal)[
-    "@bb/projects"
-  ].observe(project.id);
+  const projects = createAppResources(client, scope.signal)["@bb/projects"];
+  const all = projects.observe();
+  const store = projects.observe(project.id);
   expect(list).not.toHaveBeenCalled();
   const release = store.subscribe(vi.fn());
   await vi.waitFor(() =>
@@ -112,6 +110,7 @@ it("observes project-list changes including the personal project without a priva
   );
   expect(watch).toHaveBeenCalledExactlyOnceWith({ kind: "project-list" });
   client.setQueryData(projectsQueryKey(), [{ ...project, name: "Edited" }]);
+  expect(all.getSnapshot().data?.map(({ name }) => name)).toEqual(["Edited"]);
   expect(store.getSnapshot().data?.name).toBe("Edited");
   client.setQueryData(projectsQueryKey(), []);
   expect(store.getSnapshot().status).toBe("notFound");

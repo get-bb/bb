@@ -1,5 +1,4 @@
-import type { PanelTab } from "@get-bb/plugin/experimental-ui";
-import type { SidebarThread } from "@get-bb/plugin/ui";
+import type { PanelTab, SidebarThread } from "@get-bb/plugin/ui";
 
 const GIT_PLUGIN_ID = "bb--git";
 const GIT_DIFF_TAB_ID = "diff";

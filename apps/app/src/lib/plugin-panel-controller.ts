@@ -6,6 +6,7 @@ import type {
   JsonValue,
 } from "@get-bb/plugin-sdk";
 import {
+  getAnyPanelTabOwnerId,
   getPluginFixedTabOwnerId,
   getThreadFixedTabOwnerId,
   type AppPanelController,
@@ -28,13 +29,16 @@ function toAppTabIntent(
       ownerId:
         tab.context.kind === "thread"
           ? getThreadFixedTabOwnerId(pluginId)
-          : getPluginFixedTabOwnerId(pluginId, tab.context.panelId),
+          : tab.context.kind === "panel"
+            ? getAnyPanelTabOwnerId(pluginId)
+            : getPluginFixedTabOwnerId(pluginId, tab.context.panelId),
       tabId: tab.id,
     },
     availability: tab.availability,
     ...(options.target === undefined ? {} : { target: options.target }),
     ...(options.params === undefined ? {} : { params: options.params }),
     ...(options.title === undefined ? {} : { title: options.title }),
+    ...(options.key === undefined ? {} : { key: options.key }),
   };
 }
 

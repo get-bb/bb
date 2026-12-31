@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Ui } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -278,7 +278,7 @@ function AddConnection({
       </div>
       <Collapsible open={withHeader} onOpenChange={setWithHeader}>
         <CollapsibleTrigger className="flex items-center gap-1.5 text-sm text-foreground">
-          <Icon
+          <Ui.Icon
             name={withHeader ? "ChevronDown" : "ChevronRight"}
             className="size-3.5 text-muted-foreground"
           />
@@ -320,7 +320,10 @@ function AddConnection({
                   aria-pressed={revealed}
                   onClick={() => setRevealed((current) => !current)}
                 >
-                  <Icon name={revealed ? "EyeOff" : "Eye"} className="size-4" />
+                  <Ui.Icon
+                    name={revealed ? "EyeOff" : "Eye"}
+                    className="size-4"
+                  />
                 </Button>
               </div>
             </div>
@@ -594,7 +597,7 @@ function ConnectionPage({
           className="-ml-2 text-muted-foreground"
           onClick={onBack}
         >
-          <Icon name="ArrowLeft" className="size-3.5" />
+          <Ui.Icon name="ArrowLeft" className="size-3.5" />
           Connections
         </Button>
       </div>
@@ -701,7 +704,7 @@ function ConnectionPage({
             className="mt-3"
           >
             <CollapsibleTrigger className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-              <Icon
+              <Ui.Icon
                 name={advanced ? "ChevronDown" : "ChevronRight"}
                 className="size-3.5"
               />
@@ -898,7 +901,7 @@ function ConnectionRow({
             {availableIn(connection, projects)}
           </span>
         </span>
-        <Icon
+        <Ui.Icon
           name="ChevronRight"
           className="col-start-3 row-span-2 row-start-1 size-4 text-muted-foreground @min-[34rem]/connections:col-start-5 @min-[34rem]/connections:row-span-1"
           aria-hidden
@@ -1179,7 +1182,7 @@ export function ConnectionsSettings() {
               setView({ kind: "add", tab: "remote", homeProjectId: null });
             }}
           >
-            <Icon name="Plus" className="size-4" />
+            <Ui.Icon name="Plus" className="size-4" />
             Add connection
           </Button>
         </div>

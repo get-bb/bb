@@ -2,6 +2,7 @@ import type {
   HeldTurnCompletion,
   StoredThreadRunState,
   ThreadStopState,
+  ThreadTurnRequestMessage,
   ThreadTurnRequestState,
 } from "@bb/db";
 import {
@@ -9,6 +10,7 @@ import {
   THREAD_LIFECYCLE_EVENT_PREDICATES,
   type HeldTurnCompletionStatus,
   type SystemThreadInterruptedReason,
+  type ThreadQueuedMessage,
   type ThreadStatus,
   type ThreadStatusMove,
   type ThreadTurnRequestKind,
@@ -73,6 +75,7 @@ export type ThreadLifecycleInput =
       request: {
         hostId: string;
         kind: ThreadTurnRequestKind;
+        messages?: ThreadTurnRequestMessage[] | null;
         requestId: string;
         syncTitle: boolean;
       };
@@ -113,6 +116,7 @@ export type ThreadLifecycleInput =
   | { type: "daemon.socket-opened"; now: number }
   | { type: "daemon.lost"; reason: DaemonLossReason; resuming: boolean }
   | { type: "turn-start.overdue"; deadlineMinutes: number; now: number }
+  | { type: "steer-read.overdue" }
   | { type: "server.restarted" }
   | { type: "server-work.lost" };
 
@@ -147,6 +151,11 @@ export type ThreadLifecycleEffect =
       reason: string;
       message: string;
     }
+  | {
+      kind: "return-to-queue";
+      requests: { messages: ThreadTurnRequestMessage[]; requestId: string }[];
+    }
+  | { kind: "announce-queued"; messages: ThreadQueuedMessage[] }
   | {
       kind: "append-system-error";
       code: string;
@@ -373,6 +382,32 @@ function rejectUnconfirmed(
   }
 }
 
+function returnUnread(draft: Draft): void {
+  const requests: {
+    messages: ThreadTurnRequestMessage[];
+    requestId: string;
+  }[] = [];
+  for (const request of [...draft.requests]) {
+    if (request.phase !== "unread") continue;
+    if (
+      request.messages === null ||
+      draft.state.archived ||
+      draft.state.deleted
+    ) {
+      draft.reject(request);
+      continue;
+    }
+    draft.remove(request.requestId);
+    requests.push({
+      messages: request.messages,
+      requestId: request.requestId,
+    });
+  }
+  if (requests.length > 0) {
+    draft.effect({ kind: "return-to-queue", requests });
+  }
+}
+
 function unconfirm(draft: Draft, request: ThreadTurnRequestState): void {
   if (request.kind === "steer" && draft.state.activeTurnId === null) {
     draft.reject(request);
@@ -434,6 +469,7 @@ function settleStopped(
   }
   draft.heldCompletion = null;
   rejectUnconfirmed(draft, ["steer", "new-turn", "thread-start"]);
+  returnUnread(draft);
   if (state.deleted) {
     draft.effect({
       kind: "end-pending-interactions",
@@ -558,6 +594,7 @@ function acceptThreadStart(
     settleStopped(draft, { providerCheckpointId: null, reason: "manual-stop" });
     return;
   }
+  const turnAlreadyStarted = request.phase === "accepted";
   if (acceptance !== null && !acceptance.stale) {
     if (acceptance.emptyFork) {
       draft.effect({
@@ -565,12 +602,11 @@ function acceptThreadStart(
         executionId: acceptance.executionId,
         providerThreadId: acceptance.providerThreadId,
       });
-    }
-    const applied = draft.move(
-      acceptance.emptyFork ? "run.succeeded" : "run.started",
-    );
-    if (applied && acceptance.emptyFork) {
-      draft.effect({ kind: "drain-queue", wake: "thread-ready" });
+      if (draft.move("run.succeeded")) {
+        draft.effect({ kind: "drain-queue", wake: "thread-ready" });
+      }
+    } else if (!turnAlreadyStarted) {
+      draft.move("run.started");
     }
   }
   if (request.syncTitle) {
@@ -592,6 +628,15 @@ function answerRequest(
   }
   switch (answer.kind) {
     case "accepted":
+      if (
+        request.phase !== "accepted" &&
+        request.kind === "steer" &&
+        request.messages !== null
+      ) {
+        request.phase = "unread";
+        releaseHeld(draft);
+        return;
+      }
       draft.remove(request.requestId);
       if (request.kind === "thread-start") {
         acceptThreadStart(draft, request, answer.threadStart);
@@ -727,6 +772,7 @@ function reportDaemon(
         request.kind === "thread-start" && request.phase === "unconfirmed",
     );
     rejectUnconfirmed(draft, ["steer", "new-turn", "thread-start"]);
+    returnUnread(draft);
     draft.stop = null;
     if (draft.status === "active") {
       if (draft.heldCompletion !== null && !draft.awaitingAnswers()) {
@@ -816,6 +862,7 @@ function loseDaemon(
     if (draft.stop !== null) draft.stop = { ...draft.stop, sentAt: null };
     return;
   }
+  if (input.reason !== "host-removed") returnUnread(draft);
   for (const request of [...draft.requests]) {
     if (request.phase === "accepted") {
       draft.remove(request.requestId);
@@ -855,6 +902,7 @@ function loseServerWork(draft: Draft): void {
     (request) =>
       request.kind === "thread-start" && request.phase !== "accepted",
   );
+  returnUnread(draft);
   for (const request of [...draft.requests]) {
     if (request.phase === "accepted") {
       draft.remove(request.requestId);
@@ -932,7 +980,12 @@ export function transitionThreadLifecycle(
           draft.move("run.started");
         }
       }
-      draft.requests.push({ ...request, phase: "sent", sentAt: input.now });
+      draft.requests.push({
+        ...request,
+        messages: request.messages ?? null,
+        phase: "sent",
+        sentAt: input.now,
+      });
       if (request.kind !== "steer") draft.stop = null;
       break;
     }
@@ -942,7 +995,7 @@ export function transitionThreadLifecycle(
     case "request.accepted": {
       const request = draft.find(input.requestId);
       if (request === undefined) break;
-      if (request.phase === "unconfirmed") {
+      if (request.phase === "unconfirmed" || request.phase === "unread") {
         draft.remove(request.requestId);
       } else {
         request.phase = "accepted";
@@ -969,6 +1022,7 @@ export function transitionThreadLifecycle(
       break;
     case "turn.completed": {
       rejectUnconfirmed(draft, ["steer"]);
+      returnUnread(draft);
       const completion = { turnId: input.turnId, status: input.status };
       if (draft.awaitingAnswers()) {
         draft.heldCompletion = completion;
@@ -999,6 +1053,7 @@ export function transitionThreadLifecycle(
         }
       }
       if (draft.move("run.failed")) {
+        returnUnread(draft);
         draft.heldCompletion = null;
         draft.effect({
           kind: "notify-parent",
@@ -1032,6 +1087,9 @@ export function transitionThreadLifecycle(
       switch (input.answer.kind) {
         case "retained":
           draft.stop = null;
+          if (draft.move("stop.missed")) {
+            draft.effect({ kind: "drain-queue", wake: "turn-started" });
+          }
           if (draft.status === "idle" || draft.status === "error") {
             draft.move("run.started");
           }
@@ -1138,6 +1196,13 @@ export function transitionThreadLifecycle(
           turnId: null,
         },
       });
+      break;
+    case "steer-read.overdue":
+      if (draft.status !== "idle" && draft.status !== "error") break;
+      returnUnread(draft);
+      if (draft.effects.length > 0) {
+        draft.effect({ kind: "drain-queue", wake: "thread-ready" });
+      }
       break;
     case "server.restarted":
       for (const request of [...draft.requests]) {

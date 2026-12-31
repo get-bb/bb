@@ -1,12 +1,12 @@
 ---
 name: git
-description: "Read an environment's git status, changed files, diffs and branches, or mark files Viewed, from the bb CLI; read git status from another plugin."
+description: "Reads git status, diffs, and branches of any bb environment, even on another machine. Use to review another thread's changes. In your own checkout, use plain git."
 ---
 
 # Git
 
-The plugin runs git in the environment's folder on its machine. The Diff
-tab, the composer's changed-files segment and the Info tab read from it.
+These commands run git in the environment's folder, on its machine. They read
+the same data as the Diff tab.
 
 ```sh
 bb git status <environment-id> [--merge-base-branch <branch>] [--json]
@@ -18,43 +18,58 @@ bb git patch <environment-id> --target <target> --path <path>... [--json]
 bb git viewed list|mark|unmark|clear <environment-id> --target <target> ...
 ```
 
-- `bb git branches` lists the refs already in the repository and starts a
-  background fetch of `origin`, or of the only remote when there is no
-  `origin` (at most once every 30 seconds per repository), so newly fetched
-  remote branches show up on a later call. Branches on other remotes refresh
-  only when you fetch them yourself. The
-  branch pickers start the same fetch when they open, through the
-  `fetchRemoteBranches` RPC; the `branches` RPC itself never fetches.
-- `<target>` is `uncommitted`, `branch_committed`, `all` or `commit`.
-  Branch targets take `--merge-base-branch`; `commit` takes `--sha`. `file`
-  takes `--merge-base-ref <sha>` for branch targets instead.
-- `status` includes ahead/behind counts only with `--merge-base-branch`. Each
-  file list holds at most 200 entries (tracked changes first); `fileCount` is
-  the total. When squash-merge detection hits its limits (1,000 commits,
-  1 second), `mergeBase.squashMergeCheckComplete` is false and the counts may
-  include commits that were already squash-merged.
-- `--ignore-whitespace` counts and diffs with `git -w`: whitespace-only files
-  stay listed with +0 -0 and get an empty patch.
-- `files --json` reports each file's revision: old and new git modes and blob
-  ids (`<oldMode>:<oldBlob>:<newMode>:<newBlob>`). Any content or mode edit,
-  including whitespace, changes it; staging does not.
-- Viewed is stored per environment and diff target. A file shows as Viewed
-  only while its current revision equals the stored one, so new edits
-  un-view it. `viewed mark` records the current revision unless you pass
-  `--revision`; `viewed list --path` takes up to 500 paths. Mutations print
-  `{ "ok": true }` with `--json`.
-- The old `bb environment status|diff|diff-files|diff-file|diff-patch|branches|diff-viewed`
-  commands still run and print the `bb git` command that replaced them. So do
-  the deprecated `bb thread show --work-status|--git-diff` flags.
+Get the environment ID from `environment.id` in
+`bb thread show <thread-id> --json`.
 
-`showGitChanges` (default true) shows the composer's changed-files segment;
-turn it off with `bb plugin config bb--git set showGitChanges false`.
-`showCommitButton` (default false) shows the thread header's Commit action;
-turn it on with `bb plugin config bb--git set showCommitButton true`.
+## Choose the target
 
-Other plugins read the same data through the `Git` service. `status` is a
-state with one row per environment, refreshed after the folder's files or refs
-change.
+| Target             | Shows                      | Also needs                     |
+| ------------------ | -------------------------- | ------------------------------ |
+| `uncommitted`      | changes not committed yet  |                                |
+| `branch_committed` | commits on the branch      | `--merge-base-branch <branch>` |
+| `all`              | the branch and uncommitted | `--merge-base-branch <branch>` |
+| `commit`           | one commit                 | `--sha <sha>`                  |
+
+`file` takes `--merge-base-ref <sha>` instead of `--merge-base-branch`.
+
+A short branch name means `origin/<branch>` when the local branch only trails
+it, and the local branch otherwise. Pass `refs/heads/<branch>` to force the
+local one. When there is no merge base with HEAD, diff reads fail instead of
+printing an empty diff.
+
+## Read the results correctly
+
+- `status` includes ahead and behind counts only with `--merge-base-branch`.
+- File lists stop at 200 entries, tracked changes first. `fileCount` is the
+  total.
+- When `mergeBase.squashMergeCheckComplete` is false, the counts may include
+  commits that were already squash-merged. Detection stops at 1,000 commits or 1
+  second.
+- `--ignore-whitespace` keeps whitespace-only files in the list, with +0 -0 and
+  an empty patch.
+- `branches` lists refs already in the repository and starts a background fetch,
+  so a new remote branch may appear only on the next call. It fetches `origin`
+  or the only remote, at most every 30 seconds; fetch other remotes yourself.
+
+## Viewed files
+
+Viewed is stored per environment and target, with the file's revision from
+`files --json` (its git
+modes and blob IDs). Any content or mode change un-views the file; staging
+doesn't. `viewed mark` records the current revision unless you pass
+`--revision`, and `viewed list --path` takes up to 500 paths.
+
+## Settings
+
+```sh
+bb plugin config bb--git set showGitChanges false     # changed files above the composer (default true)
+bb plugin config bb--git set showCommitButton true    # Commit in the thread header (default false)
+```
+
+## From a plugin
+
+The `Git` service serves `status` as a state with one row per environment,
+refreshed when files or refs change:
 
 ```tsx
 import { useObserveKeys, useService } from "@get-bb/plugin/app";
@@ -64,10 +79,14 @@ const { status } = useService(Git);
 const { data } = useObserveKeys(status, [environmentId]);
 ```
 
-A plugin's app can add to the Diff tab's toolbar: list `GitDiff` in `inject`
-and call `ctx.bbGitDiff.actions.add({ id, component })`. The component gets
+To add a button to the Diff tab's toolbar, list `GitDiff` in `inject` and call
+`ctx.bbGitDiff.actions.add({ id, component })`. The component gets
 `environmentId`.
 
-`bb plugin rpc inspect bb--git` prints the input and output schemas.
+`bb plugin rpc inspect bb--git` prints every input and output schema. The
+`branches` RPC never fetches; `fetchRemoteBranches` does.
 
-A short branch name resolves to `origin/<branch>` when the local branch only trails it, and to the local branch otherwise. Pass `refs/heads/<branch>` to always use the local branch. If no merge base with HEAD resolves, diff reads report an error instead of an empty diff.
+The old
+`bb environment status|diff|diff-files|diff-file|diff-patch|branches|diff-viewed`
+commands and `bb thread show --work-status|--git-diff` still run and print their
+replacement.

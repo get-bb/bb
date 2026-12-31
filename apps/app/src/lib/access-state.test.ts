@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getAccessState,
   onSignedOut,
+  readAccessStateFromAppShell,
   reportAccessError,
   resetAccessStateForTest,
   showPairingScreen,
@@ -36,6 +37,18 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+describe("readAccessStateFromAppShell", () => {
+  it.each([
+    ['{"authenticated":false}', "unauthenticated"],
+    ['{"authenticated":false,"problem":"sharing_off"}', "sharing_off"],
+    ['{"authenticated":false,"problem":"something_new"}', "unauthenticated"],
+  ])("reads %s as %s", (written, reason) => {
+    document.body.innerHTML = `<script type="application/json" id="bb-access">${written}</script>`;
+    expect(readAccessStateFromAppShell(document)).toBe("signed-out");
+    expect(getAccessState()).toEqual({ signedIn: false, reason });
+  });
+});
 
 describe("watchSessionOnSocketLoss", () => {
   it("checks the session after each lost socket and shows the pairing screen only once the server says this device is signed out", async () => {

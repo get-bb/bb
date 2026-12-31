@@ -12,6 +12,7 @@ export default definePlugin({
     ctx.mentions.register({
       id: PLUGIN_GUIDE_SURFACE_PROVIDER_ID,
       label: "Plugin Guide",
+      access: "everyone",
       search: () => [],
       resolve(surfaceId) {
         const context = pluginSurfaceAgentContext(surfaceId);

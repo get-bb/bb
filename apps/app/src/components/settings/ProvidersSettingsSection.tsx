@@ -5,6 +5,7 @@ import {
   IDLE_PROVIDER_SESSION_TIMEOUT_MINUTES,
   type AppSettings,
   type CompletedTurnDisplay,
+  type MutedMcpSignIn,
   type ProviderInfo,
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
@@ -37,7 +38,7 @@ import {
 import {
   SortableSettingsRowList,
   useSortableSettingsRow,
-} from "./sortable-settings-rows";
+} from "@/components/ui/sortable-settings-rows";
 
 function idleTimeoutLabel(minutes: number): string {
   return minutes === 0 ? "ASAP" : `${minutes} minutes`;
@@ -275,6 +276,44 @@ function CompletedTurnDisplayRow({
   );
 }
 
+interface MutedMcpSignInRowProps {
+  disabled: boolean;
+  entry: MutedMcpSignIn;
+  onUnmute: () => void;
+  provider: ProviderInfo | undefined;
+}
+
+function MutedMcpSignInRow({
+  disabled,
+  entry,
+  onUnmute,
+  provider,
+}: MutedMcpSignInRowProps) {
+  const providerName = provider?.displayName ?? entry.providerId;
+  return (
+    <SettingsRow>
+      <ProviderRowIcon
+        provider={provider ?? { id: entry.providerId, logoUrl: null }}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{entry.server}</span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {providerName}
+        </span>
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        aria-label={`Unmute ${entry.server} for ${providerName}`}
+        onClick={onUnmute}
+      >
+        Unmute
+      </Button>
+    </SettingsRow>
+  );
+}
+
 export function ProvidersSettingsSection({
   disabled,
   generalSettings,
@@ -467,6 +506,30 @@ export function ProvidersSettingsSection({
           </div>
         )}
       </SettingsSection>
+      {generalSettings.mutedMcpSignIns.length === 0 ? null : (
+        <SettingsSection
+          title="Muted sign-in notices"
+          description="Threads don't tell you when these MCP servers need you to sign in again."
+        >
+          <SettingsRowList>
+            {generalSettings.mutedMcpSignIns.map((entry) => (
+              <MutedMcpSignInRow
+                key={`${entry.providerId}:${entry.server}`}
+                disabled={disabled}
+                entry={entry}
+                provider={providers.find(({ id }) => id === entry.providerId)}
+                onUnmute={() =>
+                  void onGeneralSettingsChange({
+                    mutedMcpSignIns: generalSettings.mutedMcpSignIns.filter(
+                      (muted) => muted !== entry,
+                    ),
+                  })
+                }
+              />
+            ))}
+          </SettingsRowList>
+        </SettingsSection>
+      )}
     </>
   );
 }

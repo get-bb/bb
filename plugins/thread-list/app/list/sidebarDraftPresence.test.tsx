@@ -22,11 +22,15 @@ const draftIds = vi.hoisted(() => {
   };
 });
 
-vi.mock("@get-bb/plugin/ui", async () => {
+vi.mock("@get-bb/plugin", async (importOriginal) => {
   const { useSyncExternalStore } = await import("react");
+  const actual = await importOriginal<typeof import("@get-bb/plugin")>();
   return {
-    useSidebarThreadDraftIds: () =>
-      useSyncExternalStore(draftIds.subscribe, draftIds.get),
+    ...actual,
+    ThreadsView: {
+      ...actual.ThreadsView,
+      useDraftIds: () => useSyncExternalStore(draftIds.subscribe, draftIds.get),
+    },
   };
 });
 

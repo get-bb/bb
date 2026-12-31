@@ -2,8 +2,8 @@
 
 import { cleanup } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { experimental_makeActionContext } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 
 afterEach(cleanup);
 

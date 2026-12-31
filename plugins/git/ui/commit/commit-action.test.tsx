@@ -6,17 +6,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { experimental_makeActionContext } from "@get-bb/plugin/testing";
-import { useAppPanel } from "@get-bb/plugin/experimental-ui";
-import {
-  useSdk,
-  type ThreadAction,
-  type ThreadActionTarget,
-} from "@get-bb/plugin/ui";
+import { makeActionContext } from "@get-bb/plugin/testing";
+import { Workspace } from "@get-bb/plugin";
+import { type ThreadAction, type ThreadActionTarget } from "@get-bb/plugin/ui";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { WorkspaceStatus } from "../../contract.js";
 import {
   makeWorkspaceStatus,
@@ -97,15 +92,13 @@ function Probe({
     threadIds: threads.map((thread) => thread.id),
     threads,
   });
-  const sdk = useSdk();
-  const navigate = useBbNavigate();
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   useLayoutEffect(() => {
     onItem((thread) =>
       commitThreadAction.item({
         thread,
         data,
-        ...experimental_makeActionContext({ sdk, navigate, panel }),
+        ...makeActionContext({ panel }),
       }),
     );
   });
@@ -198,13 +191,13 @@ describe("commit header action", () => {
 });
 
 describe("commit", () => {
-  function sdkWith(commitImpl: () => Promise<unknown>) {
-    return { environments: { commit: vi.fn(commitImpl) } } as never;
+  function committing(commitImpl: () => Promise<unknown>) {
+    return { commit: vi.fn(commitImpl) } as never;
   }
 
   it("shows the created commit", async () => {
     await commit(
-      sdkWith(async () => ({
+      committing(async () => ({
         ok: true,
         action: "commit",
         message: "Created commit abc",
@@ -222,19 +215,19 @@ describe("commit", () => {
 
   it("queues a second commit behind the first for the same thread", async () => {
     let finishFirst: () => void = () => {};
-    const firstSdk = sdkWith(
+    const firstCalls = committing(
       () =>
         new Promise((resolve) => {
           finishFirst = () =>
             resolve({ commitSha: "a".repeat(40), commitSubject: "One" });
         }),
     );
-    const first = commit(firstSdk, {
+    const first = commit(firstCalls, {
       threadId: "thr-1",
       environmentId: "env-1",
     });
     const second = commit(
-      sdkWith(async () => ({
+      committing(async () => ({
         commitSha: "b".repeat(40),
         commitSubject: "Two",
       })),
@@ -246,8 +239,7 @@ describe("commit", () => {
     ]);
     await vi.waitFor(() =>
       expect(
-        (firstSdk as { environments: { commit: () => unknown } }).environments
-          .commit,
+        (firstCalls as { commit: () => unknown }).commit,
       ).toHaveBeenCalled(),
     );
     finishFirst();
@@ -270,7 +262,7 @@ describe("commit", () => {
       },
     });
     await commit(
-      sdkWith(async () => {
+      committing(async () => {
         throw refusal;
       }),
       { threadId: "thr-1", environmentId: "env-1" },
@@ -287,7 +279,7 @@ describe("commit", () => {
       body: { code: "no_changes", message: "No uncommitted changes to commit" },
     });
     await commit(
-      sdkWith(async () => {
+      committing(async () => {
         throw failure;
       }),
       { threadId: "thr-1", environmentId: "env-1" },

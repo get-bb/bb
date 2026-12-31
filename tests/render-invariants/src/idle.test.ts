@@ -26,7 +26,6 @@ const RUNNING_TURN_MS = 120_000;
 const RUNNING_STATUS_TIMEOUT_MS = 30_000;
 const MOTION_SETTLE_MS = 2_000;
 const SIDEBAR_ROW = "a[data-sidebar-thread-id]";
-const SPIN_MOTION_NAME = "bb-motion-spin";
 
 interface RunningMotion {
   name: string;
@@ -34,6 +33,7 @@ interface RunningMotion {
   html: boolean;
   properties: string[];
   stepped: boolean;
+  startTime: number | null;
   sidebarThreadId: string | null;
 }
 
@@ -88,6 +88,10 @@ async function runningMotions(page: Page): Promise<RunningMotion[]> {
           stepped: keyframes
             .slice(0, Math.max(1, keyframes.length - 1))
             .every((frame) => frame.easing?.startsWith("steps(") === true),
+          startTime:
+            typeof animation.startTime === "number"
+              ? animation.startTime
+              : null,
           sidebarThreadId: sidebarThreadIdOf(target),
         },
       ];
@@ -106,9 +110,8 @@ function redrawingMotions(motions: RunningMotion[]): string[] {
       )
         ? null
         : `animates ${motion.properties.join(", ")}`,
-      motion.stepped || motion.name === SPIN_MOTION_NAME
-        ? null
-        : "is not stepped",
+      motion.stepped ? null : "is not stepped",
+      motion.startTime === 0 ? null : "steps out of phase with the others",
     ].filter((problem) => problem !== null);
     return problems.map((problem) => `${motion.name} ${problem}`);
   });

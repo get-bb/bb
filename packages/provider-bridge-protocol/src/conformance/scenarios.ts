@@ -32,6 +32,7 @@ export interface ConformanceSessionFixture {
   promptInput: PromptInput[];
   zeroWorkPromptInput?: PromptInput[];
   interruptiblePromptInput?: PromptInput[];
+  turnSetupOptions?: Record<string, unknown>;
   options?: Record<string, unknown>;
   icons?: { pluginId: string; names: readonly string[] };
 }
@@ -792,6 +793,7 @@ export async function runSessionLifecycleScenarios(
   results.push(...(await runArchivedResumeRecoveryScenario(context, threadId)));
   results.push(...(await runThreadsIndependentScenario(context, threadId)));
   results.push(...(await runInterruptStopScenario(context, threadId)));
+  results.push(...(await runStopDuringTurnStartScenario(context, threadId)));
 
   if (context.providerThreadId !== undefined) {
     const releaseId = client.request(BRIDGE_REQUEST_METHODS.threadStop, {
@@ -1115,6 +1117,87 @@ async function runInterruptStopScenario(
     ];
   }
   return [pass(INTERRUPT_SETTLES_ID, INTERRUPT_SETTLES_TITLE)];
+}
+
+const STOP_ENDS_TURN_START_ID = "stop/nothing-after-result";
+const STOP_ENDS_TURN_START_TITLE =
+  "a turn/start that thread/stop overtakes sends nothing after the stop is answered";
+const STOPPED_TURN_QUIET_MS = 500;
+
+async function runStopDuringTurnStartScenario(
+  context: ScenarioContext,
+  threadId: string,
+): Promise<ConformanceCheckResult[]> {
+  const { client, fixture } = context;
+  if (fixture.turnSetupOptions === undefined) {
+    return [];
+  }
+  const stoppedThreadId = `${threadId}_stopped`;
+  const failed = (detail: string): ConformanceCheckResult[] => [
+    fail(STOP_ENDS_TURN_START_ID, STOP_ENDS_TURN_START_TITLE, detail),
+  ];
+  const options = defaultOptions(fixture);
+  const startId = client.request(BRIDGE_REQUEST_METHODS.threadStart, {
+    threadId: stoppedThreadId,
+    cwd: fixture.cwd,
+    options,
+    instructionMode: "append",
+  });
+  const startResponse = await client.waitForResponse(startId);
+  const startResult = threadIdentityResultSchema.safeParse(
+    startResponse?.result,
+  );
+  if (!startResult.success) {
+    return [
+      skipped(
+        STOP_ENDS_TURN_START_ID,
+        STOP_ENDS_TURN_START_TITLE,
+        `thread/start failed: ${JSON.stringify(startResponse?.error ?? null)}`,
+      ),
+    ];
+  }
+  const { providerThreadId } = startResult.data;
+  const turnId = client.request(BRIDGE_REQUEST_METHODS.turnStart, {
+    threadId: stoppedThreadId,
+    providerThreadId,
+    input: fixture.promptInput,
+    clientRequestId: nextConformanceClientRequestId(),
+    options: { ...options, ...fixture.turnSetupOptions },
+  });
+  const stopId = client.request(BRIDGE_REQUEST_METHODS.threadStop, {
+    threadId: stoppedThreadId,
+    providerThreadId,
+    intent: "interrupt",
+    activeTurnId: null,
+  });
+  const stopResponse = await client.waitForResponse(stopId);
+  if (stopResponse === null) {
+    return failed("thread/stop was not answered");
+  }
+  if (stopResponse.error !== undefined) {
+    return failed(`thread/stop failed: ${JSON.stringify(stopResponse.error)}`);
+  }
+  if ((await client.waitForResponse(turnId)) === null) {
+    return failed("the stopped turn/start was not answered");
+  }
+  await client.settle(STOPPED_TURN_QUIET_MS);
+  const stoppedAt = client.log.indexOf(stopResponse);
+  const late = client.events.find(
+    (entry) => entry.threadId === stoppedThreadId && entry.logIndex > stoppedAt,
+  );
+  if (late !== undefined) {
+    return failed(
+      `${late.event.type} arrived after the thread/stop response; the runtime had already detached the thread`,
+    );
+  }
+  const events = threadEvents(context, stoppedThreadId);
+  const opened = events.filter((event) => event.type === "turn/started").length;
+  const settled = events.filter(
+    (event) => event.type === "turn/completed",
+  ).length;
+  return opened === settled
+    ? [pass(STOP_ENDS_TURN_START_ID, STOP_ENDS_TURN_START_TITLE)]
+    : failed("the stopped turn never reached turn/completed");
 }
 
 const SESSION_ARCHIVED_RECOVERY_ID = "recovery/session-archived";

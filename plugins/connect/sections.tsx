@@ -7,14 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Navigate } from "@get-bb/plugin";
+import { Device, Ui, Shell, Navigate } from "@get-bb/plugin";
 import type {
   SetupFailureDetail,
   SetupGuideSectionProps,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/bb-only";
 import { CallError, useEvent, useService } from "@get-bb/plugin/app";
-import { UrlLink, useRealtimeConnectionState } from "@get-bb/plugin/ui";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { mobileAppDownloads } from "@bb/domain";
 import {
   encodeMobilePairingPayload,
@@ -266,6 +264,7 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
     [],
   );
 
+  const device = useService(Device);
   const selectUrl = useCallback(() => {
     const element = urlRef.current;
     if (element === null) return;
@@ -278,7 +277,7 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
   }, []);
 
   const copy = useCallback(() => {
-    void copyToClipboard({ text: url }).then((copied) => {
+    void device.copyToClipboard({ text: url }).then((copied) => {
       if (!copied) {
         selectUrl();
         setCopyState("manual");
@@ -288,18 +287,18 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopyState("idle"), 1500);
     });
-  }, [url, selectUrl]);
+  }, [device, url, selectUrl]);
 
   return (
     <div className="flex max-w-xl items-center gap-1 rounded-lg border border-border bg-surface-recessed py-1 pl-3.5 pr-1">
-      <UrlLink
+      <Ui.UrlLink
         href={url}
         target="_blank"
         rel="noreferrer"
         className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-foreground no-underline hover:underline"
       >
         <span ref={urlRef}>{url}</span>
-      </UrlLink>
+      </Ui.UrlLink>
       <Button
         type="button"
         variant="outline"
@@ -319,9 +318,9 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
       </Button>
       {showOpen ? (
         <Button type="button" variant="outline" size="sm" asChild>
-          <UrlLink href={url} target="_blank" rel="noreferrer">
+          <Ui.UrlLink href={url} target="_blank" rel="noreferrer">
             Open
-          </UrlLink>
+          </Ui.UrlLink>
         </Button>
       ) : null}
     </div>
@@ -329,6 +328,7 @@ function UrlHero({ url, showOpen }: { url: string; showOpen: boolean }) {
 }
 
 function QuietCopyButton({ text, label }: { text: string; label: string }) {
+  const device = useService(Device);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -338,13 +338,13 @@ function QuietCopyButton({ text, label }: { text: string; label: string }) {
     [],
   );
   const copy = useCallback(() => {
-    void copyToClipboard({ text }).then((written) => {
+    void device.copyToClipboard({ text }).then((written) => {
       if (!written) return;
       setCopied(true);
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopied(false), 1500);
     });
-  }, [text]);
+  }, [device, text]);
   return (
     <Button
       type="button"
@@ -476,14 +476,14 @@ function PairForm({
           )}
         >
           {copy.lead}{" "}
-          <UrlLink
+          <Ui.UrlLink
             href={dashboardUrl}
             target="_blank"
             rel="noreferrer"
             className="font-semibold underline underline-offset-2"
           >
             {copy.linkLabel}
-          </UrlLink>
+          </Ui.UrlLink>
           {copy.tail}
         </div>
       ) : null}
@@ -705,14 +705,14 @@ function AddMobileDeviceSection({ dashboardUrl }: { dashboardUrl: string }) {
           {errorCode === "machine_limit" ? (
             <>
               Your {dashboardHost} account has reached its machine limit.{" "}
-              <UrlLink
+              <Ui.UrlLink
                 href={dashboardUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="font-semibold underline underline-offset-2"
               >
                 Revoke a device you no longer use
-              </UrlLink>{" "}
+              </Ui.UrlLink>{" "}
               in the dashboard, then try again.
             </>
           ) : errorCode === "not_paired" ? (
@@ -925,14 +925,14 @@ function SharedPortsSection({
                       </span>
                       {share.url ? (
                         <>
-                          <UrlLink
+                          <Ui.UrlLink
                             href={share.url}
                             target="_blank"
                             rel="noreferrer"
                             className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground underline-offset-2 hover:underline"
                           >
                             {hostOf(share.url)}
-                          </UrlLink>
+                          </Ui.UrlLink>
                           <QuietCopyButton
                             text={share.url}
                             label={`Copy share URL for port ${share.port}`}
@@ -1258,14 +1258,14 @@ function AccountSignInCard({ onSignedIn }: { onSignedIn: () => void }) {
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" asChild>
-          <UrlLink
+          <Ui.UrlLink
             href={login.verificationUrl}
             target="_blank"
             rel="noreferrer"
           >
             Open getbb.app
             <Icon name="ExternalLink" className="size-3.5" />
-          </UrlLink>
+          </Ui.UrlLink>
         </Button>
         <Button
           type="button"
@@ -1541,7 +1541,7 @@ function OffContent({
 
 function useConnectStatus() {
   const connect = useService(Connect);
-  const connectionState = useRealtimeConnectionState();
+  const connectionState = Shell.useConnection();
   const previousConnectionState = useRef(connectionState);
   const [status, setStatus] = useState<ConnectStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

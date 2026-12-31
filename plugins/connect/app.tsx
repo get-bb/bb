@@ -1,7 +1,7 @@
-import { Navigate, Shell } from "@get-bb/plugin";
-import { SetupGuide } from "@get-bb/plugin/experimental";
+import { Device, Ui, Navigate, Shell } from "@get-bb/plugin";
+import { SetupGuide } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/app";
-import { lazy } from "@get-bb/plugin/experimental-ui";
+import { lazy } from "@get-bb/plugin/ui";
 import { AccountSetup } from "bb-plugin-bb-account/src/contract.js";
 import { Connect } from "./src/contract.js";
 
@@ -26,7 +26,7 @@ const ConnectSetupGuideSection = lazy(() =>
 );
 
 export default definePlugin({
-  inject: [AccountSetup, Connect, Navigate, SetupGuide, Shell],
+  inject: [Device, Ui, AccountSetup, Connect, Navigate, SetupGuide, Shell],
   apply(ctx) {
     ctx.shell.settingsSection.add({
       id: "remote-access",

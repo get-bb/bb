@@ -1,5 +1,5 @@
 import type { ServerPlugin } from "@get-bb/plugin/server";
-import { startPlugin } from "@get-bb/plugin/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 

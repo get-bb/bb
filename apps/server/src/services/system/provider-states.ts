@@ -6,6 +6,7 @@ import type {
 import type { ProviderInfo } from "@bb/domain";
 import type { HostDaemonBridgeLaunch } from "@bb/host-daemon-contract";
 import { getAppSettings } from "@bb/db";
+import { z } from "zod";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import type { ProviderRegistryService } from "../providers/provider-registry.js";
 import { COMMAND_TIMEOUT_MS } from "../../constants.js";
@@ -42,6 +43,27 @@ function guidedSignIn(
   return deps.providerRegistry.get(providerId)?.guidedSignIn ?? false;
 }
 
+function setupFields(signIn: boolean, planLabel: string | null) {
+  return {
+    guidedSignIn: signIn,
+    setupPlanLabel: planLabel,
+    internal_DO_NOT_USE_guidedSignIn: signIn,
+    internal_DO_NOT_USE_setupGuidePlanLabel: planLabel,
+  };
+}
+
+const previousHealth = z.object({
+  internal_DO_NOT_USE_setupGuidePlanLabel: z
+    .string()
+    .min(1)
+    .nullable()
+    .catch(null)
+    .describe("setupPlanLabel's name before. Copied providers still send it."),
+});
+function previousPlanLabel(health: object): string | null {
+  return previousHealth.parse(health).internal_DO_NOT_USE_setupGuidePlanLabel;
+}
+
 function unknownProviderState(
   deps: LoggedWorkSessionDeps,
   provider: ProviderInfo,
@@ -60,8 +82,7 @@ function unknownProviderState(
     canUpdate: false,
     loginCommand: null,
     localLoginCommand: null,
-    internal_DO_NOT_USE_guidedSignIn: guidedSignIn(deps, provider.id),
-    internal_DO_NOT_USE_setupGuidePlanLabel: null,
+    ...setupFields(guidedSignIn(deps, provider.id), null),
   };
 }
 
@@ -103,9 +124,10 @@ async function toProviderState(
     displayName: provider.displayName,
     ...result.health,
     localLoginCommand: result.health.localLoginCommand ?? null,
-    internal_DO_NOT_USE_guidedSignIn: guidedSignIn(deps, provider.id),
-    internal_DO_NOT_USE_setupGuidePlanLabel:
-      result.health.internal_DO_NOT_USE_setupGuidePlanLabel ?? null,
+    ...setupFields(
+      guidedSignIn(deps, provider.id),
+      result.health.setupPlanLabel ?? previousPlanLabel(result.health),
+    ),
   };
   if (health.status !== "unauthenticated" && health.status !== "expired") {
     return health;
@@ -123,7 +145,7 @@ async function toProviderState(
     planLabel: contributed.label,
     loginCommand: null,
     localLoginCommand: null,
-    internal_DO_NOT_USE_setupGuidePlanLabel: null,
+    ...setupFields(health.guidedSignIn, null),
   };
 }
 

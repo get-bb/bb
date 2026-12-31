@@ -13,6 +13,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useOtherPerson } from "@/hooks/queries/people-queries";
 import {
   useSenderThreadMetadataById,
   type SenderThreadMetadata,
@@ -89,6 +90,7 @@ import {
   useDisclosureFocusHandoff,
 } from "@bb/shared-ui/prompt-stack-disclosure";
 import { PROMPT_STACK_ROW_ACTION_TAKEOVER_CLASS } from "@bb/shared-ui/prompt-banner-actions";
+import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
 import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { InlineMessageEditorFrame } from "@/components/promptbox/InlineMessageEditorFrame";
@@ -163,6 +165,10 @@ const TYPEAHEAD_MENU_GAP = 8;
 const QUEUED_MESSAGE_ACTION_BUTTON_CLASS =
   "shrink-0 text-muted-foreground max-md:pointer-coarse:size-8 max-md:pointer-coarse:active:bg-state-hover";
 type QueueSurfaceMode = "collapsed" | "drawer" | "workspace";
+
+function readDrawerHeight(element: HTMLElement): number | null {
+  return element.offsetHeight || null;
+}
 
 function getWorkspaceHeight({
   messageCount,
@@ -837,6 +843,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
   isGroupBoundary,
   threadStatus,
 }: QueuedMessageRowProps) {
+  const otherPerson = useOtherPerson(queuedMessage.senderUserId);
   const actionsRef = useRef<HTMLDivElement>(null);
   const focusActionsOnExpandRef = useRef(false);
   useLayoutEffect(() => {
@@ -858,7 +865,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
   const hasWaitLine = queuedMessageHasWaitLine(queuedMessage);
   const sendAllowed =
     sendAction === "steer-when-ready" ||
-    isQueuedMessageSendNowAllowed(queuedMessage);
+    isQueuedMessageSendNowAllowed({ ...queuedMessage, threadStatus });
   const sendAriaLabel =
     sendAction === "steer-when-ready"
       ? `Steer queued message ${index + 1} when ready`
@@ -928,6 +935,18 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
           )}
         >
           <div className="flex min-w-0 items-center gap-1">
+            {otherPerson === null || senderLabel !== null ? null : (
+              <span
+                data-queued-message-person=""
+                className={cn(
+                  "mr-1 max-w-[40%] shrink-0 truncate font-medium",
+                  compact ? "text-xs leading-4" : "text-sm leading-5",
+                  otherPerson.textColor,
+                )}
+              >
+                {otherPerson.name}
+              </span>
+            )}
             <QueuedMessagePreview
               compact={compact}
               queuedMessage={queuedMessage}
@@ -1595,7 +1614,7 @@ export function QueuedMessagesList({
     setExpandedMobileActionsId(null);
     setWorkspaceOpen(false);
     onExpandedChange(false);
-    inlineEditor?.onDismiss();
+    inlineEditor?.onCollapse();
   }, [inlineEditor, onExpandedChange]);
   const showDrawer = useCallback(() => {
     onExpandedChange(true);
@@ -1632,6 +1651,17 @@ export function QueuedMessagesList({
   const systemNoticeCount = queuedMessages.filter(
     (queuedMessage) => queuedMessage.systemNotice !== null,
   ).length;
+  const measureDrawer = mode === "drawer" && queuedMessages.length > 0;
+  const headerHeight = useMeasuredValue(
+    measureDrawer ? triggerRef : null,
+    readDrawerHeight,
+    null,
+  );
+  const listHeight = useMeasuredValue(
+    measureDrawer ? listRef : null,
+    readDrawerHeight,
+    null,
+  );
   const baseSurfaceHeight =
     inlineEditor || mode === "workspace"
       ? getWorkspaceHeight({
@@ -1643,6 +1673,8 @@ export function QueuedMessagesList({
             processingMessageId,
             viewport: drawerViewport,
             availableSurfaceHeight,
+            headerHeight,
+            listHeight,
           })
         : QUEUED_MESSAGES_COLLAPSED_HEIGHT;
   const surfaceHeight =

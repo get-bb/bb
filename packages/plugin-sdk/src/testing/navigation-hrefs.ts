@@ -15,6 +15,7 @@ const SETTINGS_SECTIONS: Record<ExperimentalSettingsSection, true> = {
   machines: true,
   mobile: true,
   devices: true,
+  people: true,
   "environment-variables": true,
   updates: true,
   plugins: true,

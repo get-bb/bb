@@ -1363,16 +1363,25 @@ describe("ThreadTimelineRows actions", () => {
     expect(summarize.querySelector('[data-icon="Check"]')).not.toBeNull();
   });
 
-  it("offers bb's Fork only with a composer on an unarchived thread with an environment", async () => {
+  it("offers bb's Fork only with a composer on an unarchived thread with an environment or a provider that needs none", async () => {
     const forkOffered = async (
       overrides: Partial<ThreadResponse>,
-      { withComposer = true, supportsFork = true } = {},
+      {
+        withComposer = true,
+        supportsFork = true,
+        placement,
+      }: {
+        withComposer?: boolean;
+        supportsFork?: boolean;
+        placement?: "server";
+      } = {},
     ) => {
       const rows = (
         <>
           <ForkableThread
             thread={makeThreadResponse({ id: "thr_main", ...overrides })}
             supportsFork={supportsFork}
+            placement={placement}
           />
           <ThreadTimelineRows
             threadId="thr_main"
@@ -1409,6 +1418,9 @@ describe("ThreadTimelineRows actions", () => {
     expect(await forkOffered({})).toBe(true);
     expect(await forkOffered({ archivedAt: 1 })).toBe(false);
     expect(await forkOffered({ environmentId: null })).toBe(false);
+    expect(
+      await forkOffered({ environmentId: null }, { placement: "server" }),
+    ).toBe(true);
     expect(await forkOffered({}, { supportsFork: false })).toBe(false);
     expect(await forkOffered({}, { withComposer: false })).toBe(false);
   });

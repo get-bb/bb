@@ -1,9 +1,9 @@
 import path from "node:path";
 import {
-  experimental_resolveClaudePluginRoots,
-  experimental_resolveVendorPluginRoots,
-  type ExperimentalVendorPlugin,
-} from "@get-bb/plugin-sdk/host";
+  resolveClaudePluginRoots,
+  resolveVendorPluginRoots,
+  type VendorPlugin,
+} from "@get-bb/plugin/host";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
 import type {
@@ -190,7 +190,7 @@ interface GrokPluginCandidate {
 async function resolveGrokPlugin(
   candidate: GrokPluginCandidate,
   config: GrokSkillConfig | null,
-): Promise<ExperimentalVendorPlugin | null> {
+): Promise<VendorPlugin | null> {
   const manifest = await readGrokPluginManifest(candidate.pluginRootPath);
   const pluginName = manifest?.name ?? path.basename(candidate.pluginRootPath);
   const enabled = config?.plugins?.enabled ?? [];
@@ -278,7 +278,7 @@ async function resolveGrokPluginSkillRoots(
     }
   }
 
-  const plugins: ExperimentalVendorPlugin[] = [];
+  const plugins: VendorPlugin[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates) {
     const key = path.resolve(candidate.pluginRootPath);
@@ -291,7 +291,7 @@ async function resolveGrokPluginSkillRoots(
       plugins.push(plugin);
     }
   }
-  const roots = await experimental_resolveVendorPluginRoots({
+  const roots = await resolveVendorPluginRoots({
     plugins,
     layout: "grok",
   });
@@ -325,9 +325,7 @@ export const resolveGrokNativeRoots: AcpNativeRootsResolver = async (args) => {
       ...(cursorCompat ? compatSkillRoots(args, CURSOR_DIR_NAME) : []),
       ...(await resolveGrokConfiguredSkillRoots(args, config)),
       ...(await resolveGrokPluginSkillRoots(args, config)),
-      ...(claudeCompat
-        ? (await experimental_resolveClaudePluginRoots(args)).skills
-        : []),
+      ...(claudeCompat ? (await resolveClaudePluginRoots(args)).skills : []),
     ],
   };
 };

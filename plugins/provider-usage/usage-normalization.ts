@@ -1,4 +1,4 @@
-import type { UsageMeasurement } from "./usage-source-contract.js";
+import type { UsageMeasurement } from "./usage-source-schema.js";
 
 export function normalizeUsageMeasurement(
   measurement: UsageMeasurement,

@@ -124,10 +124,30 @@ export const server = pgTable(
     nextTunnelAt: timestampMs("next_tunnel_at"),
     createdAt: timestampMs("created_at").notNull(),
     revokedAt: timestampMs("revoked_at"),
+    // The server has an open invite, so any bb account may reach its join page.
+    acceptsJoins: boolean("accepts_joins").notNull().default(false),
   },
   (table) => [
     uniqueIndex("server_user_name_idx").on(table.userId, table.name),
     index("server_credential_hash_idx").on(table.credentialHash),
+  ],
+);
+
+/** Other people's accounts that may open a server. The server itself keeps the list. */
+export const serverMember = pgTable(
+  "server_member",
+  {
+    serverId: text("server_id")
+      .notNull()
+      .references(() => server.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestampMs("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.serverId, table.userId] }),
+    index("server_member_user_id_idx").on(table.userId),
   ],
 );
 
@@ -320,6 +340,7 @@ export const schema = {
   profile,
   labelClaim,
   server,
+  serverMember,
   machine,
   connectCode,
   auditLog,

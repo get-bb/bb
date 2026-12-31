@@ -6,7 +6,7 @@
   "description": "GitHub pull request status and actions for each environment's branch",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "GitHub PR Status",
@@ -42,6 +42,7 @@
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
+    "bb-plugin-bb--git": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.5",

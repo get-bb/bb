@@ -11,7 +11,7 @@ import type {
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import type { SectionThreadDndState } from "../dnd/useSectionThreadDnd.js";
 import { makeSidebarThread } from "../model/fixtures.js";
 import { SidebarScrollAreaProvider } from "../ui/sidebar.js";
@@ -111,6 +111,28 @@ describe("TopLevelSidebarSection", () => {
 
     expect(onToggleCollapsed).toHaveBeenCalledOnce();
     expect(scrollElement.scrollBy).toHaveBeenCalledWith(0, -368);
+  });
+
+  it("toggles from the section name and still renames on double-click", () => {
+    const onToggleCollapsed = vi.fn();
+    const onRename = vi.fn();
+    renderTree(
+      <TopLevelSidebarSection
+        label="Design"
+        onRename={onRename}
+        collapseControl={{ isCollapsed: true, onToggleCollapsed }}
+      >
+        <div>Thread</div>
+      </TopLevelSidebarSection>,
+    );
+    const name = screen.getByText("Design");
+
+    fireEvent.click(name);
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+    expect(onRename).not.toHaveBeenCalled();
+
+    fireEvent.doubleClick(name);
+    expect(onRename).toHaveBeenCalledOnce();
   });
 
   it("lets shortcuts escape a focused disclosure while keeping activation local", () => {

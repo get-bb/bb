@@ -22,6 +22,10 @@ import {
   usePluginThreadHeaderTitle,
 } from "@/components/plugin/PluginThreadHeaderTitle";
 import { usePluginThreadRailOutline } from "@/components/plugin/PluginThreadRail";
+import {
+  terminalRendererProviderAtom,
+  useTerminalRendererReplacement,
+} from "@/components/thread/terminal/terminal-renderer";
 import { threadRailOutlineProviderAtom } from "@/components/plugin/thread-rail-outline-pick";
 import {
   composerRendererProviderAtom,
@@ -146,6 +150,17 @@ const SURFACES: PinnedSurface[] = [
     }),
     optionTitle: (provider) => provider.title,
     useResolvedPluginId: () => resolvedPluginId(useDiffRendererReplacement()),
+  },
+  {
+    name: "terminal",
+    settingLabel: "Terminal",
+    setPick: (store, pick) => store.set(terminalRendererProviderAtom, pick),
+    registrations: ({ id, title }) => ({
+      terminalRenderers: [{ id, title, component }],
+    }),
+    optionTitle: (provider) => provider.title,
+    useResolvedPluginId: () =>
+      resolvedPluginId(useTerminalRendererReplacement()),
   },
   {
     name: "thread header title",

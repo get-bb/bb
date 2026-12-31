@@ -1,5 +1,4 @@
-import type { Agents, Client } from "@get-bb/plugin";
-import type { ToolSourceListing } from "@get-bb/plugin/experimental";
+import type { Agents, Client, ToolSourceListing } from "@get-bb/plugin";
 import type { AgentConfigurationContext } from "@get-bb/plugin/server";
 import type { Scope } from "./access.js";
 import { callThroughGateway } from "./agent-tools.js";

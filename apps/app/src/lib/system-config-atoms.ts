@@ -3,6 +3,7 @@ import {
   defaultAppSettings,
   defaultAppTheme,
   defaultExperiments,
+  graduatedExperiments,
 } from "@bb/domain";
 import type { WorkspaceOpenTarget } from "@bb/host-daemon-contract";
 import type { HostDaemonStatusSnapshot } from "./api-host-daemon";
@@ -39,7 +40,7 @@ const unavailableSystemConfig: SystemConfigResponse = {
   defaultKeybindings: [],
   keybindingOverrides: [],
   performanceDiagnosticsAvailable: false,
-  experiments: defaultExperiments,
+  experiments: { ...defaultExperiments, ...graduatedExperiments },
   requireSignIn: false,
   appearance: defaultAppTheme,
   customThemes: [],

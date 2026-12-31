@@ -1,4 +1,12 @@
-import { Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import {
+  Device,
+  Ui,
+  Composer,
+  Workspace,
+  Navigate,
+  Shell,
+  ThreadsView,
+} from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { TasksView } from "./contract.js";
 import { TasksUi } from "./shared/contract.js";
@@ -10,7 +18,16 @@ import { requestNewTask } from "./shell/new-task-requests.js";
 import { TaskDirectiveCard, TaskEmbedPanel } from "./views/embed/index.js";
 
 export default definePlugin({
-  inject: [Navigate, Shell, ThreadsView, TasksUi],
+  inject: [
+    Device,
+    Ui,
+    Composer,
+    Workspace,
+    Navigate,
+    Shell,
+    ThreadsView,
+    TasksUi,
+  ],
   provides: [TasksView],
   apply({ navigate, provide, shell, threadsView }) {
     provide(TasksView, {

@@ -25,41 +25,33 @@ const changeResult = z
   .strict();
 export const LAYOUT_TAG = "preferences";
 
-export const Layout = defineService(
-  `${PLUGIN_ID}/layout`,
-  {
-    current: state({
-      alias: "listPreferences",
-      tags: () => [LAYOUT_TAG],
-      output: z.object({ preferences: preferenceValuesSchema }).strict(),
-    }),
-    set: method({
-      alias: "setPreference",
-      input: z
-        .object({
-          key: preferenceKeySchema,
-          value: z.unknown(),
-          origin: z.string().min(1).optional(),
-        })
-        .strict(),
-      output: changeResult,
-    }),
-    reset: method({
-      alias: "resetPreference",
-      input: z.object({ key: preferenceKeySchema }).strict(),
-      output: changeResult,
-    }),
-    changed: event(preferencesChangedSignalSchema, {
-      alias: PREFERENCES_CHANGED_CHANNEL,
-    }),
-  },
-  {
-    formerly: {
-      [`${PLUGIN_ID}:layout`]: {
-        current: "listPreferences",
-        set: "set",
-        reset: "reset",
-      },
-    },
-  },
-);
+export const Layout = defineService(`${PLUGIN_ID}/layout`, {
+  current: state({
+    access: "own",
+    alias: "listPreferences",
+    tags: () => [LAYOUT_TAG],
+    output: z.object({ preferences: preferenceValuesSchema }).strict(),
+  }),
+  set: method({
+    access: "own",
+    alias: "setPreference",
+    input: z
+      .object({
+        key: preferenceKeySchema,
+        value: z.unknown(),
+        origin: z.string().min(1).optional(),
+      })
+      .strict(),
+    output: changeResult,
+  }),
+  reset: method({
+    access: "own",
+    alias: "resetPreference",
+    input: z.object({ key: preferenceKeySchema }).strict(),
+    output: changeResult,
+  }),
+  changed: event(preferencesChangedSignalSchema, {
+    access: "own",
+    alias: PREFERENCES_CHANGED_CHANNEL,
+  }),
+});

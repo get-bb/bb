@@ -14,9 +14,8 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { TasksEditor } from "../../editor/tasks-editor.js";
-import { Navigate } from "@get-bb/plugin";
+import { Device, Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
-import { saveFile } from "@get-bb/plugin/experimental-ui";
 import {
   useMentionItems,
   useTasksQuery,
@@ -136,13 +135,14 @@ function UserAvatar({ name }: { name: string }) {
 }
 
 function FileAttachmentCard({ attachment }: { attachment: Attachment }) {
+  const device = useService(Device);
   return (
     <a
       href={attachmentDownloadUrl(attachment.id)}
       download={attachment.fileName}
       onClick={(event) => {
         event.preventDefault();
-        void saveFile({
+        void device.saveFile({
           url: attachmentDownloadUrl(attachment.id),
           fileName: attachment.fileName,
         });

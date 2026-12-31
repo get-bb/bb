@@ -83,6 +83,13 @@
  *                              `_session/steering` with `promptRequired`
  * - FAKE_ACP_STEERING=refuse → advertise steering but fail every
  *                              `_session/steering` request
+ * - FAKE_ACP_STEERING=inject-after-prompt | refuse-after-prompt
+ *                            → answer `_session/steering` once the running
+ *                              prompt has ended
+ * - FAKE_ACP_STEERING=silent → never answer `_session/steering`
+ * - FAKE_ACP_STEERING=unreadable
+ *                            → answer with a result that has no outcome
+ * - FAKE_ACP_STEERING=exit   → exit with code 7 on `_session/steering`
  * - FAKE_ACP_STEERING=grok   → take Grok Build's `_x.ai/interject`
  * - FAKE_ACP_STEERING=fx     → take fx's `session/prompt` marked
  *                              `_meta.fx.steer`, answered when the running
@@ -154,6 +161,8 @@
  * - "run-command:<ms>"           → run a command for <ms>, then finish it and
  *                                  the prompt; with "then-hang", hang after the
  *                                  command until cancelled
+ * - "silent-start:<text>"        → stay silent for 400 ms, and exit with code 70
+ *                                  if a cancel arrives in that time
  * - "stop-reason:<reason>"       → end the turn with that stop reason
  * - "advertise-commands"         → advertise two slash commands, twice
  * - "ask-grok-question"          → ask two questions with Grok Build's
@@ -245,10 +254,16 @@ const lateModelDelayMs = Number(
 );
 const ignoreCancel = process.env.FAKE_ACP_IGNORE_CANCEL === "1";
 const steering = process.env.FAKE_ACP_STEERING;
+let firstSteerGate = process.env.FAKE_ACP_FIRST_STEER_GATE;
 const advertisesSessionSteering = [
   "inject",
   "prompt-required",
   "refuse",
+  "inject-after-prompt",
+  "refuse-after-prompt",
+  "silent",
+  "unreadable",
+  "exit",
 ].includes(steering);
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
@@ -314,6 +329,7 @@ const fakeModels = [
 ];
 
 let activePromptId = null;
+let initializingPromptId = null;
 let permissionRequestCount = 0;
 let stuckAfterCancel = false;
 let nextAgentRequestId = 1000;
@@ -903,6 +919,81 @@ async function handlePrompt(message) {
       outcome = "error";
     }
     notifyUpdate(messageChunk(`permission:${outcome}`));
+  } else if (text.includes("permission-then-prompt-error")) {
+    permissionRequestCount += 1;
+    const toolCallId = `perm-err-tool-${permissionRequestCount}`;
+    void requestClient("session/request_permission", {
+      sessionId: activeSessionId,
+      toolCall: {
+        toolCallId,
+        title: "Run failing command",
+        kind: "execute",
+        rawInput: { command: "echo hi" },
+      },
+      options: [
+        { optionId: "yes", name: "Allow", kind: "allow_once" },
+        { optionId: "no", name: "Deny", kind: "reject_once" },
+      ],
+    }).then(
+      (result) => {
+        if (requestLog) {
+          appendFileSync(
+            requestLog,
+            `${JSON.stringify({ permissionResult: result })}\n`,
+          );
+        }
+      },
+      () => {},
+    );
+    await sleep(100);
+    if (activePromptId === message.id) {
+      activePromptId = null;
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: {
+          code: -32000,
+          message: "Injected prompt failure after permission request",
+        },
+      });
+    }
+    return;
+  } else if (text.includes("elicitation-then-prompt-error")) {
+    void requestClient("elicitation/create", {
+      sessionId: activeSessionId,
+      mode: "form",
+      message: "Should we continue?",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          confirm: { type: "boolean", title: "Confirm" },
+        },
+        required: ["confirm"],
+      },
+    }).then(
+      (result) => {
+        if (requestLog) {
+          appendFileSync(
+            requestLog,
+            `${JSON.stringify({ elicitationResult: result })}\n`,
+          );
+        }
+      },
+      () => {},
+    );
+    await sleep(100);
+    if (activePromptId === message.id) {
+      activePromptId = null;
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: {
+          code: -32000,
+          message: "Injected prompt failure after elicitation request",
+        },
+      });
+    }
+    return;
   } else if (text.includes("request-permission")) {
     permissionRequestCount += 1;
     const toolCallId = `perm-tool-${permissionRequestCount}`;
@@ -1135,6 +1226,10 @@ async function handlePrompt(message) {
         status: "in_progress",
       });
     }, UNPROMPTED_DELAY_MS);
+  } else if (text.startsWith("silent-start:")) {
+    initializingPromptId = message.id;
+    await sleep(400);
+    initializingPromptId = null;
   } else if (text.includes("end-silently")) {
     notifyUpdate({ sessionUpdate: "usage_update", used: 100, size: 1000 });
   } else if (/run-command:(\d+)/.test(text)) {
@@ -1160,6 +1255,17 @@ async function handlePrompt(message) {
       return;
     }
     notifyUpdate(messageChunk("command-finished"));
+  } else if (text.includes("wait-for-timer")) {
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "timer",
+      title: "Set timer",
+      kind: "other",
+      name: "schedule",
+      status: "in_progress",
+    });
+    notifyUpdate(messageChunk("Waiting for the timer."));
+    return;
   } else if (text.includes("hang-with-open-command")) {
     notifyUpdate({
       sessionUpdate: "tool_call",
@@ -1746,7 +1852,34 @@ async function handleMessage(message) {
       });
       return;
     case "_session/steering": {
-      if (steering === "refuse") {
+      if (firstSteerGate) {
+        const gate = firstSteerGate;
+        firstSteerGate = undefined;
+        while (!existsSync(gate)) await sleep(10);
+      }
+      if (steering === "silent") {
+        return;
+      }
+      if (steering === "exit") {
+        process.exit(7);
+      }
+      if (steering === "unreadable") {
+        send({ jsonrpc: "2.0", id: message.id, result: { ok: true } });
+        return;
+      }
+      if (steering?.endsWith("-after-prompt")) {
+        while (activePromptId !== null) await sleep(20);
+        await sleep(100);
+      }
+      if (steering === "inject-after-prompt") {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { outcome: "injected" },
+        });
+        return;
+      }
+      if (steering === "refuse" || steering === "refuse-after-prompt") {
         send({
           jsonrpc: "2.0",
           id: message.id,
@@ -1773,6 +1906,9 @@ async function handleMessage(message) {
       return;
     }
     case "session/cancel":
+      if (initializingPromptId !== null) {
+        process.exit(70);
+      }
       if (ignoreCancel) {
         // An agent that never settles a cancelled prompt.
         return;

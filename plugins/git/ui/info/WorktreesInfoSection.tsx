@@ -1,10 +1,6 @@
 import { useState } from "react";
-import {
-  InfoSection,
-  machineIconName,
-  ThreadInfoEnvironmentRows,
-  type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
+import { ThreadsView, Ui } from "@get-bb/plugin";
+import { machineIconName, type ThreadInfoProps } from "@get-bb/plugin/ui";
 import { Icon } from "@bb/shared-ui/icon";
 import { INFO_LIST_LEADING_CLASS } from "@bb/shared-ui/info-list-row";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -120,7 +116,7 @@ function WorktreeRow({
           className="mt-1.5 ml-[5px] flex min-w-0 flex-col gap-1.5 border-l border-border py-0.5 pl-3"
           data-worktree-details={worktree.id}
         >
-          <ThreadInfoEnvironmentRows
+          <ThreadsView.ThreadInfoEnvironmentRows
             threadId={threadId}
             projectId={projectId}
             environment={{ id: worktree.id }}
@@ -199,7 +195,7 @@ function Section({
     />
   );
   return (
-    <InfoSection label="Worktrees" count={worktrees.length}>
+    <Ui.InfoSection label="Worktrees" count={worktrees.length}>
       {spansMachines(worktrees) ? (
         <ul className="m-0 flex flex-col gap-1.5 p-0">
           {groupByMachine(worktrees).map((group) => (
@@ -216,7 +212,7 @@ function Section({
           {worktrees.map((worktree) => rowFor(worktree, false))}
         </ul>
       )}
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 

@@ -1,3 +1,4 @@
+import { threadWritesHeard } from "../plugins/plugin-thread-writes.js";
 import {
   requestQueuedMachineReadiness,
   requestQueuedMessageDispatch,
@@ -14,6 +15,7 @@ import {
   isAppUpdateSendHoldSet,
   type EnvironmentRow,
   getThread,
+  isThreadCopyingForkHistory,
   isThreadQueueAutoSendPaused,
   listRunningThreads,
   type ClaimedQueuedThreadMessageRow,
@@ -22,6 +24,7 @@ import {
 } from "@bb/db";
 import {
   createStandaloneBuiltinCompactCommandInput,
+  isStandaloneBuiltinCompactCommand,
   promptInputSchema,
   type PromptInput,
   type QueuedMessagePayload,
@@ -95,6 +98,7 @@ import {
   buildThreadStatusChangeMetadata,
   toThreadResponseFromThread,
 } from "./thread-runtime-display.js";
+import { addSenderName } from "./sender-name.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import { isPreStartThreadStatus } from "./thread-status.js";
 import { queueInputForStartingTurn } from "./thread-turn-starting.js";
@@ -102,6 +106,7 @@ import {
   appendPluginMentionContext,
   ensureThreadIsWritable,
   formatAgentThreadInput,
+  messageSender,
   resolveMessageSenderThreadId,
   sendThreadMessage,
   type SendThreadMessageTransactionPreflight,
@@ -112,6 +117,11 @@ import {
 } from "./dispatch-author.js";
 import type { TurnRequestRetryMarker } from "./thread-events.js";
 import { restoreInterruptedThreadStartupRequest } from "./thread-provisioning.js";
+import {
+  prependDeferredFirstTurnContext,
+  requireDeferredFirstTurnContextCurrent,
+  resolveDeferredFirstTurnContext,
+} from "./deferred-first-turn-context.js";
 import { markTurnTraceSpan } from "../system/turn-trace.js";
 
 export const pendingThreadStartContextSchema = z.object({
@@ -392,7 +402,7 @@ async function runDispatchAttempt(
   ensureThreadIsWritable(thread, true);
   if (
     thread.status === "pending" &&
-    readPendingThreadStartContext(deps, thread.id)?.historyCopy !== undefined
+    isThreadCopyingForkHistory(deps.db, thread.id)
   ) {
     throw new ApiError(
       409,
@@ -402,6 +412,7 @@ async function runDispatchAttempt(
   }
   assertThreadHostAcceptsWork(deps.db, thread);
   await deps.providerRegistry.whenProviderRegistered(thread.providerId);
+  await threadWritesHeard(deps.db);
   if (
     args.source.kind !== "drain" &&
     thread.environmentId === null &&
@@ -796,21 +807,45 @@ async function runDispatchAttempt(
     ) {
       throw new DispatchThreadChangedError();
     }
+    if (
+      payload.mode !== "start" &&
+      deps.pendingInteractions.hasTurnBoundPendingThreadInteraction(thread.id)
+    ) {
+      throw new DispatchThreadChangedError();
+    }
     if (claimed !== null) {
       consumeClaimedRows(claimed, thread.id, respectManualStopPause)({ tx });
     }
   };
 
   if (serverPlaced) {
-    const { input } = await appendPluginMentionContext({
-      input:
-        senderThreadId === null
-          ? resolvedPayload.input
-          : formatAgentThreadInput({
-              input: resolvedPayload.input,
-              senderThreadId,
-            }),
-    });
+    const mentioned = await appendPluginMentionContext(
+      {
+        input:
+          senderThreadId === null
+            ? args.retryOf !== undefined || systemNotice !== null
+              ? resolvedPayload.input
+              : addSenderName(deps.db, {
+                  prompt: { input: resolvedPayload.input },
+                  senderUserId: args.senderUserId,
+                  threadId: thread.id,
+                }).input
+            : formatAgentThreadInput({
+                input: resolvedPayload.input,
+                senderThreadId,
+              }),
+      },
+      messageSender(senderThreadId, args.senderUserId),
+    );
+    const deferredContext =
+      args.retryOf !== undefined ||
+      isStandaloneBuiltinCompactCommand(mentioned.input)
+        ? null
+        : resolveDeferredFirstTurnContext(deps.db, thread.id);
+    const { input } = prependDeferredFirstTurnContext(
+      mentioned,
+      deferredContext,
+    );
     const steeredTurnId =
       attempt === "join-turn" ? getActiveTurnId(deps, thread.id) : null;
     if (attempt === "join-turn" && steeredTurnId === null) {
@@ -826,7 +861,15 @@ async function runDispatchAttempt(
     try {
       messageSequence = sendServerPlacedThreadMessage(deps, {
         author,
-        beforeAppendInTransaction,
+        beforeAppendInTransaction: ({ tx }) => {
+          beforeAppendInTransaction({ tx });
+          if (deferredContext !== null) {
+            requireDeferredFirstTurnContextCurrent(tx, {
+              requestSequence: deferredContext.requestSequence,
+              threadId: thread.id,
+            });
+          }
+        },
         execution,
         input,
         originPluginId: args.originPluginId,
@@ -893,6 +936,22 @@ async function runDispatchAttempt(
       trigger: args.trigger,
       ...(systemNotice !== null ? { systemNotice } : {}),
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
+      requeueAs: (payload.inputGroups ?? [payload.input]).map((content) => ({
+        content,
+        senderThreadId: queuedMessage.senderThreadId,
+        senderUserId: queuedMessage.senderUserId,
+        origin: queuedMessage.origin,
+        originPluginId: queuedMessage.originPluginId,
+        requestedBy: queuedMessage.requestedBy,
+        model: execution.model,
+        reasoningLevel: execution.reasoningLevel,
+        permissionMode: execution.permissionMode,
+        serviceTier: execution.serviceTier,
+        payload: queuedMessage.payload,
+        systemNotice,
+        deliveryMode: queuedMessage.deliveryMode,
+        executionInputSources,
+      })),
       beforeAppendInTransaction,
     });
   } catch (error) {
@@ -936,6 +995,12 @@ async function reattemptDispatchForThreadChange(
   }
   if (run.reattempted) {
     ensureThreadIsWritable(thread, true);
+    if (
+      args.payload.mode !== "start" &&
+      deps.pendingInteractions.hasTurnBoundPendingThreadInteraction(thread.id)
+    ) {
+      return waitOn({ kind: "interaction" });
+    }
     const outcome = waitOn({ kind: "thread-busy" });
     deps.logger.info(
       {

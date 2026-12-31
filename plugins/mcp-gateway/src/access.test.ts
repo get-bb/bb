@@ -3,7 +3,7 @@ import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore, isOn } from "./access.js";
 import { MIGRATIONS } from "./connections.js";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import { TOKEN_HEADER } from "./tokens.js";
 
@@ -50,7 +50,6 @@ async function load() {
   const host = createFakePluginHost({
     pluginId: PLUGIN_ID,
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments: [EXPERIMENT_KEY],
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => [

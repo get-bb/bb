@@ -100,12 +100,19 @@ describe("rpc handler user", () => {
         "x-bb-cli": "1",
         "x-bb-caller-thread": thread.id,
       };
-      expect(
-        await callWhoami({
-          ...agentHeaders,
-          "x-bb-caller-thread-token": server.deps.threadTokens.issue(thread.id),
-        }),
-      ).toEqual({ ok: true, result: { id: "usr_teammate" } });
+      const proven = {
+        ...agentHeaders,
+        "x-bb-caller-thread-token": server.deps.threadTokens.issue(thread.id),
+      };
+      expect(await callWhoami(proven)).toMatchObject({
+        ok: false,
+        error: { code: "forbidden" },
+      });
+      server.pluginService.setAudience("callee", "everyone");
+      expect(await callWhoami(proven)).toEqual({
+        ok: true,
+        result: { id: "usr_teammate" },
+      });
       expect(await callWhoami(agentHeaders)).toEqual({
         ok: true,
         result: { id: ownerId },

@@ -3,7 +3,7 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { useEffect, useSyncExternalStore } from "react";
 import { afterEach, expect, it } from "vitest";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { GitFilesResult, WorkspaceDiffTarget } from "../../contract.js";
 import { useDiffFiles } from "./diff-data.js";
 import { makeDiffFileEntry } from "./diff-file-fixtures.js";

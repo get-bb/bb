@@ -2,7 +2,7 @@ import path from "node:path";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Environments, Files, Projects, Threads } from "@get-bb/plugin";
-import { Lifecycle } from "@get-bb/plugin/experimental";
+import { PluginUse } from "@get-bb/plugin/bb-only";
 import {
   definePlugin,
   joinHostPath,
@@ -81,10 +81,17 @@ async function ensureMonacoBundleDir(
   return staged;
 }
 
-const inject = [Environments, Files, Lifecycle, Projects, Threads] as const;
+const inject = [Environments, Files, Projects, Threads] as const;
+const optional = [PluginUse] as const;
 const provides = [MonacoEditor] as const;
-export default definePlugin({ inject, provides, apply });
-function apply(ctx: ServerContext<typeof inject, typeof provides>) {
+export default definePlugin({ inject, optional, provides, apply });
+function apply(
+  ctx: ServerContext<typeof inject, typeof provides, typeof optional>,
+) {
+  let countUse = () => {};
+  ctx.inject([PluginUse], ({ pluginUse }) => {
+    countUse = () => pluginUse.record();
+  });
   let assetLease: { baseUrl: string; expiresAtMs: number } | null = null;
 
   async function assets() {
@@ -96,10 +103,12 @@ function apply(ctx: ServerContext<typeof inject, typeof provides>) {
       const bundleDir = await ensureMonacoBundleDir((message) =>
         ctx.log.info(message),
       );
-      assetLease = await ctx.files.defaultHost().createPreview({
-        rootPath: bundleDir,
-        ttlMs: ASSET_LEASE_TTL_MS,
-      });
+      assetLease = await ctx.ownWork(() =>
+        ctx.files.defaultHost().createPreview({
+          rootPath: bundleDir,
+          ttlMs: ASSET_LEASE_TTL_MS,
+        }),
+      );
     }
     return assetLease;
   }
@@ -235,7 +244,7 @@ function apply(ctx: ServerContext<typeof inject, typeof provides>) {
         contentEncoding: "utf8",
         expectedSha256,
       });
-      if (result.outcome === "written") ctx.lifecycle.recordUse();
+      if (result.outcome === "written") countUse();
       return result.outcome === "written"
         ? { outcome: "written" as const, sha256: result.sha256 }
         : { outcome: "conflict" as const, currentSha256: result.currentSha256 };

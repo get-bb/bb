@@ -3,13 +3,13 @@ import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { CatalogTool } from "./engine/gateway.js";
 import { NAMESPACE_DESCRIPTION_MAX } from "./projected.js";
-import gateway, { EXPERIMENT_KEY } from "./server.js";
+import gateway from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import { listSourceTools, registerToolSource } from "./tool-source.js";
 
@@ -39,7 +39,6 @@ async function load() {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments: [EXPERIMENT_KEY],
     agentSkillIds: ["mcp-gateway"],
   });
   cleanups.push(() => host.harness.lifecycle.dispose());

@@ -209,6 +209,7 @@ export function makeThreadListEntry(
     environmentWorkspaceDisplayKind: "other",
     queuedWork: "none",
     workEnvironmentIds: [],
+    model: null,
   };
   return {
     ...entry,

@@ -51,7 +51,15 @@ import {
 import { loadSecretBox } from "./secrets.js";
 import { createServerCards } from "./server-card.js";
 import { StdioHost } from "./stdio/contract.js";
-import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
+import {
+  STDIO_MIGRATIONS,
+  STDIO_SETTINGS,
+  createLaunchService,
+} from "./stdio/launch.js";
+import {
+  THREAD_INSTRUCTIONS_MIGRATIONS,
+  createThreadInstructions,
+} from "./engine/instructions.js";
 import {
   LEGACY_SESSION_MIGRATIONS,
   createLegacySessionStore,
@@ -71,7 +79,6 @@ import {
   createSessionTokens,
 } from "./tokens.js";
 
-export const EXPERIMENT_KEY = "mcpGateway";
 const VERSION = "0.1.0";
 const ROUTE_PATH = "/mcp";
 
@@ -159,9 +166,9 @@ const inject = [
 const provides = [McpGateway] as const;
 export function gatewayEntry(options: GatewayPluginOptions) {
   return definePlugin({
-    experiment: EXPERIMENT_KEY,
     inject,
     provides,
+    settings: STDIO_SETTINGS,
     apply(ctx) {
       setUpGateway(ctx, options);
     },
@@ -170,7 +177,12 @@ export function gatewayEntry(options: GatewayPluginOptions) {
 export default gatewayEntry({});
 
 function setUpGateway(
-  ctx: ServerContext<typeof inject, typeof provides>,
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    readonly [],
+    typeof STDIO_SETTINGS
+  >,
   options: GatewayPluginOptions,
 ): void {
   const box = loadSecretBox(ctx.storage.directory());
@@ -188,6 +200,7 @@ function setUpGateway(
     ...CHOICE_MIGRATIONS,
     ...IDP_MIGRATIONS,
     ...APP_MIGRATIONS,
+    ...THREAD_INSTRUCTIONS_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -230,6 +243,7 @@ function setUpGateway(
     db,
     host: ctx.bbMcpGatewayStdio,
     machine,
+    maxPerMachine: () => ctx.settings.maxProcesses,
     log,
   });
   ctx.effect(() => () => launch.close());
@@ -320,8 +334,13 @@ function setUpGateway(
       (await gateway.listTools(scope, { startNothing: true })).tools,
     log,
   });
+  const threadInstructions = createThreadInstructions(db);
+  ctx.on("threads/deleted", ({ thread }) =>
+    threadInstructions.forgetThread(thread.id),
+  );
   const gateway = createGateway({
     legacySessions: createLegacySessionStore(db),
+    threadInstructions,
     connections: (scope) =>
       (scope === null
         ? store.list().flatMap((connection) => {

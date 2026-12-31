@@ -78,9 +78,12 @@ const HOST_ROWS: readonly SidebarNavigationRow[] = [
 
 export function createSidebarNavigationRows(
   panelEntries: readonly PluginNavPanelChromeEntry[],
+  { isMember = false }: { isMember?: boolean } = {},
 ): SidebarNavigationRow[] {
   return [
-    ...HOST_ROWS,
+    ...HOST_ROWS.filter(
+      ({ action }) => !isMember || action.kind !== "open-extensions",
+    ),
     ...panelEntries
       .filter((entry) => !entry.chrome.hideFromNavigation)
       .map((entry): SidebarNavigationRow => {

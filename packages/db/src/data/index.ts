@@ -7,6 +7,8 @@ export * from "./environment-variables.js";
 export * from "./environments.js";
 export {
   bumpThreadEventRewriteGeneration,
+  type ConversationOutlineRewriteGenerations,
+  getConversationOutlineRewriteGenerations,
   getDatabaseDataVersion,
   getThreadEventRewriteGeneration,
 } from "./event-rewrite-generation.js";
@@ -32,7 +34,6 @@ export * from "./project-execution-defaults.js";
 export * from "./project-sources.js";
 export * from "./project-source-folders.js";
 export * from "./projects.js";
-export * from "./prompt-history.js";
 export * from "./provider-model-catalogs.js";
 export * from "./queued-thread-messages.js";
 export * from "./retained-event-outputs.js";
@@ -50,6 +51,11 @@ export * from "./thread-run-state.js";
 export * from "./thread-sections.js";
 export * from "./thread-environment-links.js";
 export * from "./thread-tabs.js";
+export * from "./thread-timelines.js";
 export * from "./threads.js";
 export * from "./ui-preferences.js";
 export * from "./users.js";
+export * from "./access-roles.js";
+export * from "./member-state.js";
+export * from "./people.js";
+export * from "./viewer-connection.js";

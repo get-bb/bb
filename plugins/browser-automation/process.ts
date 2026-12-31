@@ -2,9 +2,9 @@ import { mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  experimental_hostToolchain as hostToolchain,
-  experimental_spawnHostProcess as spawn,
-} from "@get-bb/plugin-sdk/process";
+  hostToolchain,
+  spawnHostProcess as spawn,
+} from "@get-bb/plugin/process";
 
 const supervisor = `
 const { spawn } = require('node:child_process');

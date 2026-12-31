@@ -1,4 +1,4 @@
-import type { Client, Hosts, Implementation, Providers } from "@get-bb/plugin";
+import type { Client, Hosts, Providers } from "@get-bb/plugin";
 import { HttpError } from "@get-bb/plugin/server";
 import { z } from "zod";
 import {
@@ -6,8 +6,7 @@ import {
   usagePlanSchema,
   usageWindowKindSchema,
   type UsageMeasurement,
-  type UsageSource,
-} from "./usage-contract.js";
+} from "@get-bb/plugins/provider-usage";
 
 const locatorSchema = z.tuple([z.string().min(1), z.string().min(1)]);
 const metadataSchema = z.object({
@@ -25,7 +24,7 @@ export function createUsageSource({
 }: {
   readonly hosts: Client<typeof Hosts>;
   readonly providers: Client<typeof Providers>;
-}): Implementation<typeof UsageSource> {
+}) {
   const cache = new Map<string, UsageMeasurement>();
   const pending = new Map<
     string,
@@ -161,6 +160,12 @@ export function createUsageSource({
       for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
       return { resources };
     },
-    getResource: ({ resourceId, refresh }) => collect(resourceId, refresh),
+    getResource: ({
+      resourceId,
+      refresh,
+    }: {
+      resourceId: string;
+      refresh: boolean;
+    }) => collect(resourceId, refresh),
   };
 }

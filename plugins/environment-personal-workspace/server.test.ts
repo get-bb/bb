@@ -1,18 +1,17 @@
-import type { EnvironmentProviderRequirements } from "@get-bb/plugin/experimental";
 import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderInputsSchema,
-  PluginEnvironmentProviderProgress,
-} from "@get-bb/plugin-sdk/environment-provider";
+  EnvironmentProviderRequirements,
+  EnvironmentProviderCreateContext,
+  EnvironmentProviderInputsSchema,
+  EnvironmentProviderProgress,
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  fakeService,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeHostResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it } from "vitest";
 import plugin from "./server.js";
-type Project = PluginEnvironmentProviderCreateContext["project"];
+type Project = EnvironmentProviderCreateContext["project"];
 import { PersonalFolders } from "./contract.js";
 import { PERSONAL_WORKSPACE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 const HOST_ID = "host_a";
@@ -66,13 +65,13 @@ async function setup() {
   if (provider?.apiVersion !== 2) throw new Error("Provider not registered");
   const steps: string[] = [];
   const logs: string[] = [];
-  const report: PluginEnvironmentProviderProgress = {
+  const report: EnvironmentProviderProgress = {
     step: (text) => steps.push(text),
     log: (text) => logs.push(text),
   };
-  const context: PluginEnvironmentProviderCreateContext<
+  const context: EnvironmentProviderCreateContext<
     EnvironmentProviderRequirements,
-    PluginEnvironmentProviderInputsSchema
+    EnvironmentProviderInputsSchema
   > = {
     environment: { id: "env_test", name: null, projectId: PROJECT_ID },
     project: PERSONAL_PROJECT,

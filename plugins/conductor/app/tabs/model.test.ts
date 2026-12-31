@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PanelTab } from "@get-bb/plugin/experimental-ui";
+import type { PanelTab } from "@get-bb/plugin/ui";
 import { testThread as thread } from "../testing/thread.js";
 import { findDiffTabKey, tabAfterClose, workspaceChats } from "./model.js";
 

@@ -1,4 +1,4 @@
-import { Icon, ProviderIcon } from "@get-bb/plugin/experimental-ui";
+import { Ui } from "@get-bb/plugin";
 import type { CommentProvider } from "../../shared/contract.js";
 
 const AVATAR_LAYOUT_CLASS =
@@ -19,9 +19,9 @@ export function CommentProviderAvatar({
       className={hasArtwork ? PROVIDER_AVATAR_CLASS : FALLBACK_AVATAR_CLASS}
     >
       {provider === null ? (
-        <Icon name="Bot" className="size-3.5" aria-hidden="true" />
+        <Ui.Icon name="Bot" className="size-3.5" aria-hidden="true" />
       ) : (
-        <ProviderIcon
+        <Ui.ProviderIcon
           providerKind="agent"
           provider={provider}
           fallback="Bot"

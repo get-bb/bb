@@ -11,11 +11,7 @@ import {
 import { ScheduleTimeFields } from "@/components/ui/schedule-time-fields";
 import { Composer } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import {
-  useComposer,
-  type ComposerMenuItem,
-  type ComposerTarget,
-} from "@get-bb/plugin/ui";
+import { type ComposerMenuItem, type ComposerApi } from "@get-bb/plugin/ui";
 import {
   DEFAULT_SCHEDULE_PRESET_ID,
   defaultCustomSchedule,
@@ -40,7 +36,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function openSendLater(composer: ComposerTarget): boolean {
+export function openSendLater(composer: ComposerApi): boolean {
   if (composer.isEmpty) return false;
   openScopeKey = composer.key;
   notify();
@@ -114,7 +110,7 @@ function rememberScheduleSelection(
 }
 
 function SendLaterPicker() {
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const isEmpty = composer.isEmpty;
   const isOpen = useSendLaterOpen(composer.key);
   const [selectedOption, setSelectedOption] = useState<ScheduleOptionId>(
@@ -152,7 +148,7 @@ function SendLaterPicker() {
     setError(null);
     try {
       await composer.submit({
-        experimental_mode: "queue-if-active",
+        mode: "queue-if-active",
         sendAt: at,
       });
       closeSendLater();

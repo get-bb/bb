@@ -193,6 +193,9 @@ Forking:
   idle fork. A visible idle fork without --title is named after its source with
   a numbered prefix: "foo" becomes "(1) foo" and "(1) foo" becomes "(2) foo".
   Forks created with a first prompt get a title from that prompt.
+  A bb harness thread runs in the bb server and has no environment, so its fork
+  has none either: an environment you name only tells the agent where to work.
+  Turns it ran before bb could fork it can be forked only at the latest one.
 
 Editing a sent message:
 
@@ -202,7 +205,7 @@ Editing a sent message:
     --expected-request-sequence <seq>   Select the message and reject a stale target
 
   Without --expected-request-sequence, the latest eligible message is edited.
-  Codex, Claude Code, and Pi threads are supported, including failed and
+  bb harness, Codex, Claude Code, and Pi threads are supported, including failed and
   incomplete turns; grouped multi-message requests are not editable.
   `canEditMessages` on `bb thread show --json` reports whether the thread's
   provider and archive state allow edits. The

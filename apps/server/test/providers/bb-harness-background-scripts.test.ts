@@ -7,6 +7,7 @@ import {
   connectMachine,
   endNaps,
   installBbHarness,
+  lastAnswer,
   listen,
   loadHostHandlers,
   nap,
@@ -16,8 +17,10 @@ import {
   sleeping,
   type Machine,
 } from "../helpers/bb-harness.js";
+import { textInput } from "../helpers/prompt-input.js";
 import {
   api,
+  send,
   completedTurns,
   createServerPlacedThread,
   getThread,
@@ -270,6 +273,78 @@ describe.skipIf(process.platform === "win32")(
       expect((await readFile(log, "utf8")).trim()).toBe("begun");
     }, 180_000);
 
+    it("opens no turn while its thread is archived, and tells the thread once after it is back", async () => {
+      const thread = await createServerPlacedThread(
+        harness,
+        BB_HARNESS_PROVIDER_ID,
+        scriptLine(
+          `${AT_ONCE}\nawait tools.wait({ seconds: 3 });\nreturn "kept for later";`,
+        ),
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      await waitFor(
+        "the script to be a background task",
+        async () => (await tasksOf(thread.id)).length === 1,
+        SLOW,
+      );
+      await api<unknown>(
+        harness,
+        "POST",
+        `/threads/${thread.id}/archive-all`,
+        {},
+      );
+      await waitFor(
+        "the script to end",
+        () => taskRows(thread.id, "item/backgroundTask/completed").length === 1,
+        SLOW,
+      );
+      await new Promise((done) => setTimeout(done, 4_000));
+      expect(taskRows(thread.id, "turn/started")).toHaveLength(1);
+      expect(providerInputs(thread.id)).toEqual([]);
+
+      await api<unknown>(
+        harness,
+        "POST",
+        `/threads/${thread.id}/unarchive`,
+        {},
+      );
+      await waitFor(
+        "the turn the notice opened to end",
+        () => completedTurns(harness, thread.id).length === 2,
+        SLOW,
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      expect(providerInputs(thread.id)).toEqual([
+        expect.stringContaining("kept for later"),
+      ]);
+    }, 120_000);
+
+    it("settles a retained background script before editing a later message", async () => {
+      const { id } = await createServerPlacedThread(
+        harness,
+        BB_HARNESS_PROVIDER_ID,
+        scriptLine([AT_ONCE, "await tools.wait({seconds:60});"].join("\n")),
+      );
+      await waitForStatus(harness, id, "idle", SLOW);
+      const task = await waitFor(
+        "the background script",
+        async () => (await tasksOf(id))[0],
+        SLOW,
+      );
+      await send(harness, id, "replace this");
+      await waitForStatus(harness, id, "idle", SLOW);
+      await api(harness, "POST", `/threads/${id}/edit-message`, {
+        operationId: "edit-after-script",
+        input: textInput("replacement"),
+      });
+      await waitForStatus(harness, id, "idle", SLOW);
+      expect(await tasksOf(id)).toEqual([]);
+      expect(taskRows(id, "item/backgroundTask/completed")).toMatchObject([
+        { itemId: task.itemId, data: { item: { taskStatus: "stopped" } } },
+      ]);
+      expect(completedTurns(harness, id)).toEqual(["completed", "completed"]);
+    }, 60_000);
+
     it("goes on when the person stops the thread's turn, which is not the script's", async () => {
       const code = [
         AT_ONCE,
@@ -297,6 +372,78 @@ describe.skipIf(process.platform === "win32")(
       expect((await readFile(log, "utf8")).trim()).toBe("done");
       const [ended] = taskRows(thread.id, "item/backgroundTask/completed");
       expect(ended?.data.item).toMatchObject({ taskStatus: "completed" });
+    }, 120_000);
+
+    it("records to its end the turn a script's end opens after a stop, when a message joins it", async () => {
+      setSeam({
+        echo: {
+          answer: ({ messages }) => {
+            const last = messages.at(-1);
+            return last?.role === "user" &&
+              JSON.stringify(last.content).includes("[bb background script")
+              ? {
+                  toolCall: {
+                    name: "codemode",
+                    arguments: {
+                      code: `await tools.wait({ seconds: 4 }); return "looked into it";`,
+                    },
+                  },
+                }
+              : undefined;
+          },
+        },
+      });
+      const thread = await createServerPlacedThread(
+        harness,
+        BB_HARNESS_PROVIDER_ID,
+        [
+          scriptLine(
+            `${AT_ONCE}\nawait tools.wait({ seconds: 3 });\nreturn "ended";`,
+          ),
+          scriptLine(`await tools.wait({ seconds: 60 });`),
+        ].join("\n"),
+      );
+      await waitFor(
+        "the turn to go on beside its background script",
+        async () =>
+          (await tasksOf(thread.id)).length === 1 &&
+          taskRows(thread.id, "item/started").filter(
+            (row) => (row.data.item as { tool?: string }).tool === "codemode",
+          ).length === 2,
+        SLOW,
+      );
+      await api<unknown>(harness, "POST", `/threads/${thread.id}/stop`, {});
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      const opened = await waitFor(
+        "the end of the script to open a turn that works",
+        () => {
+          const turnId = taskRows(thread.id, "turn/started")[1]?.turnId;
+          return taskRows(thread.id, "item/started").find(
+            (row) =>
+              row.turnId === turnId &&
+              (row.data.item as { tool?: string }).tool === "codemode",
+          )?.turnId;
+        },
+        SLOW,
+      );
+      await send(harness, thread.id, "carry on");
+
+      await waitFor(
+        "the turn to end",
+        () => completedTurns(harness, thread.id).length === 2,
+        SLOW,
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+      expect(completedTurns(harness, thread.id)).toEqual([
+        "interrupted",
+        "completed",
+      ]);
+      expect(taskRows(thread.id, "turn/started")).toHaveLength(2);
+      expect(
+        taskRows(thread.id, "turn/input/accepted").map((row) => row.turnId),
+      ).toContain(opened);
+      expect(taskRows(thread.id, "client/turn/rejected")).toEqual([]);
+      expect(lastAnswer(harness, thread.id)).toBe("echo: carry on");
     }, 120_000);
   },
 );

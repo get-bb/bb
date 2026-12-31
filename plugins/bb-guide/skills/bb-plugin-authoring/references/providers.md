@@ -7,6 +7,11 @@ run on a **provider bridge** the plugin ships. The working reference is
 `examples/plugins/echo-provider` — declaration, bridge, and conformance test
 in one small package.
 
+If the plugin links existing conversations rather than starting new ones from
+the picker, register it with `visibility: "linked"` (`experimental_visibility`
+in the V1 example below). Explicit provider IDs still resolve. Verify the
+binding at thread start: discovery is not access control.
+
 The contract lives in two documents in the bb repository (see
 distribution.md for getting a checkout): `docs/provider-plugin-api.md` (the
 declaration fields and their limits, handshake, vocabulary, presentation,
@@ -78,7 +83,7 @@ is never mistaken for a selection.
 host glyph (`"Zap"`) or a plugin-relative SVG path (`"./icons/echo.svg"`) —
 plus one `bb.branding.icon` itself refuses: one of the plugin's declared
 icons by its namespaced glyph (`"<pluginId>/<name>"`, an entry of
-`bb.branding.experimental_icons`; the plugin id must be this plugin's and
+`bb.branding.icons`; the plugin id must be this plugin's and
 the name declared, else the plugin fails to load). A path-shaped SVG is
 served as declared behind `nosniff` and a `default-src 'none'` CSP; it is
 not in the manifest, so `bb plugin build` cannot check it — keep it free of
@@ -87,7 +92,42 @@ served to clients as a `logoUrl` and drawn as a `currentColor` mask, so a
 monochrome mark follows the bb theme (and the declared `strings.iconTint`)
 with no frontend bundle; a full-colour logo renders as a silhouette. A glyph
 name carries no bytes, so there is no `logoUrl` and clients draw the glyph
-from the shared icon set. For custom inline React, register
+from the shared icon set.
+
+With `@get-bb/plugin` and bb SDK 0.6.356 or later, inject `Shell` in the app
+and use `ctx.shell.agentPresentation.add({ providerId, icon, threadHeader, activity: "compact" })`
+for an agent. Both `threadHeader` and `activity` are optional. Compact activity
+folds reasoning and tools, leaving messages alone. For an icon alone, use
+`ctx.shell.providerIcon.add({ providerKind, providerId, icon })`. Register only
+one of the two for the same agent.
+
+With `@get-bb/plugin` 1.0.0-rc.16 and SDK 0.6.360, pass
+`message: ChatMessage` to `agentPresentation.add` to render assistant replies
+and provider inputs presented as user messages. bb never passes locally
+authored prompts to the renderer. For transient content like a typing
+indicator, `timelineFooter` receives the thread ID after the messages.
+
+With `@get-bb/plugin` 1.0.0-rc.17 and SDK 0.6.361, `activity: "hidden"`
+omits routine reasoning, tools and the native working indicator. Use
+`completedTurnDisplay: "flat"` so the app can distinguish individual rows.
+Messages, failures, notices and requests for input stay visible. This changes
+presentation, not stored history or permissions. The footer receives
+`{ threadId, working }`: use `working` for bb's normal in-progress state and
+the provider's own state for remote typing or quiet background turns.
+
+In a component typed with `AgentMessageProps` from `@get-bb/plugin/ui`,
+use `threadId` and `messageSeq` to look up provider data. Return
+`<Original />` for bb’s normal message or `<Original>{body}</Original>`
+to replace the body while keeping the native layout and actions. For
+a custom layout, render `content` (native Markdown and attachments)
+and `actions` (native controls and metadata, with time in the menu).
+Use `message`, `previousMessage` and `nextMessage` for layout. Each has an
+`id`, `role` and millisecond `createdAt`; a missing neighbor is null. Neighbors
+follow the loaded conversation across work rows and turn boundaries. Don't
+render the message body from scratch. The host keeps the native layout on a
+render error and for generated messages and controls.
+
+For custom inline React on V1, register
 `app.slots.experimental_providerIcon({ providerKind, providerId, icon })`
 from an `app.tsx`:
 
@@ -146,15 +186,20 @@ the selected host against its authenticated `BB_SERVER_URL`, which is the
 right form for a server route that must work from enrolled machines.
 
 Contributions override the host shell environment. If multiple plugins return
-the same name, the earlier registration wins and BB logs the conflict. A
-resolver that throws, times out after five seconds, or returns invalid entries
-contributes nothing for that command without blocking other plugins. BB passes
-values to the provider. `provider.env-resolved` timeline events record each
-entry's name, source and reason, and leave the value out. Set
-`recordValue: true` on an entry to record its value too, after any
-`serverPath` expansion; use it only for values that are not secret, such as
-URLs, paths and flags. Shell and core entries never record a value. The
-provider can still print a value in its own output.
+the same name, the earlier registration wins and BB logs the conflict. When a
+resolver throws, returns invalid entries or takes longer than 20 seconds for a
+thread, BB does not start the turn, because the missing entries may select the
+account. The sender gets a retryable error that names the plugin, not the
+cause, which goes to the plugin's log; BB retries queued messages itself. The
+same happens while an enabled plugin that supplied entries before is not
+running. Throw to refuse a turn; return `[]` to leave the machine's own setup
+in use. For a host-scoped request, a resolver that fails or takes longer than
+five seconds contributes nothing. BB passes values to the provider.
+`provider.env-resolved` timeline events record each entry's name, source and
+reason, and leave the value out. Set `recordValue: true` on an entry to record
+its value too, after any `serverPath` expansion; use it only for values that
+are not secret, such as URLs, paths and flags. Shell and core entries never
+record a value. The provider can still print a value in its own output.
 
 When the contributed environment supplies credentials that replace a local
 login, pair the resolver with
@@ -189,7 +234,7 @@ name:
 // host.ts (bb.host)
 import { experimental_defineProviderBridge } from "@get-bb/plugin-sdk/provider-bridge";
 
-export const experimental_providerBridge = experimental_defineProviderBridge({
+export const providerBridge = experimental_defineProviderBridge({
   handleLine(line) {
     /* one JSON-RPC line from the runtime */
   },
@@ -247,7 +292,7 @@ an optional last argument and otherwise use the bridge's own environment). Launc
 declaration for its exact signature.
 
 For an ACP agent, use `@get-bb/plugin-sdk/provider-bridge/acp`. Re-export
-`experimental_acpProviderBridge` as `experimental_providerBridge`. Supply a
+`experimental_acpProviderBridge` as `providerBridge`. Supply a
 validated `acpLaunchSpec` and an ACP dialect in the static bridge options. The
 public ACP entrypoint includes the bridge, launch schema, agent probe, model
 catalog, tool, and dialect contracts. It ships the `acp` (generic), `grok`,

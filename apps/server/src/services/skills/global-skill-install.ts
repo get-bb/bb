@@ -35,6 +35,7 @@ type InstallGlobalCliSkillsResult = SystemInstallCliSkillsResponse;
 
 type GlobalSkillInstallDeps = Pick<
   AppDeps,
+  | "agentSkills"
   | "config"
   | "db"
   | "hub"

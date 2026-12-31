@@ -1,68 +1,61 @@
 ---
 name: automations
-description: "Schedule or manage recurring and one-shot BB agent or script automations."
+description: "Schedules recurring or one-shot agent prompts and scripts. Use when something should run later, repeat, or watch for a condition, or to change or debug an automation."
 ---
 
 # Automations
 
-An automation is a scheduled task. When due it runs in one of two modes:
+An automation runs one of two things when it is due:
 
-agent Spawn a thread or re-prompt a target thread with a configured prompt.
-script Run a stored server-side script and capture stdout/stderr/exit.
+- **script**: a stored script on the bb server. Use it when code fully decides
+  the output: watchdogs, threshold alerts, health checks, API pollers.
+- **agent**: a prompt, in a new thread or an existing target thread. Use it when
+  the run needs reasoning: summarizing, choosing, drafting, reacting to content.
 
-Use the top-level `bb automation` command. The CLI routes it to this plugin.
+## Create
 
-Pass `--project` explicitly for every automation command. Inside a thread, automations are stamped origin `agent` and record the creating thread automatically. Threads created by automations cannot create automations, and neither can a thread while an automation run is executing in it; once that run finishes, the thread can create automations again.
-
-Personal supports automations with `--project proj_personal`. Use `bb project list --include-personal --json` to include it in discovery; an empty default project list does not mean Personal is unavailable.
-
-Choosing a mode:
-
-Use `script` when the output is fully determined by code: watchdogs, threshold alerts, health checks, heartbeats, and API pollers with a fixed output shape. Scripts run on the bb server. New standard-project scripts use the server-host project source when one exists; Personal and projects without one run in the plugin's shared script storage directory. Existing scripts without a saved policy also run there. Use `--working-directory automation-storage|project|<absolute-server-path>` to select the policy. Script automations do not have an environment field and do not accept environment flags.
-
-Design the script to print nothing when there is nothing to report: an exit-0 run with empty stdout/stderr, or a last non-empty line of `{"wakeAgent": false}`, is recorded as a skipped silent tick. Any other output is captured; non-zero exit or timeout is recorded as a failed run.
-
-Use `agent` when the run needs reasoning: summarize a feed, pick interesting items, draft a human-friendly message, or branch on content.
-
-Creating:
-
-```bash
+```sh
 bb automation create --project <id> --name "..." [schedule flags] [mode flags]
 ```
 
-For creation flags and mode-specific defaults, read
-[references/creation.md](references/creation.md).
+- Always pass `--project`. For the Personal project use `proj_personal`;
+  `bb project list` hides it unless you add `--include-personal`.
+- Read [references/creation.md](references/creation.md) for schedule and mode
+  flags and their defaults.
+- Read [references/script-runtime.md](references/script-runtime.md) before using
+  a script file, depending on injected variables or the working directory, or
+  diagnosing retries, timeouts, and silent runs.
 
-Read `references/script-runtime.md` before you use a script file, depend on
-injected variables, or diagnose retries, timeouts, restarts, and silent runs.
+Make a script print nothing when there is nothing to report. Exit 0 with empty
+output, or with `{"wakeAgent": false}` as the last non-empty line, records a
+silent skipped run. Any other output is captured, and a non-zero exit or timeout
+records a failure.
 
-Managing:
+## Manage
 
-```bash
+```sh
 bb automation list --project <id>
-bb automation list --target-thread <threadId>
-bb automation show <automationId> --project <id>
-bb automation update <automationId> --project <id> [--name <name>] [schedule flags] [partial agent or script flags | complete execution flags]
-bb automation pause <automationId> --project <id>
-bb automation resume <automationId> --project <id>
-bb automation run <automationId> --project <id> [--idempotency-key <key>]
-bb automation runs <automationId> --project <id> [--limit <count>] [--output <runId>]
-bb automation delete <automationId> --project <id> --yes
+bb automation list --target-thread <thread-id>
+bb automation show <automation-id> --project <id>
+bb automation update <automation-id> --project <id> [flags]
+bb automation pause|resume <automation-id> --project <id>
+bb automation run <automation-id> --project <id> [--idempotency-key <key>]
+bb automation runs <automation-id> --project <id> [--limit <count>] [--output <run-id>]
+bb automation delete <automation-id> --project <id> --yes
 ```
 
-`list --target-thread` returns automations in any project that re-prompt that
-thread; the thread's Info tab shows the same list. It does not include
-automations the thread merely created.
+- `list --target-thread` finds automations in any project that re-prompt that
+  thread. It does not list automations the thread merely created.
+- Read [references/updates.md](references/updates.md) before changing what an
+  automation runs, switching its mode, or repairing a damaged record.
 
-For partial updates, mode replacement, execution targets, or damaged records,
-read [references/updates.md](references/updates.md). Every command supports `--json`.
+## Limits
 
-`bb automation <command> --help` prints that command's exact arguments, options,
-accepted values, and rules. Unknown commands, unknown options, and stray
-arguments are rejected rather than ignored, and a failure under `--json` also
-prints a `{"ok":false,"error":{"code","message","hint"}}` envelope on stdout.
-
-For a bb harness thread without an environment, pass `--host <machine>` when
-creating or updating an agent automation with `--new-environment worktree` or
-a path-valued `--environment`; also pass it for `--script-file`. An existing
-environment ID requires no host override.
+- A thread that an automation created cannot create automations. Neither can a
+  thread while an automation run is executing in it.
+- Script automations have no environment and reject environment flags. Choose
+  where they run with `--working-directory`.
+- A bb harness thread has no environment, so name the machine with
+  `--host <machine>` when you pass `--script-file`,
+  `--new-environment worktree`, or a path to `--environment`. An environment ID
+  needs no host.

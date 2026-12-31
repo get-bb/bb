@@ -1,4 +1,5 @@
-import { EventEmitter } from "node:events";
+import { createServer } from "node:http";
+import { EventEmitter, once } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WebSocket as NodeWebSocket } from "ws";
 import {
@@ -24,12 +25,30 @@ describe("tunnel traffic snapshot", () => {
     vi.useRealTimers();
   });
 
-  it("reports in-flight streams, bytes each way, and how long each direction has been quiet", () => {
+  it("reports in-flight streams, bytes each way, and how long each direction has been quiet", async ({
+    onTestFinished,
+  }) => {
+    const origin = createServer();
+    origin.listen(0, "127.0.0.1");
+    await once(origin, "listening");
+    onTestFinished(() => {
+      origin.closeAllConnections();
+      origin.close();
+    });
+    const address = origin.address();
+    if (!address || typeof address === "string")
+      throw new Error("expected TCP");
     const tunnel = new FakeTunnel();
     const session = new TunnelSession({
       tunnel: tunnel as unknown as NodeWebSocket,
       log: { warn: () => {} },
-      resolveOrigin: () => ({ kind: "unregistered" }),
+      resolveOrigin: () => ({
+        kind: "ok",
+        resolved: {
+          origin: `http://127.0.0.1:${address.port}`,
+          publicOrigin: "https://share.example",
+        },
+      }),
     });
     session.start();
     expect(session.snapshot(Date.now())).toEqual({

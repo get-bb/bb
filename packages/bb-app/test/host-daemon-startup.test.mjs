@@ -29,6 +29,7 @@ beforeAll(async () => {
     "bb-provider-bridge-worker.mjs",
     "bb-parcel-watcher-child.mjs",
     "bb-plugin-host-worker.mjs",
+    "bb-folder-walk-worker.mjs",
   ]) {
     await writeFile(join(bundleDir, name), "");
   }

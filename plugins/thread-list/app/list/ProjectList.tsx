@@ -5,6 +5,7 @@ import {
   ThreadListVisibilityMenuItems,
   type ThreadListVisibilityGroup,
 } from "./ThreadListVisibility.js";
+import { ArchivedThreadsSection } from "./ArchivedThreadsSection.js";
 import { SidebarDraftPresenceSync } from "./sidebarDraftPresence.js";
 import {
   memo,
@@ -20,10 +21,15 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import type { SidebarThread } from "../model/sidebar-thread.js";
-import { useProviders } from "@get-bb/plugin/experimental-ui";
-import { useSdk } from "@get-bb/plugin/ui";
-import { Composer } from "@get-bb/plugin";
-import { useService } from "@get-bb/plugin/app";
+import type { ProvidersState } from "@get-bb/plugin/ui";
+import {
+  Composer,
+  Hosts,
+  Providers,
+  Threads,
+  ThreadSections,
+} from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import {
   SidebarRenameProvider,
   useSidebarRename,
@@ -132,6 +138,7 @@ export interface ProjectListProps {
 }
 
 interface ProjectListShellProps {
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -368,11 +375,15 @@ function ProjectListNavigationLoadingRow({
   );
 }
 
-export function ProjectListShell({ children }: ProjectListShellProps) {
+export function ProjectListShell({ children, footer }: ProjectListShellProps) {
   return (
     <ThreadRowNavigationProvider>
-      <SidebarStickyStack data-sidebar-sticky-density="compact-actions">
+      <SidebarStickyStack
+        data-sidebar-sticky-density="compact-actions"
+        className="grow"
+      >
         <SidebarGroupContent>{children}</SidebarGroupContent>
+        {footer}
       </SidebarStickyStack>
     </ThreadRowNavigationProvider>
   );
@@ -962,7 +973,7 @@ function MachineSidebarSection({
   canRename: boolean;
   renderActions: MachineModeSectionsProps["renderSectionDisplayOptions"];
 }) {
-  const sdk = useSdk();
+  const hosts = useService(Hosts);
   const rename = useSidebarRename({
     kind: "machine",
     id: hostId,
@@ -970,7 +981,7 @@ function MachineSidebarSection({
     name: props.label,
     label: "Machine name",
     maxLength: 100,
-    onSave: (name) => sdk.hosts.update({ hostId, name }),
+    onSave: (name) => hosts.update(hostId, { name }),
   });
   if (!canRename) return <SortableSidebarSection {...props} />;
   return (
@@ -1293,6 +1304,8 @@ export function MachineModeSections({
   );
 }
 
+const NO_PROVIDERS: ProvidersState["providers"] = [];
+
 function toThreadListStatus(
   status: ReturnType<typeof useSidebarData>["status"],
 ): ThreadListStatus {
@@ -1303,15 +1316,16 @@ function ProjectListComponent({
   activeThreadId,
   onProjectSelect,
 }: ProjectListProps) {
-  const sdk = useSdk();
+  const threadCalls = useService(Threads);
+  const threadSections = useService(ThreadSections);
   const composer = useService(Composer);
-  const { providers } = useProviders();
+  const providers =
+    useObserve(useService(Providers).observe()).data ?? NO_PROVIDERS;
   const {
     status,
     sections,
     projects,
     personalProject,
-    archived,
     page,
     projectNamesById,
   } = useSidebarData();
@@ -1333,9 +1347,8 @@ function ProjectListComponent({
   >(
     (request, callbacks) => {
       setIsPinnedReorderPending(true);
-      void sdk.threads
-        .reorderPinned({
-          threadId: request.itemId,
+      void threadCalls
+        .reorderPinned(request.itemId, {
           previousThreadId: request.previousItemId,
           nextThreadId: request.nextItemId,
         })
@@ -1352,7 +1365,7 @@ function ProjectListComponent({
           callbacks.onSettled();
         });
     },
-    [sdk],
+    [threadCalls],
   );
   const latestComposeTarget = useRef({ composer, onProjectSelect });
   useLayoutEffect(() => {
@@ -1454,7 +1467,7 @@ function ProjectListComponent({
     (name: string) => {
       setSectionCreateErrorMessage(null);
       setIsCreateThreadSectionPending(true);
-      void sdk.threadSections
+      void threadSections
         .create({ name })
         .then((section) => {
           placeCreatedSectionNextToAnchor(section.id);
@@ -1467,7 +1480,7 @@ function ProjectListComponent({
         )
         .finally(() => setIsCreateThreadSectionPending(false));
     },
-    [placeCreatedSectionNextToAnchor, sdk],
+    [placeCreatedSectionNextToAnchor, threadSections],
   );
   const handleRemoveThreadSection = useCallback(
     (section: SidebarSectionDefinition) => {
@@ -1482,8 +1495,8 @@ function ProjectListComponent({
     }
     setIsDeleteThreadSectionPending(true);
     sectionDeleteDialog.onClose();
-    void sdk.threadSections
-      .delete({ id: section.id })
+    void threadSections
+      .delete(section.id)
       .then(() => sectionDeleteDialog.onClose())
       .catch((error: unknown) => {
         toast.error(
@@ -1491,7 +1504,7 @@ function ProjectListComponent({
         );
       })
       .finally(() => setIsDeleteThreadSectionPending(false));
-  }, [sdk, sectionDeleteDialog]);
+  }, [sectionDeleteDialog, threadSections]);
   const handleSectionDeleteDialogOpenChange = useCallback(
     (open: boolean) => {
       if (open) {
@@ -1573,6 +1586,8 @@ function ProjectListComponent({
     comparator: sidebarThreadComparator,
     collapsedThreadIds,
     toggleThreadCollapsed,
+    preferredCollapsedThreadIds,
+    togglePreferredThreadCollapsed,
   } = useReadStatusGrouping({
     threads,
     selectedThreadId,
@@ -1717,7 +1732,18 @@ function ProjectListComponent({
         isCreatingSection: isCreateThreadSectionPending,
       }}
     >
-      <ProjectListShell>
+      <ProjectListShell
+        footer={
+          <ArchivedThreadsSection
+            selectedThreadId={selectedThreadId}
+            collapsedThreadIds={preferredCollapsedThreadIds}
+            collapsedEnvironmentIds={collapsedEnvironmentIds}
+            onProjectSelect={onProjectSelect}
+            onToggleThreadCollapsed={togglePreferredThreadCollapsed}
+            onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
+          />
+        }
+      >
         <SidebarDraftPresenceSync threads={threads} />
         <ActiveSidebarModeSections
           mode={organizationMode}
@@ -1824,32 +1850,6 @@ function ProjectListComponent({
                 ? "Retry loading"
                 : "Load more threads"}
           </Button>
-        )}
-        {archived !== null && (
-          <>
-            {status === "ready" && archived.status !== "ready" && (
-              <div role="status">
-                {archived.status === "error"
-                  ? "Archived threads unavailable"
-                  : "Loading archived threads…"}
-              </div>
-            )}
-            {archived.hasNextPage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={archived.isFetchingNextPage}
-                onClick={() => void archived.fetchNextPage()}
-                aria-label="Load more archived threads"
-              >
-                {archived.isFetchingNextPage
-                  ? "Loading…"
-                  : archived.isFetchNextPageError
-                    ? "Retry loading"
-                    : "Show more"}
-              </Button>
-            )}
-          </>
         )}
       </ProjectListShell>
       {sectionCreateDialog}

@@ -1,22 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   resolveThreadStatus,
-  ThreadActionsContextMenu,
-  ThreadStatusGlyph,
-  useArchiveEnvironmentThreads,
-  usePluginId,
-  useSidebarThreads,
-} from "@get-bb/plugin/experimental-ui";
-import {
-  ThreadTitle,
-  useBbContext,
-  useSidebarThreadDraftIds,
-  useSidebarThreadRowStatuses,
   type SidebarProject,
   type SidebarThread,
   type ThreadListProps,
 } from "@get-bb/plugin/ui";
-import { Composer } from "@get-bb/plugin";
+import {
+  ThreadsView,
+  Workspace as BbWorkspace,
+  Shell,
+  Composer,
+} from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
@@ -149,8 +143,8 @@ function WorkspaceGlyph({
   workspace: Workspace;
   pullRequest: WorkspacePullRequest | undefined;
 }) {
-  const draftIds = useSidebarThreadDraftIds();
-  const rowStatuses = useSidebarThreadRowStatuses();
+  const draftIds = ThreadsView.useDraftIds();
+  const rowStatuses = ThreadsView.useRowStatuses();
   const status = useMemo(() => {
     const others = workspace.threads.filter(
       (thread) => thread.id !== workspace.primary.id,
@@ -170,7 +164,7 @@ function WorkspaceGlyph({
   if (status.isWorking || status.indicator === "waiting-for-input") {
     return (
       <span className="inline-flex size-4 shrink-0 items-center justify-center">
-        <ThreadStatusGlyph
+        <ThreadsView.ThreadStatusGlyph
           indicator={status.indicator}
           rowStatus={status.rowStatus}
           size="compact"
@@ -242,12 +236,12 @@ function WorkspaceRow({
   pullRequest: WorkspacePullRequest | undefined;
   onNavigate(): void;
 }) {
-  const archiveEnvironmentThreads = useArchiveEnvironmentThreads();
+  const threadsView = useService(ThreadsView);
   const [archiving, setArchiving] = useState(false);
   const target = resolveOpenThread(workspace, lastActiveThreadId);
   const chatCount = workspace.chats.length;
   return (
-    <ThreadActionsContextMenu thread={workspace.primary}>
+    <ThreadsView.ThreadActionsContextMenu thread={workspace.primary}>
       <div
         data-conductor-workspace={workspace.key}
         data-active={isActive ? "true" : undefined}
@@ -271,7 +265,7 @@ function WorkspaceRow({
         <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
           <WorkspaceGlyph workspace={workspace} pullRequest={pullRequest} />
           <span className="min-w-0 flex-1 truncate">
-            <ThreadTitle threadId={workspace.primary.id} />
+            <ThreadsView.ThreadTitle threadId={workspace.primary.id} />
           </span>
         </span>
         <span
@@ -307,7 +301,8 @@ function WorkspaceRow({
                   const environmentId = workspace.environmentId;
                   if (environmentId === null || archiving) return;
                   setArchiving(true);
-                  void archiveEnvironmentThreads(environmentId)
+                  void threadsView
+                    .requestArchiveEnvironment(environmentId)
                     .catch(() => undefined)
                     .finally(() => setArchiving(false));
                 }}
@@ -316,7 +311,7 @@ function WorkspaceRow({
           )}
         </span>
       </div>
-    </ThreadActionsContextMenu>
+    </ThreadsView.ThreadActionsContextMenu>
   );
 }
 
@@ -414,14 +409,14 @@ export function WorkspaceSidebar({
   activeProjectId,
   onNavigate,
 }: ThreadListProps) {
-  const state = useSidebarThreads();
+  const state = ThreadsView.useSidebar();
   const model = useMemo(
     () => buildWorkspaceSidebarModel(state.threads, state.projects),
     [state.threads, state.projects],
   );
   const newChatEnvironmentId = openNewChatEnvironmentId(
-    useBbContext().experimental_pluginPanel,
-    usePluginId(),
+    BbWorkspace.usePlace().pluginPanel,
+    Shell.usePluginId(),
   );
   const activeWorkspaceKey =
     activeThreadId === null && newChatEnvironmentId !== null

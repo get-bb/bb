@@ -248,6 +248,30 @@ export interface PluginServerBridgeModelList {
 }
 
 export interface PluginServerBridge {
+  /**
+   * Opt into sent-message editing. Prepare an independent session ending just
+   * before this accepted input. Do not switch the thread yet: bb can still
+   * reject the edit. Only threadResume with the new identity activates it.
+   */
+  prepareMessageEdit?(params: {
+    threadId: string;
+    providerThreadId: string;
+    clientRequestId: ClientTurnRequestId;
+  }): Promise<PluginServerBridgeThreadIdentity>;
+  /**
+   * Opt into forking. Prepare an independent session for the new thread
+   * `threadId` with the source session's history through
+   * `providerCheckpointId`, which this bridge reported on a `turn.boundary`.
+   * Without one, take the history through the last turn that has ended. The
+   * source thread may be working and must not notice. Only threadResume with
+   * the new identity activates the session, at the fork's first turn.
+   */
+  threadFork?(params: {
+    threadId: string;
+    sourceThreadId: string;
+    sourceProviderThreadId: string;
+    providerCheckpointId?: string;
+  }): Promise<PluginServerBridgeThreadIdentity>;
   threadStart(
     params: PluginServerBridgeThreadStartParams,
   ): Promise<PluginServerBridgeThreadIdentity>;

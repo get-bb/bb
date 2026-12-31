@@ -166,6 +166,7 @@ export interface FollowUpComposerProps {
   compactPromptPlaceholder: string;
   promptPlaceholder: string;
   canModifierSubmit: boolean;
+  canModifierSubmitForDraft?: (hasInput: boolean) => boolean;
   steerActiveThreadOnEnter: boolean;
   submitMode: FollowUpSubmitMode;
   threadRuntimeDisplayStatus: ThreadRuntimeDisplayStatus;
@@ -787,10 +788,7 @@ function FollowUpPromptBoxWithComposer({
           icon: composer.submitIcon,
           onStop: onStopRuntime,
           isSubmitting: composer.isFollowUpSubmitting,
-          disabled:
-            !canSubmit ||
-            composer.isFollowUpSubmitting ||
-            (steerOnPrimarySubmit && !composer.canModifierSubmit),
+          disabled: !canSubmit || composer.isFollowUpSubmitting,
           disabledReason: composer.isFollowUpSubmitting
             ? "Submitting..."
             : isLoadingExecutionOptions
@@ -798,7 +796,10 @@ function FollowUpPromptBoxWithComposer({
               : isUnavailable
                 ? "Unavailable"
                 : undefined,
-          onModifierSubmit,
+          onModifierSubmit: composer.onModifierSubmit,
+          canModifierSubmit:
+            composer.canModifierSubmitForDraft ??
+            (() => composer.canModifierSubmit),
           queuesDraft: submitMode.kind === "queue",
           swapSubmitActions: steerOnPrimarySubmit,
           showModifierSubmitAction: submitMode.kind === "queue",

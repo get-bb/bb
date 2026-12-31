@@ -82,12 +82,30 @@ describe("isQueuedMessageSendNowAllowed", () => {
     "allows manual recovery for $waitingOn",
     ({ waitingOn, allowed }) => {
       expect(
-        isQueuedMessageSendNowAllowed({ waitingOn, failureReason: null }),
+        isQueuedMessageSendNowAllowed({
+          waitingOn,
+          failureReason: null,
+          threadStatus: "active",
+        }),
       ).toBe(allowed);
       expect(
         isQueuedMessageSendNowAllowed({
           waitingOn,
           failureReason: "Provider unavailable",
+          threadStatus: "active",
+        }),
+      ).toBe(true);
+    },
+  );
+
+  it.each(["idle", "error"] as const)(
+    "allows a message for the next turn to be sent now on a thread that is %s",
+    (threadStatus) => {
+      expect(
+        isQueuedMessageSendNowAllowed({
+          waitingOn: { kind: "turn-starting" },
+          failureReason: null,
+          threadStatus,
         }),
       ).toBe(true);
     },

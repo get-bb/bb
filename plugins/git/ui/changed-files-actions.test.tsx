@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { renderSlot } from "@get-bb/plugin/testing/app";
+import { renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { useGitRepos } from "./queries.js";
 import { ChangedFilesList, useChangedFileActions } from "./changed-files.js";

@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
-import { experimental_createProcessLifeline } from "@get-bb/plugin/testing";
+import { createProcessLifeline } from "@get-bb/plugin/testing";
 import { startHost } from "@get-bb/plugin/testing/host";
 import { environmentHostProgressSchema } from "bb-environment-provider-host/progress";
 import {
@@ -926,7 +926,7 @@ describe.concurrent("worktree host entry", () => {
     async ({ onTestFinished }) => {
       const { root, sourcePath, dataDir } =
         await createSourceRepository(onTestFinished);
-      const lifeline = await experimental_createProcessLifeline();
+      const lifeline = await createProcessLifeline();
       onTestFinished(() => lifeline.close());
       const hookPath = join(sourcePath, ".git", "hooks", "post-checkout");
       await writeFile(

@@ -432,6 +432,38 @@ describe("timeline CLI rendering snapshots", () => {
     `);
   });
 
+  it.each(["completed", "failed", "interrupted"] as const)(
+    "stops showing an unanswered steer as pending once a later turn is asked for after a turn that %s",
+    (status) => {
+      const event = createTimelineEventFactory({ threadId: "thread-1" });
+      const events = [
+        event.turnStarted({ turnId: "turn-1" }),
+        event.clientTurnRequested({
+          target: { kind: "steer", expectedTurnId: "turn-1" },
+          text: "Steer for the first turn",
+        }),
+        event.turnCompleted({ turnId: "turn-1", status }),
+      ];
+      expect(renderActiveTimeline(events).pendingSteers).toHaveLength(1);
+
+      const later = renderActiveTimeline([
+        ...events,
+        event.clientTurnRequested({
+          target: { kind: "new-turn" },
+          text: "Next turn",
+        }),
+        event.turnStarted({ turnId: "turn-2" }),
+        event.clientTurnRequested({
+          target: { kind: "steer", expectedTurnId: "turn-2" },
+          text: "Steer for the second turn",
+        }),
+      ]);
+      expect(later.pendingSteers).toEqual([
+        expect.objectContaining({ text: "Steer for the second turn" }),
+      ]);
+    },
+  );
+
   it("shows an unacknowledged active-turn steer from the client request", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const timeline = renderActiveTimeline([

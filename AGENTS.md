@@ -16,8 +16,9 @@ Lints, tests and CI enforce most conventions; their failure messages say what to
 
 ## CLI And Plugin API
 
-- Before planning or changing Plugin SDK Next, read [the SDK decisions](docs/plugin-sdk-framework/decisions.md). Flag conflicts for agreement before reversing a decision.
+- Before planning or changing the plugin API (`@get-bb/plugin`), read [its decisions](docs/plugin-sdk-framework/decisions.md). Flag conflicts for agreement before reversing a decision.
 - Every end-user feature must also be usable through the SDK and `bb` CLI; ship them with the UI and document them in the in-CLI guide (`packages/templates/src/templates/bb-guide-*.md`) or the owning plugin's skill.
+- Keep a skill's `SKILL.md` to what most tasks need, and put new detail in the `references/` file it belongs to. The `skill-creator` skill has the rules.
 - A plugin API that performs a core action must be the path core uses for that action: extract core's implementation and route core's controls, shortcuts, and the API through it. If core cannot use the API, it is not ready to ship.
 
 ## Data Access

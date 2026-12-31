@@ -9,7 +9,10 @@ import { COARSE_POINTER_COMPACT_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-poi
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
-import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider";
+import {
+  useAppCommandShortcut,
+  useAppCommandShortcuts,
+} from "@/components/commands/AppCommandProvider";
 import { PluginItemIcon } from "@/components/plugin/PluginIcon";
 import type { PluginPanelActionEntry } from "@/components/plugin/PluginPanelActions";
 import { useSidebarSortable } from "@bb/shared-ui/sortable-motion";
@@ -94,6 +97,14 @@ export function useNewTabActions({
 }: UseNewTabActionsArgs): NewTabAction[] {
   const storedOrder = useAtomValue(newTabActionOrderAtom);
   const terminalShortcut = useAppCommandShortcut("terminal.open");
+  const pluginCommands = useMemo(
+    () =>
+      (pluginActions ?? []).flatMap(({ command }) =>
+        command === undefined ? [] : [command],
+      ),
+    [pluginActions],
+  );
+  const pluginShortcuts = useAppCommandShortcuts(pluginCommands);
   const showOpenBrowser =
     onOpenBrowser !== undefined && isDesktopBrowserAvailable();
 
@@ -133,8 +144,11 @@ export function useNewTabActions({
       label: action.title,
       tooltip: action.tooltip,
       disabled: false,
-      shortcut: null,
-      trailing: null,
+      shortcut:
+        action.command === undefined
+          ? null
+          : (pluginShortcuts.get(action.command) ?? null),
+      trailing: action.trailing ?? null,
       onSelect: action.onSelect,
     });
   }

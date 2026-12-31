@@ -17,6 +17,29 @@ This index lists every command path that the core CLI registers, including alias
 - `bb access list`
 - `bb access revoke`
 
+## people
+
+- `bb people`
+- `bb people list`
+- `bb people me`
+- `bb people invite`
+- `bb people invites`
+- `bb people revoke-invite`
+- `bb people join`
+- `bb people access`
+- `bb people give`
+- `bb people machines`
+- `bb people private`
+- `bb people rename`
+- `bb people remove`
+- `bb people here`
+- `bb people questions`
+- `bb people log`
+- `bb people shared`
+- `bb people say`
+- `bb people share-machine`
+- `bb people share-plugin`
+
 ## settings
 
 - `bb settings`

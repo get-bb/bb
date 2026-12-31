@@ -1,5 +1,5 @@
 import { Mentions, Storage } from "@get-bb/plugin";
-import { Lifecycle } from "@get-bb/plugin/experimental";
+import { PluginUse } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   ANNOTATION_MENTION_PROVIDER_ID,
@@ -11,10 +11,15 @@ import { AgentAnnotations } from "./contract.js";
 const STORAGE_PREFIX = "annotation:";
 
 export default definePlugin({
-  inject: [Lifecycle, Mentions, Storage],
+  inject: [Mentions, Storage],
+  optional: [PluginUse],
   provides: [AgentAnnotations],
   apply(ctx) {
     const { kv } = ctx.storage;
+    let countUse = () => {};
+    ctx.inject([PluginUse], ({ pluginUse }) => {
+      countUse = () => pluginUse.record();
+    });
     ctx.provide(AgentAnnotations, {
       async update({ id, comment }) {
         const record = annotationRecordSchema.parse(
@@ -26,13 +31,14 @@ export default definePlugin({
       async save(annotation) {
         const id = annotation.id;
         await kv.set(`${STORAGE_PREFIX}${id}`, annotation);
-        ctx.lifecycle.recordUse();
+        countUse();
         return { id };
       },
     });
     ctx.mentions.register({
       id: ANNOTATION_MENTION_PROVIDER_ID,
       label: "Browser annotations",
+      access: "everyone",
       search: () => [],
       async resolve(id) {
         const parsed = annotationRecordSchema.safeParse(

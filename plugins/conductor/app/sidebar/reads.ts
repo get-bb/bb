@@ -1,52 +1,11 @@
-import { defineService, state } from "@get-bb/plugin";
-import { useObserveKeys, useService } from "@get-bb/plugin/app";
-import { z } from "zod";
+import { useObserveKeys, useOptionalService } from "@get-bb/plugin/app";
+import { Git } from "@get-bb/plugins/git";
+import {
+  PullRequestStatus,
+  type PullRequest,
+} from "@get-bb/plugins/github-pr-status";
 
 const MAX_KEYS = 200;
-
-const keysInput = z.object({ keys: z.array(z.string().min(1)) });
-
-const changeTotalsSchema = z.looseObject({
-  insertions: z.number(),
-  deletions: z.number(),
-});
-
-const gitStatusRowSchema = z.looseObject({
-  outcome: z.string(),
-  workspace: z
-    .looseObject({
-      allChanges: changeTotalsSchema,
-      branch: z.looseObject({ currentBranch: z.string().nullable() }),
-    })
-    .optional(),
-});
-
-export const Git = defineService("bb--git", {
-  status: state({
-    input: keysInput,
-    output: z.record(z.string(), gitStatusRowSchema),
-  }),
-});
-
-const pullRequestRowSchema = z.looseObject({
-  outcome: z.string(),
-  pullRequest: z
-    .looseObject({
-      number: z.number(),
-      title: z.string(),
-      state: z.string(),
-      url: z.string(),
-      attention: z.string(),
-    })
-    .optional(),
-});
-
-export const PullRequestStatus = defineService("bb--github-pr-status", {
-  pullRequests: state({
-    input: keysInput,
-    output: z.record(z.string(), pullRequestRowSchema),
-  }),
-});
 
 export interface WorkspaceChanges {
   insertions: number;
@@ -54,25 +13,15 @@ export interface WorkspaceChanges {
   branch: string | null;
 }
 
-export type PullRequestState = "open" | "draft" | "merged" | "closed";
-
 export interface WorkspacePullRequest {
   number: number;
   title: string;
   url: string;
-  state: PullRequestState;
+  state: PullRequest["state"];
   needsAttention: boolean;
 }
 
-function toPullRequestState(state: string): PullRequestState {
-  const normalized = state.toLowerCase();
-  if (normalized === "merged") return "merged";
-  if (normalized === "closed") return "closed";
-  if (normalized === "draft") return "draft";
-  return "open";
-}
-
-const ATTENTION_STATES = new Set([
+const ATTENTION_STATES = new Set<PullRequest["attention"]>([
   "checks_failed",
   "changes_requested",
   "conflicts",
@@ -82,10 +31,10 @@ export function useWorkspaceChanges(
   environmentIds: readonly string[],
 ): ReadonlyMap<string, WorkspaceChanges> {
   const keys = environmentIds.slice(0, MAX_KEYS);
-  const { data } = useObserveKeys(useService(Git).status, keys);
+  const { data } = useObserveKeys(useOptionalService(Git)?.status, keys);
   const rows = new Map<string, WorkspaceChanges>();
   for (const [environmentId, row] of Object.entries(data)) {
-    if (row.outcome !== "available" || row.workspace === undefined) continue;
+    if (row.outcome !== "available") continue;
     rows.set(environmentId, {
       insertions: row.workspace.allChanges.insertions,
       deletions: row.workspace.allChanges.deletions,
@@ -100,18 +49,18 @@ export function useWorkspacePullRequests(
 ): ReadonlyMap<string, WorkspacePullRequest> {
   const keys = environmentIds.slice(0, MAX_KEYS);
   const { data } = useObserveKeys(
-    useService(PullRequestStatus).pullRequests,
+    useOptionalService(PullRequestStatus)?.pullRequests,
     keys,
   );
   const rows = new Map<string, WorkspacePullRequest>();
   for (const [environmentId, row] of Object.entries(data)) {
-    if (row.outcome !== "available" || row.pullRequest === undefined) continue;
+    if (row.outcome !== "available") continue;
     const pullRequest = row.pullRequest;
     rows.set(environmentId, {
       number: pullRequest.number,
       title: pullRequest.title,
       url: pullRequest.url,
-      state: toPullRequestState(pullRequest.state),
+      state: pullRequest.state,
       needsAttention: ATTENTION_STATES.has(pullRequest.attention),
     });
   }

@@ -1,6 +1,7 @@
 export { appRealtime } from "./channels.js";
 export { appActions, scopeAppActions } from "./app-actions.js";
 export { createClientRegistry } from "./client-services.js";
+export { parseGraphAppEntry, type GraphAppEntry } from "./graph-app.js";
 export type {
   CollectedAppSlot,
   AppSlotDeclaration,

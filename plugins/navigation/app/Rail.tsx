@@ -1,10 +1,6 @@
 import { forwardRef, type ComponentProps, type ReactNode } from "react";
-import {
-  SidebarNavigationIcon,
-  useSidebarNavigation,
-  useSidebarNavigationSplit,
-  type SidebarNavigationItem,
-} from "@get-bb/plugin/experimental-ui";
+import { Shell } from "@get-bb/plugin";
+import { type SidebarNavigationItem } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ShortcutPill } from "@/components/ui/shortcut-pill";
@@ -69,8 +65,8 @@ const RailButton = forwardRef<HTMLButtonElement, RailButtonProps>(
 RailButton.displayName = "RailButton";
 
 function RailItem({ item }: { item: SidebarNavigationItem }) {
-  const { activeItemId, actions } = useSidebarNavigation();
-  const split = useSidebarNavigationSplit(item.id);
+  const { activeItemId, actions } = Shell.useNavigation();
+  const split = Shell.useNavigationSplit(item.id);
   const label = navigationBadgeAccessibleLabel(item.label, item.badge);
 
   return (
@@ -94,7 +90,10 @@ function RailItem({ item }: { item: SidebarNavigationItem }) {
             })
           }
         >
-          <SidebarNavigationIcon icon={item.icon} className={RAIL_ICON_CLASS} />
+          <Shell.SidebarNavigationIcon
+            icon={item.icon}
+            className={RAIL_ICON_CLASS}
+          />
           {item.badge ? (
             <NavigationBadgeMark
               badge={item.badge}
@@ -113,7 +112,7 @@ function RailItem({ item }: { item: SidebarNavigationItem }) {
 }
 
 export function Rail() {
-  const { items, isHomeActive, actions } = useSidebarNavigation();
+  const { items, isHomeActive, actions } = Shell.useNavigation();
 
   const destinations = items.filter(
     (item) => item.action.kind !== "new-thread",
@@ -177,8 +176,8 @@ export function Rail() {
 }
 
 export function RailNewThreadButton() {
-  const { items, actions, isShortcutModifierHeld } = useSidebarNavigation();
-  const split = useSidebarNavigationSplit(NEW_THREAD_ITEM_ID);
+  const { items, actions, isShortcutModifierHeld } = Shell.useNavigation();
+  const split = Shell.useNavigationSplit(NEW_THREAD_ITEM_ID);
   const item = items.find((candidate) => candidate.id === NEW_THREAD_ITEM_ID);
   if (item === undefined) return null;
   const shortcut = isShortcutModifierHeld ? item.shortcut : null;
@@ -201,7 +200,7 @@ export function RailNewThreadButton() {
         })
       }
     >
-      <SidebarNavigationIcon icon={item.icon} />
+      <Shell.SidebarNavigationIcon icon={item.icon} />
       <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
       {shortcut ? <ShortcutPill shortcut={shortcut} /> : null}
     </Button>

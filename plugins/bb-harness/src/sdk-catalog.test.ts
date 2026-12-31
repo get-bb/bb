@@ -76,6 +76,7 @@ describe("the generated catalog of the bb SDK", () => {
     ).toEqual([
       "callback experimental_access.pairDevice",
       "subscribe experimental_desktopBrowsers.subscribe",
+      "callback experimental_people.joinDevice",
       "binary experimental_server.export",
       "callback plugins.callService",
       "binary projects.attachments.read",

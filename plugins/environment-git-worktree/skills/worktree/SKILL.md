@@ -1,13 +1,9 @@
 ---
 name: worktree
-description: "Inspect or change a project's warm worktree pool, which keeps set-up worktrees ready so new worktree threads on the default base start without waiting."
+description: "Manages warm worktrees, which let new worktree threads start without waiting. Use when they start slowly, or when a thread needs copies of several repositories."
 ---
 
 # Warm worktrees
-
-Use `bb worktree pool status --json` to see which projects keep warm
-worktrees, how many are ready or preparing on each checkout, the default base
-they sit on, and how many threads took one or missed since the server started.
 
 ```sh
 bb worktree pool status [--json]
@@ -15,52 +11,66 @@ bb worktree pool set <project-id> <size> [--host <host-id>] [--json]
 bb worktree pool folders <project-id> [<folder>...] [--host <host-id>] [--json]
 ```
 
-`size` is 0 to 4 per checkout; `0` turns the pool off and deletes its idle
-worktrees. Without `--host` it sets the project's count, which every machine
-with a checkout keeps. With `--host` (an id from `bb host list`) it sets that
-machine's own count, which wins over the project's; the size `project` makes
-the machine follow the project's count again. Status JSON gives each checkout's
-effective `size` and its own `hostSize` (`null` when it follows the project). Resolve the project id with `bb project list`. Only turn a pool on
-when the user asks for it: each warm worktree runs the project's
-`.bb-env-setup.sh` in the background, and it is replaced every eight hours or
-when the default branch is rewritten.
+`status` shows how many worktrees are ready or preparing on each checkout, the
+base they sit on, how many threads took one or missed since the server started,
+and the error of any that failed.
 
-Only new worktree threads on the default base take a warm worktree. bb reads
-the remote's current default base with `git ls-remote` while the title is
-generated (falling back to the last fetched base when the remote can't be
-reached). A warm worktree at that commit starts the thread without setup; one
-behind it is fast-forwarded to that commit and `.bb-env-setup.sh` runs again
-before the thread starts, so the thread always starts on the current base with
-setup run against it. Named bases, existing worktrees and restores build a
-fresh worktree, and so does a thread that finds no usable warm worktree.
+Turn a pool on only when the user asks. Each warm worktree runs the project's
+`.bb-env-setup.sh` in the background, and is replaced every eight hours or when
+the default branch is rewritten.
 
-A worktree thread can also branch the project's other git repositories
-(`bb project folder list <project-id>`). List them in the inputs:
-`bb thread spawn --environment-provider git-worktree --environment-inputs
-'{"branch":{"kind":"default"},"folders":["/abs/folder"]}'`. Each listed folder
-gets its own worktree next to the main one, on the thread's branch and from that
-repository's default branch, and the thread works in that worktree instead of
-the shared folder; folders not listed stay shared. Each new folder worktree
-runs its own `.bb-env-setup.sh` before the main worktree's, in the order
-listed, and its `.bb-env-teardown.sh` after the main one's. Removing the
-environment removes every worktree and the branches bb made.
+## Set the size
 
-`bb worktree pool folders <project-id> <folder>...` makes the project's warm
-worktrees also branch those folders, with every setup finished; list no
-folders to stop. Folders are set per machine, because each machine's
-checkout has its own folder paths: pass `--host <host-id>` when the project
-has checkouts on more than one machine, and list that machine's paths
-(`bb project folder list <project-id> --machine <host-id>`). A warm worktree
-goes only to a new thread that branches
-exactly the same folders, so set the pool's folders to the set threads
-usually pick. Others build fresh worktrees; members with other folders are
-replaced. On handoff, a folder worktree behind its repository's default
-branch is fast-forwarded and its `.bb-env-setup.sh` runs again, then the main
-worktree's; folders that did not move are not set up again.
+`size` is 0 to 4 per checkout. `0` turns the pool off and deletes its idle
+worktrees.
 
-Warm worktrees are ordinary environments held by the Worktree plugin:
-`bb environment list --held-by plugin:environment-git-worktree` lists them, and
-`bb thread spawn --environment <id>` refuses them. A failed one is deleted and
-its error shows in `status`; refills then wait ten minutes. Deleting the project
-or removing the machine removes them like any other environment, and
-disabling or uninstalling the Worktree plugin releases them.
+- Without `--host` it sets the project's count, which every machine follows.
+- With `--host` (an ID from `bb host list`) it sets that machine's own count,
+  which wins. The size `project` makes the machine follow the project again.
+
+In the JSON, `size` is what applies and `hostSize` is the machine's own count,
+or `null` when it follows the project.
+
+## When a thread gets one
+
+Only a new worktree thread on the default base does. bb checks the remote's
+current base first. If the warm worktree is behind, bb fast-forwards it and runs
+`.bb-env-setup.sh` again, so the thread always starts on the current base. Named
+bases, existing worktrees, restores, and threads that find none ready build a
+fresh worktree. When the remote can't be reached, bb uses the last fetched base.
+
+A failed warm worktree is deleted, and the pool waits ten minutes before
+refilling.
+
+## Threads that branch several repositories
+
+A worktree thread can also branch the project's other git folders
+(`bb project folder list <project-id>`):
+
+```sh
+bb thread spawn --environment-provider git-worktree \
+  --environment-inputs '{"branch":{"kind":"default"},"folders":["/abs/folder"]}'
+```
+
+Each listed folder gets its own worktree on the thread's branch, from that
+repository's default branch. Folders you don't list stay shared, so changes
+there affect everyone. Folder `.bb-env-setup.sh` scripts run before the main
+worktree's, in the order listed, and their `.bb-env-teardown.sh` scripts after
+it. Removing the environment removes every worktree and the branches bb made.
+
+To keep such worktrees warm, give the pool the same folders with
+`bb worktree pool folders`; list none to stop. A warm worktree goes only to a
+thread that branches exactly the same folders, so choose the set threads usually
+pick. Folder paths belong to a machine: when the project is checked out on
+several, pass `--host` and use that machine's paths from
+`bb project folder list <project-id> --machine <host-id>`.
+
+At handoff, a folder that is behind is fast-forwarded and set up again, then the
+main worktree is. Folders that didn't move are not set up again.
+
+## Ownership
+
+Warm worktrees are environments held by the Worktree plugin. List them with
+`bb environment list --held-by plugin:environment-git-worktree`. A thread can't
+be started in one with `--environment <id>`. Deleting the project or removing
+the machine removes them; disabling the plugin releases them.

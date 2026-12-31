@@ -1,9 +1,10 @@
-import { Cli, Storage } from "@get-bb/plugin";
 import {
+  Cli,
+  Storage,
+  type Client,
   AiServices,
-  Plugins,
   type AiServiceStatus,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,
@@ -12,18 +13,13 @@ import {
   type ServerContext,
 } from "@get-bb/plugin/server";
 import { Buffer } from "node:buffer";
-import { z } from "zod";
 import {
-  ACCOUNT_PLUGIN_ID,
-  accountFetchMethod,
-  accountFetchOutputSchema,
-  accountStatusMethod,
-  accountStatusSchema,
-  type Account,
+  Account,
   type AccountFetchInput,
-  type AccountFetchOutput,
+  type AccountFetchResult,
   type AccountStatus,
-} from "./account-contract.js";
+} from "bb-plugin-bb-account/contract";
+import { z } from "zod";
 import {
   BbAi,
   usageSchema,
@@ -120,11 +116,13 @@ interface GatewayFailure {
   resetsAt: number | null;
 }
 
-function accountKey(account: Account): string {
+type SignedIn = Extract<AccountStatus, { state: "signed-in" }>;
+
+function accountKey({ account }: SignedIn): string {
   return JSON.stringify([account.baseUrl, account.userId]);
 }
 
-function gatewayFailure(response: AccountFetchOutput): GatewayFailure {
+function gatewayFailure(response: AccountFetchResult): GatewayFailure {
   if (response.status === 401) {
     return { message: SIGN_IN_MESSAGE, resetsAt: null };
   }
@@ -146,8 +144,8 @@ function limitReachedMessage(until: number): string {
   return `Daily limit reached; resets ${formatResetTime(until)} UTC`;
 }
 
-const inject = [Cli, Plugins, Storage] as const;
-const optional = [AiServices] as const;
+const inject = [Cli, Storage] as const;
+const optional = [Account, AiServices] as const;
 const provides = [BbAi] as const;
 export default definePlugin({ inject, optional, provides, apply });
 
@@ -160,14 +158,17 @@ async function apply(
   let enabled = stored.success ? stored.data : true;
   let exhaustion: Exhaustion | null = null;
 
+  let accounts: Client<typeof Account> | null = null;
+  ctx.inject([Account], ({ bbAccount }) => {
+    accounts = bbAccount;
+    return () => {
+      accounts = null;
+    };
+  });
+
   async function accountStatus(): Promise<AccountStatus | null> {
     try {
-      return await ctx.plugins.callRpc({
-        pluginId: ACCOUNT_PLUGIN_ID,
-        method: accountStatusMethod,
-        input: {},
-        outputSchema: accountStatusSchema,
-      });
+      return (await accounts?.status()) ?? null;
     } catch {
       return null;
     }
@@ -175,20 +176,15 @@ async function apply(
 
   async function currentAccountKey(): Promise<string | null> {
     const current = await accountStatus();
-    return current?.signedIn === true ? accountKey(current.account) : null;
+    return current?.state === "signed-in" ? accountKey(current) : null;
   }
 
-  function accountFetch(
-    input: AccountFetchInput,
+  async function accountFetch(
+    input: Omit<AccountFetchInput, "timeoutMs"> & { timeoutMs?: number },
     signal?: AbortSignal,
-  ): Promise<AccountFetchOutput> {
-    return ctx.plugins.callRpc({
-      pluginId: ACCOUNT_PLUGIN_ID,
-      method: accountFetchMethod,
-      input,
-      outputSchema: accountFetchOutputSchema,
-      ...(signal === undefined ? {} : { signal }),
-    });
+  ): Promise<AccountFetchResult> {
+    if (accounts === null) throw new Error(ACCOUNT_DOWN_MESSAGE);
+    return accounts.fetch(input, signal && { signal });
   }
 
   function exhaustedUntil(key: string): number | null {
@@ -199,8 +195,9 @@ async function apply(
   function statusFor(account: AccountStatus | null): AiServiceStatus {
     if (account === null)
       return { ready: false, message: ACCOUNT_DOWN_MESSAGE };
-    if (!account.signedIn) return { ready: false, message: SIGN_IN_MESSAGE };
-    const until = exhaustedUntil(accountKey(account.account));
+    if (account.state !== "signed-in")
+      return { ready: false, message: SIGN_IN_MESSAGE };
+    const until = exhaustedUntil(accountKey(account));
     if (until !== null) {
       return { ready: false, message: limitReachedMessage(until) };
     }
@@ -221,8 +218,8 @@ async function apply(
     if (!enabled) throw new Error(BB_CLOUD_OFF_MESSAGE);
     const account = await accountStatus();
     if (account === null) throw new Error(ACCOUNT_DOWN_MESSAGE);
-    if (!account.signedIn) throw new Error(SIGN_IN_MESSAGE);
-    const key = accountKey(account.account);
+    if (account.state !== "signed-in") throw new Error(SIGN_IN_MESSAGE);
+    const key = accountKey(account);
     const until = exhaustedUntil(key);
     if (until !== null) throw new Error(limitReachedMessage(until));
     const payload = await body();
@@ -307,7 +304,7 @@ async function apply(
     const account = await accountStatus();
     let usageView: BbAiUsage | null = null;
     let usageError: string | null = null;
-    if (enabled && account?.signedIn === true) {
+    if (enabled && account?.state === "signed-in") {
       try {
         usageView = await usage();
       } catch (error) {
@@ -319,7 +316,7 @@ async function apply(
       account:
         account === null
           ? { state: "unavailable" }
-          : account.signedIn
+          : account.state === "signed-in"
             ? {
                 state: "signed-in",
                 githubLogin: account.account.githubLogin,
@@ -433,7 +430,7 @@ async function apply(
           options: { json: JSON_OPTION },
           async run(input) {
             const account = await accountStatus();
-            if (account?.signedIn !== true) {
+            if (account?.state !== "signed-in") {
               throw new CliError("Not signed in to a bb account", {
                 code: "signed_out",
                 hint: "Run `bb account login`.",

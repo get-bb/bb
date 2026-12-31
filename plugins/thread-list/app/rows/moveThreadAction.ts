@@ -3,15 +3,13 @@ import { useAtomValue } from "jotai";
 import { toast } from "sonner";
 import {
   THREAD_ACTION_GROUPS,
-  useSidebarThreads,
-} from "@get-bb/plugin/experimental-ui";
-import {
-  useSdk,
   type ThreadAction,
   type ThreadActionBulkItemInput,
   type ThreadActionItemInput,
   type ThreadActionTarget,
 } from "@get-bb/plugin/ui";
+import { ThreadsView, Threads, type Client } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import {
   buildSidebarEntitySectionId,
   normalizeSidebarSectionOrder,
@@ -31,14 +29,14 @@ const THREADS_CHOICE_ID = "threads";
 const ANCESTORS_BATCH_SIZE = 200;
 
 async function selectedRoots(
-  sdk: ReturnType<typeof useSdk>,
+  service: Client<typeof Threads, "app">,
   threads: readonly ThreadActionTarget[],
 ): Promise<ThreadActionTarget[]> {
   const threadIds = threads.map((thread) => thread.id);
   const selected = new Set(threadIds);
   const ancestorIds = new Map<string, readonly string[]>();
   for (let index = 0; index < threadIds.length; index += ANCESTORS_BATCH_SIZE) {
-    const { threads: rows } = await sdk.threads.experimental_listAncestors({
+    const { threads: rows } = await service.relationships.ancestors({
       threadIds: threadIds.slice(index, index + ANCESTORS_BATCH_SIZE),
     });
     for (const row of rows) ancestorIds.set(row.threadId, row.ancestorIds);
@@ -59,7 +57,7 @@ export function useMoveDestinations():
   usePreferencesSync();
   const mode = useAtomValue(sidebarOrganizationModeAtom);
   const storedOrder = useAtomValue(sidebarManualSectionOrderAtom);
-  const { sections } = useSidebarThreads();
+  const { sections } = ThreadsView.useSidebar();
   const destinations =
     mode === "chronological"
       ? normalizeSidebarSectionOrder({
@@ -89,21 +87,20 @@ export function useMoveDestinations():
 
 function useMoveData() {
   const destinations = useMoveDestinations();
-  const sdk = useSdk();
+  const service = useService(Threads);
   return useMemo(
     () => ({
       destinations,
-      unpin: (threadId: string) => sdk.threads.unpin({ threadId }),
+      unpin: (threadId: string) => service.unpin(threadId),
       move: (threadId: string, sectionId: string | null, detach = false) =>
-        sdk.threads.update({
-          threadId,
+        service.update(threadId, {
           sectionId,
           ...(detach ? { parentThreadId: null } : {}),
         }),
       roots: (threads: readonly ThreadActionTarget[]) =>
-        selectedRoots(sdk, threads),
+        selectedRoots(service, threads),
     }),
-    [destinations, sdk],
+    [destinations, service],
   );
 }
 

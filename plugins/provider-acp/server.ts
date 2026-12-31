@@ -11,7 +11,8 @@ import {
   type ProviderDeclaration,
   type ServerContext,
 } from "@get-bb/plugin/server";
-import type { AcpAgentProbe } from "@get-bb/plugin-sdk/provider-bridge/acp";
+import type { AcpAgentProbe } from "@get-bb/plugin/provider-bridge/acp";
+import { UsageSources } from "@get-bb/plugins/provider-usage";
 import { z } from "zod";
 import { type AcpAgentDefinition } from "./src/agents.js";
 import { resolveConfiguredAcpAgents } from "./src/configured-agents.js";
@@ -47,6 +48,7 @@ const inject = [
   Storage,
   Threads,
 ] as const;
+const optional = [UsageSources] as const;
 const provides = [AcpRegistry, UsageSource] as const;
 const settings = {
   customAgents: {
@@ -79,17 +81,22 @@ const settings = {
   },
 } as const;
 
-export default definePlugin({ inject, provides, settings, apply });
+export default definePlugin({ inject, optional, provides, settings, apply });
 
 async function apply(
   ctx: ServerContext<
     typeof inject,
     typeof provides,
-    readonly [],
+    typeof optional,
     typeof settings
   >,
 ): Promise<void> {
-  ctx.provide(UsageSource, createUsageSource(ctx));
+  const usage = createUsageSource(ctx);
+  ctx.provide(UsageSource, usage);
+  ctx.inject([UsageSources], (child) => {
+    child.on("bb--provider-usage/list", usage.listResources);
+    child.on("bb--provider-usage/read", usage.getResource);
+  });
   ctx.provide(
     AcpRegistry,
     registerAcpRegistry({

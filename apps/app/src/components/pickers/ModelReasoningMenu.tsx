@@ -50,7 +50,6 @@ import {
   ModelLoadErrorMessage,
 } from "./model-load-error-message";
 import type { ModelNavRow, MoreModelsOpenedBy } from "./ModelReasoningPicker";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { ReasoningSlider, reasoningSliderChoices } from "./ReasoningSlider";
 import { ReasoningPage, ReasoningRow } from "./ReasoningSelector";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
@@ -154,16 +153,13 @@ export function ModelReasoningMenu({
     ? serviceTierValue
     : DEFAULT_SERVICE_TIER;
 
-  const sliderEnabled =
-    useSystemConfig().data?.experiments?.reasoningSlider === true;
-  const slider =
-    sliderEnabled && showReasoningSection
-      ? reasoningSliderChoices(
-          reasoningOptions,
-          reasoningValue,
-          provider?.reasoningLevels,
-        )
-      : null;
+  const slider = showReasoningSection
+    ? reasoningSliderChoices(
+        reasoningOptions,
+        reasoningValue,
+        provider?.reasoningLevels,
+      )
+    : null;
   const reasoningTrigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useLayoutEffect(() => {

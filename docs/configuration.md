@@ -305,6 +305,7 @@ for the command surface.
 | `managedBranchPrefix`                                                                          | `bb/`                               | Settings → General → New branch prefix. Prefix for branches bb creates for worktrees and new checkout branches (`bb/fix-login-flow-thr_ab12cd34ef`); empty for none. At most 64 characters and must start a valid git branch name (no space or leading `-`). Existing branches and worktrees keep their names.                                                                                                                                                                                                                                 |
 | `providerOrder`                                                                                | `[]`                                | Settings → Providers (move a provider up or down). JSON list of provider ids that lead the picker, such as `'["claude-code","codex"]'`; unlisted ids follow in plugin install order and unknown ids are ignored.                                                                                                                                                                                                                                                                                                                               |
 | `defaultProviderId`                                                                            | `null`                              | Settings → Providers. Provider for new threads when neither caller nor project chose one; `null` means the first available provider in picker order.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `mutedMcpSignIns`                                                                              | `[]`                                | Settings → Providers → Muted sign-in notices, and Don't remind me again on the notice. JSON list of `{"providerId","server"}`; bb drops the "needs you to sign in again" notice for those MCP servers in every thread, until the entry is removed.                                                                                                                                                                                                                                                                                             |
 | `telemetryEnabled`                                                                             | `true`                              | Settings → General → Privacy & diagnostics → Share anonymous usage data. Takes effect immediately; `BB_TELEMETRY=false` overrides it.                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `earlyAdopter`                                                                                 | `false`                             | Settings → Experiments → Become an early adopter. Turns on experiments marked Early adopter unless you set them yourself; see [Experiments](#experiments).                                                                                                                                                                                                                                                                                                                                                                                     |
 | `machineServerUrl`, `serverAccessOrder`, `localNetworkEnabled`, `machineGitCredentialsEnabled` | See [Multi-machine](#multi-machine) | Machine access and credential forwarding.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -322,7 +323,8 @@ the terminal and pastes the primary selection independently of this setting.
 Unsupported browsers never substitute unrelated regular clipboard contents.
 
 Older clients that omit `keepHistoryAfterContextClear`,
-`summarizeShellCommands`, or `earlyAdopter` preserve the saved value. The
+`summarizeShellCommands`, `earlyAdopter`, or `mutedMcpSignIns` preserve the
+saved value. The
 former Show Git changes and Commit button switch is now
 [plugin settings](#git-and-github-pr-status-plugins), and the general-settings
 API rejects an update that still sends `showGitChanges`. For older SDK callers, the
@@ -1066,6 +1068,7 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `composer.provider`                   | Plugin key or `__automatic__` (default): the composer that draws the input box                                                                                                                                |
 | `diff.provider`                       | Plugin key, `__builtin__` (bb's diff), or `__automatic__` (default)                                                                                                                                           |
 | `sourceCode.provider`                 | Plugin key, `__builtin__` (bb's source viewer), or `__automatic__` (default)                                                                                                                                  |
+| `terminal.provider`                   | Plugin key or `__automatic__` (default): the plugin that draws terminals                                                                                                                                      |
 | `threadHeader.titleProvider`          | Plugin key, `__builtin__` (bb's thread title), or `__automatic__` (default)                                                                                                                                   |
 | `threadRail.outlineProvider`          | Plugin key, `__builtin__` (bb's thread outline), or `__automatic__` (default)                                                                                                                                 |
 | `fileOpener.byExtension`              | JSON map of extension to plugin key or `__builtin__` (bb's preview), such as `{"md":"simple-notes/docs"}`; a missing extension is Automatic                                                                   |
@@ -1083,7 +1086,8 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `threadContextCard.collapsedSections` | Folded thread context card sections (`<pluginId>/<sectionId>`, or `bb--core/<sectionId>` for bb's own); sections start open and the list is shared by every thread                                            |
 | `infoPanel.collapsedSections`         | Collapsed thread Info panel sections as `<pluginId>/<sectionId>`, such as `bb--core/forks` or `bb--git/commits`; legacy bare ids still resolve                                                                |
 
-A legacy `__builtin__` thread list selection resolves to the bundled plugin.
+A legacy `__builtin__` thread list or terminal selection resolves to the bundled
+plugin.
 
 The provider keys above pick which plugin draws a surface only one plugin can
 draw, with one rule for every slot and every map key, bb's bundled plugins
@@ -1264,8 +1268,9 @@ The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
 (currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
-`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, and `mcpGateway`) turn on, and the rest stay off. An experiment you set yourself keeps your value
-either way.
+`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, `sidebarPagination`,
+and `storedTimeline`) turn on, and the rest stay off. An
+experiment you set yourself keeps your value either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
 
@@ -1321,12 +1326,22 @@ either way.
   behind a running turn or steered in as `steerActiveThreadOnEnter` decides,
   with bb's model picker when the threads share a provider. It gates only the menu entry; the plugin's
   `bb bulk-reply send` command works either way.
-- `mcpGateway` (on for early adopters) turns on the MCP connections plugin. Connect an MCP server to
-  bb once with `bb mcp-gateway add <url>`, and its tools can be listed and
-  called from any thread with `bb mcp-gateway tools` and `bb mcp-gateway call`.
-  Header values such as API keys are stored encrypted on the server and are
-  never returned. While it is off, the plugin registers nothing: no
-  `bb mcp-gateway` command and no MCP address; stored connections are kept.
+- `storedTimeline` (on for early adopters) keeps each thread's timeline rows in
+  the server's database, and in memory until nobody has read the thread for ten
+  minutes, instead of rebuilding them from the thread's events. The rows are a
+  copy that can be made again: when the setting that shaped them, the thread's
+  history or bb's own row format changes, bb makes them again from the events.
+  Each time a thread settles, bb compares the kept rows of its latest page with
+  rebuilt ones; if they differ it logs `A kept thread timeline is wrong` with
+  the thread and the field, and rebuilds that thread's timeline as before until
+  the next restart. While it is off, timelines are rebuilt as before and kept
+  rows are removed in the background.
+- `sharing` lets the owner invite other people to this bb with a link and choose
+  what each of them can see and do (Viewer, Editor or Admin on a thread, a project
+  or the whole bb). It needs Require sign-in, which can't be turned off while other
+  people use the bb. While the experiment is off, only the owner can use the bb: other
+  people's requests answer 401 `sharing_off`, and their roles are kept. See
+  `bb guide people`.
 - `bbHarness` (on for early adopters) turns on the bb harness plugin: an
   agent that runs inside the bb server and reaches machines only through its
   tools, so a thread needs no project, environment or machine. While it is
@@ -1335,6 +1350,13 @@ either way.
   change takes effect at once, with no restart: bb reloads the plugin, which
   stops a bb harness turn that is running. With it off, an existing bb harness
   thread can be read but not continued until it is turned on again.
+- `dots` lets the owner link ChatGPT Dots in Settings → Plugins → Dots.
+  Off by default. Turning it off stops synchronization and keeps stored threads.
+- `bots` adds Bot to the model picker on a personal, single-user bb. It
+  requires `bbHarness` and is off by default even for early adopters. Turning
+  either experiment off stops new check-ins and leaves existing Bot threads
+  readable. Profiles and schedules are kept; overdue checks can run when
+  both experiments are on again.
 
 ## Thread Timeline Window
 
@@ -1657,7 +1679,7 @@ row's Customize actions, or `bb thread-list prefs get|set|reset <key>`
 | `sortDirection`       | `default`                         | `default`, `ascending`, or `descending`                                                                                                     |
 | `sectionOrder`        | `["pinned","projects","threads"]` | Top-level order by project; `manualSectionOrder` and `machineSectionOrder` cover the other modes                                            |
 | `hiddenGroups`        | `[]`                              | Groups moved into More: `threads`, `project:<id>`, `section:<id>`, `machine:<hostId>` (`machine:no-machine`); `set` replaces the whole list |
-| `threadLifecycles`    | `["active"]`                      | `["active"]`, `["archived"]`, or both; empty and duplicate values are rejected                                                              |
+| `showArchived`        | `false`                           | `true` opens the Archived section at the end of the list, most recently archived first                                                      |
 | `rowActions`          | `["bb--core/archive"]`            | Up to three thread action keys in display order; see below                                                                                  |
 | `showProviderIcons`   | `false`                           | Shows the provider icon before each thread title                                                                                            |
 | `showRowMetadata`     | `false`                           | Shows plugins' metadata on a line under each thread title                                                                                   |
@@ -1757,6 +1779,15 @@ without `BB_APP_URL`. See the `tailscale` skill.
 | Variable           | Effect                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------- |
 | `BB_TAILSCALE_CLI` | Path of the `tailscale` binary to run instead of the platform's standard install path. |
+
+### MCP connections
+
+The bundled MCP connections plugin is off by default; enable it in
+Settings → Installed plugins or with `bb plugin enable bb--mcp-gateway`. It connects bb to
+MCP servers and gives their tools to agents in every thread. Header values such
+as API keys are stored encrypted on the server and are never returned.
+Disabling the plugin removes its tools and commands and keeps the stored
+connections. See the `mcp-gateway` skill.
 
 ### MCP server
 

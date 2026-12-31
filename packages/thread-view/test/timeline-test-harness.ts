@@ -1,4 +1,5 @@
 import { buildPendingSteerMessagesFromEvents } from "../src/build-thread-timeline.js";
+import { expectProjectorMatchesFullBuild } from "./projector-equivalence.js";
 import { assertTimelineSourceOwnership } from "./timeline-source-ownership.js";
 import {
   buildThreadEvent,
@@ -1631,6 +1632,11 @@ export function renderTimelineFixture(
     },
   });
   const rows = timeline.rows;
+  expectProjectorMatchesFullBuild(decodedEvents, {
+    ...commonProjectionOptions,
+    includeNestedRows,
+    omitSettledDelegationChildRows: false,
+  });
   const ownershipProjection =
     includeNestedRows || args.projectionOptions.turnMessageDetail === "full"
       ? projection

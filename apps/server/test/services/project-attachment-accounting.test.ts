@@ -1,3 +1,4 @@
+import { insertPromptHistoryEntry } from "../helpers/prompt-history.js";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -5,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   acquireProjectAttachmentOwnership,
   claimProjectAttachments,
-  createPromptHistoryEntry,
   deleteQueuedThreadMessage,
   ensureProjectAttachmentBackfill,
   events,
@@ -273,7 +273,7 @@ describe("project attachment accounting", () => {
           parentToolCallId: null,
         },
       ]);
-      createPromptHistoryEntry(h.db, {
+      insertPromptHistoryEntry(h.db, {
         projectId: project.id,
         threadId: thread.id,
         scope: "thread",

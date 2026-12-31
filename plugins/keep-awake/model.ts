@@ -1,4 +1,4 @@
-import type { Client, Observable, StreamSnapshot } from "@get-bb/plugin";
+import type { Client, Observable, Snapshot } from "@get-bb/plugin";
 import type { KeepAwake } from "./configuration.js";
 
 type ConfigurationService = Client<typeof KeepAwake, "app">;
@@ -17,7 +17,7 @@ export type SettingsModel = Observable<State> & {
 };
 
 export function createSettingsModel(
-  source: Observable<StreamSnapshot<ConfigurationView>>,
+  source: Observable<Snapshot<ConfigurationView>>,
   service: Pick<ConfigurationService, "update">,
 ): SettingsModel {
   const listeners = new Set<() => void>();

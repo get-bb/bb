@@ -29,10 +29,10 @@ This page lists the names only. Before calling a method whose arguments you do n
 
 ## What a script cannot call
 
-10 of the 288 methods cannot work from a script. Calling one fails with the reason and what to use instead.
+11 of the 309 methods cannot work from a script. Calling one fails with the reason and what to use instead.
 
 - They subscribe to live events: `experimental_desktopBrowsers.subscribe`, `subscribe`.
-- They need a function as an argument: `experimental_access.pairDevice`, `plugins.callService`.
+- They need a function as an argument: `experimental_access.pairDevice`, `experimental_people.joinDevice`, `plugins.callService`.
 - They take or return file bytes: `experimental_server.export`, `projects.attachments.read`, `projects.attachments.upload`, `system.transcribeVoice`, `threads.experimental_export`, `threads.experimental_import`.
 
 ## environments
@@ -52,6 +52,12 @@ Detail in `references/experimental_access.md`: `createPairing`, `listCredentials
 the browser panes of the desktop app.
 
 Detail in `references/experimental_desktopBrowsers.md`: `acquireControl`, `captureTab`, `closeTab`, `createTab`, `importCookies`, `listImportSources`, `listInstances`, `listTabs`, `openConnection`, `releaseControl`, `revealTab`, ~~`subscribe`~~
+
+## experimental_people
+
+experimental_people.
+
+Detail in `references/experimental_people.md`: `access`, `createInvite`, `join`, ~~`joinDevice`~~, `list`, `listInvites`, `log`, `me`, `presence`, `previewInvite`, `questions`, `remove`, `rename`, `revokeInvite`, `setMachines`, `setPluginAudience`, `setPrivate`, `setRole`, `shared`, `shareMachine`, `writeNote`
 
 ## experimental_promptHistory
 

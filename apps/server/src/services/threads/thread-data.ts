@@ -3,6 +3,7 @@ import {
   findLastRootStoredTurnStarted,
   findStoredEventRow as findStoredEventRowRecord,
   getTurnFinalAgentMessageEventRow,
+  getStoredTurnRequestEventForTurn,
   getLastStoredTurnRequestEvent,
   getLatestThreadErrorEventRow,
   hydrateRetainedEventOutputRows,
@@ -11,7 +12,11 @@ import {
 } from "@bb/db";
 import type { DbConnection, StoredEventRow } from "@bb/db";
 import { toRecord } from "@bb/core-ui";
-import { buildThreadEventRow, parseStoredThreadEvent } from "@bb/domain";
+import {
+  buildThreadEventRow,
+  parseStoredThreadEvent,
+  turnRequestEventDataSchema,
+} from "@bb/domain";
 import { threadScope, turnScope } from "@bb/domain";
 import type {
   ThreadEvent,
@@ -195,6 +200,27 @@ export function getLatestTurnFinalOutput(
   return turn
     ? getTurnFinalOutput(db, { threadId, turnId: turn.turnId })
     : null;
+}
+
+export function latestIdleReply(
+  db: DbConnection,
+  threadId: string,
+): { lastAssistantText: string | null; quiet?: true } {
+  const turn = findLastRootStoredTurnStarted(db, { threadId });
+  if (!turn) return { lastAssistantText: null };
+  const key = { threadId, turnId: turn.turnId };
+  const lastAssistantText = getTurnFinalOutput(db, key);
+  if (lastAssistantText !== null) return { lastAssistantText };
+  const row = getStoredTurnRequestEventForTurn(db, key);
+  if (!row) return { lastAssistantText };
+  const request = turnRequestEventDataSchema.safeParse(
+    parseStoredEventPayload(row),
+  );
+  return request.success &&
+    request.data.input.length > 0 &&
+    request.data.input.every((part) => part.visibility === "agent-only")
+    ? { lastAssistantText, quiet: true }
+    : { lastAssistantText };
 }
 
 interface ListLatestTurnFinalAgentRepliesArgs {

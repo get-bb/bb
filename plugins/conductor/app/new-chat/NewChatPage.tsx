@@ -1,17 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  NewThreadComposer,
-  useSidebarThreads,
-  useActiveComposer,
-} from "@get-bb/plugin/experimental-ui";
-import {
-  ThreadTitle,
-  useSdk,
   type NewThreadRequest,
   type NavPanelProps,
   type SidebarThread,
 } from "@get-bb/plugin/ui";
-import { Navigate } from "@get-bb/plugin";
+import { Composer, ThreadsView, Navigate, Threads } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Icon } from "@/components/ui/icon";
 import { useLastActiveThreads } from "../sidebar/prefs.js";
@@ -34,14 +27,14 @@ function TranscriptChip({
     >
       <Icon name="MessageSquare" className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">
-        <ThreadTitle threadId={chat.id} />
+        <ThreadsView.ThreadTitle threadId={chat.id} />
       </span>
     </button>
   );
 }
 
 function TranscriptChips({ chats }: { chats: readonly SidebarThread[] }) {
-  const composer = useActiveComposer();
+  const composer = Composer.useActive();
   const addTranscript = (chat: SidebarThread) => {
     if (composer === null) return;
     composer.insert([
@@ -68,10 +61,10 @@ function TranscriptChips({ chats }: { chats: readonly SidebarThread[] }) {
 
 export function NewChatPage({ subPath }: NavPanelProps) {
   const environmentId = environmentIdFromSubPath(subPath);
-  const sdk = useSdk();
+  const service = useService(Threads);
   const navigate = useService(Navigate);
   const lastActive = useLastActiveThreads();
-  const { threads, projects } = useSidebarThreads();
+  const { threads, projects } = ThreadsView.useSidebar();
   const [focusRequest, setFocusRequest] = useState(1);
   const defaultEnvironment = useMemo(
     () =>
@@ -82,10 +75,10 @@ export function NewChatPage({ subPath }: NavPanelProps) {
   );
   const submit = useCallback(
     async (request: NewThreadRequest) => {
-      const thread = await sdk.threads.spawn(request);
+      const thread = await service.spawn(request);
       navigate.toThread(thread.id);
     },
-    [navigate, sdk],
+    [navigate, service],
   );
   const workspace = useMemo(
     () =>
@@ -140,7 +133,7 @@ export function NewChatPage({ subPath }: NavPanelProps) {
           )}
         </div>
         <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
-          <NewThreadComposer
+          <Composer.NewThreadComposer
             key={environmentId}
             layout="document"
             draftKey={draftKeyFor(environmentId)}

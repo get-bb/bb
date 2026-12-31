@@ -1,18 +1,18 @@
 import { defineService, hook, method } from "@get-bb/plugin";
-import * as v from "valibot";
+import { z } from "zod";
 
-const id = v.pipe(v.string(), v.minLength(1));
+const id = z.string().min(1);
 
-export const retryAvailabilitySchema = v.variant("kind", [
-  v.object({ kind: v.literal("not-routed") }),
-  v.object({ kind: v.literal("ready") }),
-  v.object({
-    kind: v.literal("blocked"),
-    retryAt: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+export const retryAvailabilitySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("not-routed") }),
+  z.object({ kind: z.literal("ready") }),
+  z.object({
+    kind: z.literal("blocked"),
+    retryAt: z.number().int().nonnegative(),
   }),
-  v.object({
-    kind: v.literal("unavailable"),
-    reason: v.picklist([
+  z.object({
+    kind: z.literal("unavailable"),
+    reason: z.enum([
       "no-enabled-account",
       "authentication",
       "reset-unknown",
@@ -20,29 +20,30 @@ export const retryAvailabilitySchema = v.variant("kind", [
     ]),
   }),
 ]);
-export type RetryAvailability = v.InferOutput<typeof retryAvailabilitySchema>;
+export type RetryAvailability = z.infer<typeof retryAvailabilitySchema>;
 
-export const retryDiagnosticSchema = v.object({
-  requestId: v.string(),
-  observedAt: v.number(),
+export const retryDiagnosticSchema = z.object({
+  requestId: z.string(),
+  observedAt: z.number(),
   availability: retryAvailabilitySchema,
-  decision: v.variant("kind", [
-    v.object({ kind: v.literal("decline"), reason: v.string() }),
-    v.object({
-      kind: v.literal("retry"),
-      reason: v.string(),
-      sendAt: v.number(),
+  decision: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("decline"), reason: z.string() }),
+    z.object({
+      kind: z.literal("retry"),
+      reason: z.string(),
+      sendAt: z.number(),
     }),
   ]),
 });
-export type RetryDiagnostic = v.InferOutput<typeof retryDiagnosticSchema>;
+export type RetryDiagnostic = z.infer<typeof retryDiagnosticSchema>;
 
 export const ProviderRetry = defineService(
   "provider-retry",
   {
     decision: method({
       id,
-      output: v.nullable(retryDiagnosticSchema),
+      access: { thread: "viewer" },
+      output: retryDiagnosticSchema.nullable(),
       description:
         "The last automatic retry decision for a thread, recorded after a scheduled retry is queued. A plugin that re-runs failed work waits for the decision on its failed request before re-running it.",
       alias: { method: "decision.get", id: "threadId", discoverable: true },
@@ -50,18 +51,13 @@ export const ProviderRetry = defineService(
     availability: hook({
       description:
         'A plugin that routes requests to several accounts says when another attempt can run. The first answer other than "not-routed" counts.',
-      input: v.object({ threadId: id, requestId: id }),
+      input: z.object({ threadId: id, requestId: id }),
       output: retryAvailabilitySchema,
     }),
   },
   {
     description:
       "Automatic retries of failed turns, and what was decided for each one.",
-    formerly: {
-      "provider-retry:decisions": {
-        getDecision: "decision",
-        read: "decision.get",
-      },
-    },
+    version: "1.1",
   },
 );

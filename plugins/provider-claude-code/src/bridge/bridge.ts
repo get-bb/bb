@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { experimental_selectedSkillMentions as selectedSkillMentions } from "@get-bb/plugin-sdk/provider-bridge";
+import { selectedSkillMentions } from "@get-bb/plugin/provider-bridge";
 import { ClaudeContextUsageCollector } from "./context-usage.js";
 import { readIsolatedClaudeContextUsage } from "./context-usage-probe.js";
 
@@ -27,19 +27,19 @@ import {
   decodeBridgeJsonRpcResponse,
   runBridgeRequest,
   shouldAutoDenyInteractiveRequest,
-  experimental_buildProviderCliEnv as buildProviderCliEnv,
+  buildProviderCliEnv,
   type BridgeJsonRpcResponse,
   type BridgeToolCallRequest,
   type McpElicitation,
   type UnansweredInteractionCause,
-  experimental_buildMcpElicitationResult as buildMcpElicitationResult,
-  experimental_defineProviderBridge,
-  experimental_mcpElicitationResponseSchema as mcpElicitationResponseSchema,
-  experimental_normalizeMcpElicitation as normalizeMcpElicitation,
-  experimental_unansweredInteractionErrorMessage,
-  experimental_unansweredInteractionWarning,
+  buildMcpElicitationResult,
+  defineProviderBridge,
+  mcpElicitationResponseSchema,
+  normalizeMcpElicitation,
+  unansweredInteractionErrorMessage,
+  unansweredInteractionWarning,
   PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { randomUUID } from "node:crypto";
 import { join as joinPath, resolve as resolvePath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -76,7 +76,7 @@ import { MissingClaudeCliError } from "./missing-cli-error.js";
 import {
   claudeConfigDirectory,
   forkClaudeSession,
-  readClaudeForkBoundary,
+  readClaudeSessionMetadata,
 } from "./session-fork.js";
 import {
   createClaudeCodeBridgeModelListMemo,
@@ -133,6 +133,10 @@ import {
   type ToolCallForwarder,
 } from "./tool-proxy-mcp.js";
 import { buildContributedMcpServers } from "./contributed-mcp-servers.js";
+import {
+  hasMcpServerConnected,
+  rememberMcpServerConnected,
+} from "./mcp-connection-history.js";
 import { BB_BRIDGE_MCP_SERVER_NAME } from "../tool-classification.js";
 import {
   type ClaudeInteractiveResponse,
@@ -426,6 +430,7 @@ function nextInteractiveRequestId(): string {
 let configuredSkillRoots: { id: string; path: string }[] | null = null;
 let skillPluginsRoot: string | null = null;
 let bridgeTempDir: string | null = null;
+let bridgeDataDir: string | null = null;
 
 function assembleSkillPlugins(
   roots: readonly { id: string; path: string }[],
@@ -1704,6 +1709,8 @@ function announceClaudeMcpSignIns(
   threadId: string,
   servers: readonly ClaudeMcpServerState[],
 ): void {
+  const dataDir = bridgeDataDir;
+  if (dataDir === null) return;
   const needingSignIn = threadSession.attachment.mcpServersNeedingSignIn;
   const deltas: ThreadDelta[] = [];
   let pending = false;
@@ -1715,9 +1722,11 @@ function announceClaudeMcpSignIns(
       pending = true;
     } else if (server.status === "connected") {
       needingSignIn.delete(server.name);
+      rememberMcpServerConnected(dataDir, server.name);
     } else if (
       server.status === "needs-auth" &&
-      !needingSignIn.has(server.name)
+      !needingSignIn.has(server.name) &&
+      hasMcpServerConnected(dataDir, server.name)
     ) {
       needingSignIn.add(server.name);
       deltas.push({
@@ -2157,14 +2166,14 @@ function denyWithoutUser(
   cause: UnansweredInteractionCause,
 ): PermissionResult {
   sendThreadDeltas(threadId, [
-    experimental_unansweredInteractionWarning({
+    unansweredInteractionWarning({
       cause,
       answer: { kind: "error" },
     }),
   ]);
   return {
     behavior: "deny",
-    message: experimental_unansweredInteractionErrorMessage(cause),
+    message: unansweredInteractionErrorMessage(cause),
     toolUseID: toolUseId,
   };
 }
@@ -2423,7 +2432,7 @@ function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
             return;
           }
           sendThreadDeltas(threadId, [
-            experimental_unansweredInteractionWarning({
+            unansweredInteractionWarning({
               cause: outcome.cause,
               answer: outcome.cancel
                 ? { kind: "value", value: "cancel" }
@@ -2433,9 +2442,7 @@ function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
           settle(
             outcome.cancel
               ? { action: "cancel" }
-              : new Error(
-                  experimental_unansweredInteractionErrorMessage(outcome.cause),
-                ),
+              : new Error(unansweredInteractionErrorMessage(outcome.cause)),
           );
         },
       });
@@ -2742,6 +2749,7 @@ async function handleRequest(request: ClaudeCodeJsonRpcRequest): Promise<void> {
           ...(await toClaudeSessionParams(request.params)),
           providerThreadId: request.params.providerThreadId,
         }),
+        request.params.providerThreadPrompted,
       );
       break;
     case "thread/fork":
@@ -2873,6 +2881,7 @@ async function handleThreadStart(
 async function handleThreadResume(
   id: string | number,
   params: ThreadResumeParams,
+  providerThreadPrompted: boolean | undefined,
 ): Promise<void> {
   const threadId = params.threadId;
   const requestedProviderThreadId = params.providerThreadId ?? undefined;
@@ -2915,10 +2924,13 @@ async function handleThreadResume(
     return;
   }
 
-  const forkBoundary =
+  const matching =
     existing?.providerThreadId === requestedProviderThreadId
-      ? existing.forkBoundary
-      : await readSessionForkBoundary(params, requestedProviderThreadId);
+      ? existing
+      : undefined;
+  const transcript = matching
+    ? null
+    : await readSessionMetadata(params, requestedProviderThreadId);
   const replaced = threadAttachments.get(threadId);
   if (replaced) {
     const replacedSession = replaced.residentSession;
@@ -2939,23 +2951,23 @@ async function handleThreadResume(
   }
 
   const resumeProviderSession =
-    existing?.providerThreadId !== requestedProviderThreadId ||
-    existing.canResumeProviderSession;
+    matching?.canResumeProviderSession ??
+    (providerThreadPrompted !== false || transcript !== null);
   await attachThreadSession(
     id,
     params,
     requestedProviderThreadId,
     "resume",
-    forkBoundary,
+    matching?.forkBoundary ?? transcript?.forkBoundary ?? null,
     resumeProviderSession,
   );
 }
 
-function readSessionForkBoundary(
+function readSessionMetadata(
   params: SessionConstructionParams,
   providerThreadId: string,
-): Promise<string | null> {
-  return readClaudeForkBoundary(
+) {
+  return readClaudeSessionMetadata(
     claudeConfigDirectory(
       buildSessionEnv(readConfigEnvOverrides(params.config)),
       params.cwd,
@@ -2990,10 +3002,11 @@ async function handleThreadFork(
       sourceSessionId: params.sourceProviderThreadId,
       upToMessageId: params.sourceProviderCheckpointId,
     });
-    forkBoundary = await readSessionForkBoundary(
+    const transcript = await readSessionMetadata(
       params,
       forkedProviderThreadId,
     );
+    forkBoundary = transcript?.forkBoundary ?? null;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     sendError(id, -32000, message);
@@ -3409,10 +3422,11 @@ function shutdownGracefully(message: string): void {
   });
 }
 
-export const experimental_providerBridge = experimental_defineProviderBridge({
+export const providerBridge = defineProviderBridge({
   handleLine,
   start: (context) => {
     bridgeTempDir = context.tempDir;
+    bridgeDataDir = context.dataDir;
   },
   onSigterm: () => {
     shutdownGracefully(

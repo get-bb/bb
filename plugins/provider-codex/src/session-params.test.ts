@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
   PromptInput,
   RuntimePermissionPolicy,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import {
   CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
   buildCodexConfig,
@@ -829,19 +829,22 @@ describe("toCodexServiceTier", () => {
 describe("toCodexDynamicTools", () => {
   it("passes dynamic tool specs through with their input schema intact", () => {
     expect(
-      toCodexDynamicTools([
-        {
-          name: "bb_test_ping",
-          description: "Ping the host",
-          inputSchema: {
-            type: "object",
-            properties: {
-              ping: { type: "boolean" },
+      toCodexDynamicTools(
+        [
+          {
+            name: "bb_test_ping",
+            description: "Ping the host",
+            inputSchema: {
+              type: "object",
+              properties: {
+                ping: { type: "boolean" },
+              },
+              required: ["ping"],
             },
-            required: ["ping"],
           },
-        },
-      ]),
+        ],
+        false,
+      ),
     ).toEqual([
       {
         type: "function",
@@ -856,7 +859,57 @@ describe("toCodexDynamicTools", () => {
         },
       },
     ]);
-    expect(toCodexDynamicTools(undefined)).toBeUndefined();
+    expect(toCodexDynamicTools(undefined, true)).toBeUndefined();
+  });
+
+  const tool = (name: string) => ({
+    name,
+    description: `Runs ${name}`,
+    inputSchema: { type: "object" },
+  });
+  const spec = (name: string) => ({ type: "function", ...tool(name) });
+
+  it("defers tools as one named group and keeps always-listed tools in full", () => {
+    const tools = [
+      tool("bb_first"),
+      { ...tool("bb_ask"), alwaysListed: true as const },
+      tool("bb_second"),
+    ];
+    expect(toCodexDynamicTools(tools, true)).toEqual([
+      spec("bb_ask"),
+      {
+        type: "namespace",
+        name: "bb_plugins",
+        description: "Tools that bb's plugins add: bb_first, bb_second.",
+        tools: [
+          { ...spec("bb_first"), deferLoading: true },
+          { ...spec("bb_second"), deferLoading: true },
+        ],
+      },
+    ]);
+    expect(toCodexDynamicTools(tools, false)).toEqual([
+      spec("bb_first"),
+      spec("bb_ask"),
+      spec("bb_second"),
+    ]);
+    expect(toCodexDynamicTools(tools.slice(1, 2), true)).toEqual([
+      spec("bb_ask"),
+    ]);
+  });
+
+  it("names as many deferred tools as Codex shows and counts the rest", () => {
+    const names = Array.from(
+      { length: 20 },
+      (_, index) => `bb_tool_no_${index}`,
+    );
+    const group = toCodexDynamicTools(names.map(tool), true)?.[0];
+    expect(group?.description.length).toBeLessThanOrEqual(250);
+    expect(group?.description).toMatch(
+      /^Tools that bb's plugins add: bb_tool_no_0, .* and \d+ more\.$/u,
+    );
+    expect(
+      toCodexDynamicTools([tool("x".repeat(400))], true)?.[0]?.description,
+    ).toBe("Tools that bb's plugins add.");
   });
 });
 

@@ -1,5 +1,5 @@
-import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/experimental-ui";
-import { Interactions, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
+import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
+import { Ui, Interactions, Navigate, Shell, ThreadsView } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";
 import { McpAppRow, ownsGatewayTool } from "./src/apps/app-row.js";
@@ -19,7 +19,7 @@ import {
 } from "./src/thread-connections.js";
 
 export default definePlugin({
-  inject: [Interactions, McpGateway, Navigate, Shell, ThreadsView],
+  inject: [Ui, Interactions, McpGateway, Navigate, Shell, ThreadsView],
   apply(ctx) {
     ctx.interactions.render(elicitationCard, { component: McpElicitationForm });
     ctx.interactions.render(signInCard, { component: SignInCard });

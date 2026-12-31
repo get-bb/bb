@@ -6,7 +6,7 @@
   "description": "Let BB control the in-app browser and browsers on connected machines, with inline previews for headless sessions.",
   "engines": {
     "bb": ">=0.41",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Browser Automation",
@@ -21,6 +21,9 @@
       "skills"
     ]
   },
+  "exports": {
+    "./contract": "./contracts.ts"
+  },
   "scripts": {
     "build": "node ../../apps/cli/dist/index.js plugin build",
     "typecheck": "tsrs --noEmit",
@@ -33,6 +36,7 @@
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -45,6 +49,7 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
     "better-sqlite3": "13.0.3",
     "cron-parser": "^5.10.7",
     "hono": "4.13.23",

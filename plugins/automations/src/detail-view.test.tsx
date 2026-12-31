@@ -6,79 +6,85 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   PermissionModePickerProps,
   ProviderModelPickerProps,
-} from "@get-bb/plugin/experimental-ui";
-import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/ui";
+import { installTestPluginRuntime } from "@get-bb/plugin/bb-only/testing/app";
 import type {
   AgentExecutionUpdate,
   AutomationDetailResponse,
 } from "./schemas.js";
 import { AutomationDetailView as AutomationDetailViewBase } from "../detail-view.js";
 
-vi.mock("@get-bb/plugin/experimental-ui", async (importOriginal) => ({
-  ...(await importOriginal()),
-  ProviderModelPicker: ({
-    value,
-    onChange,
-    routing,
-    allowProviderChange,
-    disabled,
-  }: ProviderModelPickerProps) => (
-    <button
-      type="button"
-      data-testid="bb-provider-model-picker"
-      data-routing-kind={routing?.kind ?? "primary"}
-      data-routing-id={
-        routing === undefined
-          ? ""
-          : routing.kind === "host"
-            ? routing.hostId
-            : routing.kind === "environment"
-              ? routing.environmentId
-              : routing.projectId
-      }
-      data-provider-change-allowed={
-        allowProviderChange === false ? "false" : "true"
-      }
-      disabled={disabled}
-      onClick={() =>
-        onChange({
-          providerId: "claude",
-          model: "claude-sonnet-5",
-          reasoningLevel: "high",
-          serviceTier: "fast",
-        })
-      }
-    >
-      {value.providerId === "claude" ? "Claude" : value.providerId} ·{" "}
-      {value.model === "claude-opus-5" ? "Opus 5" : value.model} ·{" "}
-      {value.reasoningLevel}
-    </button>
-  ),
-  PermissionModePicker: ({
-    providerId,
-    value,
-    onChange,
-    routing,
-    disabled,
-  }: PermissionModePickerProps) => (
-    <button
-      type="button"
-      aria-label="Permission mode"
-      data-testid="bb-permission-mode-picker"
-      data-provider-id={providerId}
-      data-routing-kind={routing?.kind ?? "primary"}
-      data-routing-id={routing?.kind === "project" ? routing.projectId : ""}
-      disabled={disabled}
-      onClick={() => onChange(value === "full" ? "auto" : "full")}
-    >
-      {value === "accept-edits"
-        ? "Accept Edits"
-        : value === "auto"
-          ? "Approve for me"
-          : "Full Access"}
-    </button>
-  ),
-}));
+vi.mock("@get-bb/plugin", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@get-bb/plugin")>();
+  return {
+    ...actual,
+    Composer: {
+      ...actual.Composer,
+      ProviderModelPicker: ({
+        value,
+        onChange,
+        routing,
+        allowProviderChange,
+        disabled,
+      }: ProviderModelPickerProps) => (
+        <button
+          type="button"
+          data-testid="bb-provider-model-picker"
+          data-routing-kind={routing?.kind ?? "primary"}
+          data-routing-id={
+            routing === undefined
+              ? ""
+              : routing.kind === "host"
+                ? routing.hostId
+                : routing.kind === "environment"
+                  ? routing.environmentId
+                  : routing.projectId
+          }
+          data-provider-change-allowed={
+            allowProviderChange === false ? "false" : "true"
+          }
+          disabled={disabled}
+          onClick={() =>
+            onChange({
+              providerId: "claude",
+              model: "claude-sonnet-5",
+              reasoningLevel: "high",
+              serviceTier: "fast",
+            })
+          }
+        >
+          {value.providerId === "claude" ? "Claude" : value.providerId} ·{" "}
+          {value.model === "claude-opus-5" ? "Opus 5" : value.model} ·{" "}
+          {value.reasoningLevel}
+        </button>
+      ),
+      PermissionModePicker: ({
+        providerId,
+        value,
+        onChange,
+        routing,
+        disabled,
+      }: PermissionModePickerProps) => (
+        <button
+          type="button"
+          aria-label="Permission mode"
+          data-testid="bb-permission-mode-picker"
+          data-provider-id={providerId}
+          data-routing-kind={routing?.kind ?? "primary"}
+          data-routing-id={routing?.kind === "project" ? routing.projectId : ""}
+          disabled={disabled}
+          onClick={() => onChange(value === "full" ? "auto" : "full")}
+        >
+          {value === "accept-edits"
+            ? "Accept Edits"
+            : value === "auto"
+              ? "Approve for me"
+              : "Full Access"}
+        </button>
+      ),
+    },
+  };
+});
 
 installTestPluginRuntime();
 

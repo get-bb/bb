@@ -1,4 +1,13 @@
-import { Navigate, Shell, ThreadsView, type Live } from "@get-bb/plugin";
+import {
+  Device,
+  Ui,
+  Composer,
+  Workspace,
+  Navigate,
+  Shell,
+  ThreadsView,
+  type Live,
+} from "@get-bb/plugin";
 import {
   definePlugin,
   useObserve,
@@ -6,14 +15,8 @@ import {
   useService,
 } from "@get-bb/plugin/app";
 import {
-  FileLink,
-  copyToClipboard,
-  useAppPanel,
   type FileLinkProps,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import {
-  useComposer,
   type FileOpenerProps,
   type MessageDirectiveProps,
   type NavPanelProps,
@@ -1061,7 +1064,7 @@ function InlineDocument({
   const title =
     (state.loaded ? documentHeading(state.draft) : null) ?? document.title;
   const docs = useService(Docs);
-  const composer = useComposer();
+  const composer = Composer.useCurrent();
   const navigate = useService(Navigate);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
@@ -1086,8 +1089,9 @@ function InlineDocument({
     ((proposal.status === "accepted" && proposal.resolvedSha256 === sha256) ||
       (proposal.status === "rejected" && proposal.baseSha256 === sha256));
   const redo = proposal?.status === "undone" && proposal.baseSha256 === sha256;
+  const device = useService(Device);
   const copy = async () => {
-    if (await copyToClipboard({ text: state.draft })) {
+    if (await device.copyToClipboard({ text: state.draft })) {
       toast.success("Document copied");
     } else {
       toast.error("Could not copy the document");
@@ -1318,7 +1322,7 @@ function InlineDocument({
 
 function DocsDirectiveCard({ attributes }: MessageDirectiveProps) {
   const navigate = useService(Navigate);
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   const document = parseDocumentRef(attributes);
   if (!document) {
     return (
@@ -1407,7 +1411,7 @@ function HtmlPreview({
 function DocumentPicker() {
   const [subPath, setSubPath] = useState("");
   const navigate = useService(Navigate);
-  const panel = useAppPanel();
+  const panel = Workspace.usePanel();
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4">
       <p className="text-sm text-muted-foreground">
@@ -1723,9 +1727,12 @@ function DocsFileOpener({ path: filePath, source }: FileOpenerProps) {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {liveFileTarget === null ? null : (
         <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
-          <FileLink className="min-w-0 flex-1 truncate" target={liveFileTarget}>
+          <Ui.FileLink
+            className="min-w-0 flex-1 truncate"
+            target={liveFileTarget}
+          >
             {filePath}
-          </FileLink>
+          </Ui.FileLink>
           <Button
             type="button"
             size="icon"
@@ -2666,7 +2673,7 @@ function NotesNavigationPanel(props: NavPanelProps) {
 }
 
 export default definePlugin({
-  inject: [Docs, Navigate, Shell, ThreadsView],
+  inject: [Device, Ui, Composer, Workspace, Docs, Navigate, Shell, ThreadsView],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "docs",

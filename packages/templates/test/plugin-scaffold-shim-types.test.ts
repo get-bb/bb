@@ -19,7 +19,6 @@ const execFileAsync = promisify(execFile);
 const repoRoot = resolve(import.meta.dirname, "..", "..", "..");
 const appRoot = join(repoRoot, "apps", "app");
 const pluginSdkRoot = join(repoRoot, "packages", "plugin-sdk");
-const pluginRoot = join(repoRoot, "packages", "plugin");
 
 function workspacePackageRoot(name: string): string {
   for (const base of [appRoot, repoRoot, pluginSdkRoot]) {
@@ -45,7 +44,9 @@ async function installDeclaredDependencies(targetDir: string): Promise<void> {
     const target = join(targetDir, "node_modules", name);
     await mkdir(dirname(target), { recursive: true });
     const source =
-      name === "@get-bb/plugin" ? pluginRoot : workspacePackageRoot(name);
+      name === "@get-bb/plugin-sdk"
+        ? pluginSdkRoot
+        : workspacePackageRoot(name);
     await symlink(source, target, "dir");
   }
 }

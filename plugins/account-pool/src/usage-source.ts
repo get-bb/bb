@@ -1,7 +1,11 @@
-import type { Implementation } from "@get-bb/plugin";
+import type {
+  UsageMeasurement,
+  UsageResourceList,
+} from "bb-plugin-bb--provider-usage/contract";
 import { accountPlan, type AccountSummary } from "./contracts.js";
 import type { AccountPoolHub } from "./hub.js";
-import type { PoolUsage, UsageResource } from "./usage-contract.js";
+
+type UsageResource = UsageResourceList["resources"][number] & UsageMeasurement;
 
 export function usageWindowLabel(
   minutes: number | null,
@@ -36,7 +40,7 @@ async function subscriptionAccounts(
 export function createUsageSource(
   hub: AccountPoolHub,
   now: () => number = () => Date.now(),
-): Implementation<typeof PoolUsage> {
+) {
   return {
     async listResources() {
       const accounts = await subscriptionAccounts(hub);
@@ -53,14 +57,20 @@ export function createUsageSource(
         })),
       };
     },
-    async getResource({ resourceId, refresh }) {
+    async getResource({
+      resourceId,
+      refresh,
+    }: {
+      resourceId: string;
+      refresh: boolean;
+    }): Promise<UsageMeasurement> {
       if (
         !(await subscriptionAccounts(hub)).some(
           (account) => account.id === resourceId,
         )
       )
         throw new Error("Usage resource no longer exists.");
-      await hub.refreshUsage(resourceId, refresh);
+      const outcome = await hub.refreshUsageForAccount(resourceId, refresh);
       const accounts = (await subscriptionAccounts(hub)).filter(
         (account) => account.id === resourceId,
       );
@@ -134,7 +144,6 @@ export function createUsageSource(
               window.utilization !== null &&
               (window.resetAt === null || window.resetAt > currentTime),
           );
-        const checkFailure = hub.usageCheckFailure(account.id);
         const surfaceCheckFailure =
           refresh || account.observedAt === null || !hasCurrentWindow;
         const error =
@@ -142,9 +151,9 @@ export function createUsageSource(
             ? null
             : "Usage could not be collected for this account. Try refreshing usage.") ??
           (surfaceCheckFailure
-            ? checkFailure === "rate-limited"
+            ? outcome === "rate-limited"
               ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
-              : checkFailure === "failed"
+              : outcome === "failed"
                 ? "Couldn’t check usage for this account."
                 : null
             : null) ??

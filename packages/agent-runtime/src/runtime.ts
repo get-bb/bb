@@ -303,26 +303,55 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
   >();
   const turnStartWatchdogThresholdMs =
     options.turnStartWatchdog?.thresholdMs ?? 120_000;
-  const turnStartWatchdogTimer = setInterval(() => {
-    const nowMs = Date.now();
-    for (const [threadId, entry] of pendingTurnStarts) {
-      if (
-        entry.watchdogFired ||
-        nowMs - entry.sinceMs < turnStartWatchdogThresholdMs
-      ) {
-        continue;
+  let turnStartWatchdogTimer: ReturnType<typeof setInterval> | null = null;
+  function syncTurnStartWatchdogTimer(): void {
+    if (pendingTurnStarts.size === 0) {
+      if (turnStartWatchdogTimer !== null) {
+        clearInterval(turnStartWatchdogTimer);
+        turnStartWatchdogTimer = null;
       }
-      entry.watchdogFired = true;
-      options.onEvent({
-        type: "system/error",
-        threadId,
-        scope: { kind: "thread" },
-        code: "provider_turn_start_timeout",
-        message: `The provider accepted a turn but did not start it within ${Math.round(turnStartWatchdogThresholdMs / 1000)}s. The request may be stalled; stopping the thread interrupts it.`,
-      });
+      return;
     }
-  }, options.turnStartWatchdog?.intervalMs ?? 15_000);
-  turnStartWatchdogTimer.unref?.();
+    if (turnStartWatchdogTimer !== null) {
+      return;
+    }
+    turnStartWatchdogTimer = setInterval(() => {
+      const nowMs = Date.now();
+      for (const [threadId, entry] of pendingTurnStarts) {
+        if (
+          entry.watchdogFired ||
+          nowMs - entry.sinceMs < turnStartWatchdogThresholdMs
+        ) {
+          continue;
+        }
+        entry.watchdogFired = true;
+        options.onEvent({
+          type: "system/error",
+          threadId,
+          scope: { kind: "thread" },
+          code: "provider_turn_start_timeout",
+          message: `The provider accepted a turn but did not start it within ${Math.round(turnStartWatchdogThresholdMs / 1000)}s. The request may be stalled; stopping the thread interrupts it.`,
+        });
+      }
+    }, options.turnStartWatchdog?.intervalMs ?? 15_000);
+    turnStartWatchdogTimer.unref?.();
+  }
+  function setPendingTurnStart(
+    threadId: string,
+    entry: { clientRequestId: string; sinceMs: number; watchdogFired: boolean },
+  ): void {
+    pendingTurnStarts.set(threadId, entry);
+    syncTurnStartWatchdogTimer();
+  }
+  function deletePendingTurnStart(threadId: string): void {
+    if (pendingTurnStarts.delete(threadId)) {
+      syncTurnStartWatchdogTimer();
+    }
+  }
+  function clearPendingTurnStarts(): void {
+    pendingTurnStarts.clear();
+    syncTurnStartWatchdogTimer();
+  }
   const threadOperationCounts = new Map<string, number>();
   const stagedThreadRewinds = new Map<string, StagedThreadRewind>();
   const suppressedThreadEventIds = new Set<string>();
@@ -761,7 +790,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     threadsAwaitingBridgeRestart.delete(threadId);
     threadsRetryingBridgeRestartOnIdle.delete(threadId);
     idleProviderSessionSinceMsByThreadId.delete(threadId);
-    pendingTurnStarts.delete(threadId);
+    deletePendingTurnStart(threadId);
     threadGoalState.clearThread(threadId);
     threadRuntimeConfigs.delete(threadId);
   }
@@ -911,20 +940,20 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
           pendingTurnStart.clientRequestId,
         );
       }
-      pendingTurnStarts.delete(event.threadId);
+      deletePendingTurnStart(event.threadId);
       markProviderSessionNotIdle(event.threadId);
       return;
     }
 
     if (event.type === "turn/completed") {
-      pendingTurnStarts.delete(event.threadId);
+      deletePendingTurnStart(event.threadId);
       markHostedProviderSessionIdle(event.threadId);
       resolveTurnWaitersIfSettled(event.threadId);
       return;
     }
 
     if (event.type === "provider/error" && event.willRetry !== true) {
-      pendingTurnStarts.delete(event.threadId);
+      deletePendingTurnStart(event.threadId);
       markHostedProviderSessionIdle(event.threadId);
       resolveTurnWaitersIfSettled(event.threadId);
     }
@@ -2264,7 +2293,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             sinceMs: Date.now(),
             watchdogFired: false,
           };
-          pendingTurnStarts.set(threadId, pendingTurnStart);
+          setPendingTurnStart(threadId, pendingTurnStart);
           markProviderSessionNotIdle(threadId);
           let status: RunTurnResult["status"] = "started";
           try {
@@ -2278,7 +2307,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                   if (pendingTurnStarts.get(threadId) !== pendingTurnStart) {
                     return;
                   }
-                  pendingTurnStarts.delete(threadId);
+                  deletePendingTurnStart(threadId);
                   markHostedProviderSessionIdle(threadId);
                   options.onEvent({
                     type: "system/error",
@@ -2297,7 +2326,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             });
           } catch (error) {
             if (!(error instanceof JsonRpcRequestTimeoutError)) {
-              pendingTurnStarts.delete(threadId);
+              deletePendingTurnStart(threadId);
               markHostedProviderSessionIdle(threadId);
               throw error;
             }
@@ -2989,14 +3018,13 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     },
 
     async shutdown() {
-      clearInterval(turnStartWatchdogTimer);
+      clearPendingTurnStarts();
       await Promise.all(
         [...stagedThreadRewinds.keys()].map((leaseId) =>
           discardStagedThreadRewind(leaseId),
         ),
       );
       idleProviderSessionSinceMsByThreadId.clear();
-      pendingTurnStarts.clear();
       threadOperationCounts.clear();
       threadGoalState.clear();
       turnState.clear();

@@ -1,5 +1,5 @@
 /// <reference types="vitest/jsdom" />
-import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
+import { installTestPluginRuntime } from "@get-bb/plugin/bb-only/testing/app";
 
 installTestPluginRuntime();
 

@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Navigate, Shell } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import { usePluginId } from "@get-bb/plugin/experimental-ui";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { GitHubStar } from "./contract.js";
@@ -115,7 +114,7 @@ function GitHubStarPrompt() {
   useEffect(() => {
     navigateRef.current = navigate;
   }, [navigate]);
-  const pluginId = usePluginId();
+  const pluginId = Shell.usePluginId();
 
   useEffect(() => {
     const controller = new AbortController();

@@ -1,11 +1,22 @@
 import { readFile, realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  isAbsolute,
+  join,
+  normalize,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { z } from "zod";
-import { inspectNextContract } from "../plugin-doctor.js";
+import { inspectPluginPackage } from "../plugin-doctor.js";
 import {
   CORE_PLUGIN_DIRECTORIES,
   derivePluginId,
+  isCodeThemeFilePath,
   PLUGIN_CATALOG_CATEGORIES,
+  pluginManifestIcons,
+  type PluginPackageJson,
   pluginPackageJsonSchema,
 } from "@bb/domain";
 import {
@@ -42,7 +53,7 @@ export type PublishCheckCode =
   | "no-release-tag"
   | "no-manifest"
   | "invalid-manifest"
-  | "next-sdk"
+  | "plugin-api"
   | "missing-category"
   | "unknown-category"
   | "invalid-screenshot"
@@ -403,12 +414,12 @@ export async function runPublishCheck(
     }
   }
   if (packageResult.success) {
-    const { problems } = await inspectNextContract(
+    const { problems } = await inspectPluginPackage(
       directory,
       packageResult.data,
       "distribution",
     );
-    for (const problem of problems) findings.error("next-sdk", problem);
+    for (const problem of problems) findings.error("plugin-api", problem);
   }
   const packageName =
     typeof manifest.name === "string" ? manifest.name.trim() : "";
@@ -640,7 +651,7 @@ export async function runPublishCheck(
   const checked =
     source === "github"
       ? await checkGitHubSource(context, git)
-      : await checkNpmSource(context);
+      : await checkNpmSource(context, packageResult.data?.bb);
   if (id !== null && catalog !== null) {
     checkCatalogClaim(findings, catalog, id, packageName, source, checked);
   }
@@ -1021,8 +1032,43 @@ async function checkGitHubSource(
   };
 }
 
+function checkPackedManifest(
+  bb: PluginPackageJson["bb"],
+  files: ReadonlySet<string>,
+  findings: Findings,
+): void {
+  function checkFile(field: string, entry: string | undefined): void {
+    if (entry === undefined) return;
+    const path = normalize(entry).split(sep).join("/");
+    if (files.has(path)) return;
+    findings.error(
+      "invalid-manifest",
+      `${field} points to "${entry}", which is missing from the npm tarball. Include it in "files" in package.json or update the path.`,
+    );
+  }
+
+  checkFile("bb.server", bb.server);
+  checkFile("bb.host", bb.host);
+  checkFile("bb.branding.logo.light", bb.branding.logo?.light);
+  checkFile("bb.branding.logo.dark", bb.branding.logo?.dark);
+  const { field, icons } = pluginManifestIcons(bb);
+  for (const [name, entry] of Object.entries(icons)) {
+    checkFile(`${field}["${name}"]`, entry);
+  }
+  for (const [index, theme] of (bb.themes ?? []).entries()) {
+    checkFile(`bb.themes[${index}].css`, theme.css);
+    for (const side of ["light", "dark"] as const) {
+      const value = theme.codeTheme?.[side];
+      if (value !== undefined && isCodeThemeFilePath(value)) {
+        checkFile(`bb.themes[${index}].codeTheme.${side}`, value);
+      }
+    }
+  }
+}
+
 async function checkNpmSource(
   context: SourceCheckContext,
+  bb: PluginPackageJson["bb"] | undefined,
 ): Promise<CheckedSource> {
   const {
     directory,
@@ -1077,6 +1123,7 @@ async function checkNpmSource(
     const files = new Set(
       packed.flatMap((entry) => entry.files.map((file) => file.path)),
     );
+    if (bb !== undefined) checkPackedManifest(bb, files, findings);
     if (hasOverview && !files.has("PLUGIN_OVERVIEW.md")) {
       findings.warning(
         "invalid-overview",

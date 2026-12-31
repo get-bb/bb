@@ -32,7 +32,7 @@ interface TimelineLogicalSegment {
   sequenceStart: number;
 }
 
-interface PaginatedTimelineRowsResult {
+export interface PaginatedTimelineRowsResult {
   contentCursor?: TimelineContentCursor;
   olderCursor: TimelinePaginationCursor | null;
   olderRowsSourceSeqEnd: number | null;

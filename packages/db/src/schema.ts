@@ -22,6 +22,7 @@ import {
 } from "@bb/domain/thread-run-state";
 import { startedOnBehalfOfInitiatorValues } from "@bb/domain/started-on-behalf-of";
 import { threadCreateOriginValues } from "@bb/domain/thread-create-origin";
+import type { ThreadTurnRequestMessage } from "./thread-turn-request-message.js";
 import { threadFailureKindValues } from "@bb/domain/thread-failure-kind";
 import { threadOriginKindValues } from "@bb/domain/thread-origin-kind";
 import { threadParentNotificationsValues } from "@bb/domain/thread-parent-notifications";
@@ -55,6 +56,11 @@ import type {
   ThreadEventScopeKind,
   ThreadEventType,
   ProjectKind,
+  AccessLevel,
+  AccessLogAction,
+  AccessRole,
+  IdentityProvider,
+  PluginAudience,
 } from "@bb/domain";
 import type { RetainedEventOutputPath } from "./retained-event-output.js";
 
@@ -109,10 +115,115 @@ export const authApiKeys = sqliteTable(
   ],
 );
 
-export const users = sqliteTable("users", {
-  id: text("id").primaryKey(),
-  displayName: text("display_name").notNull(),
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    displayName: text("display_name").notNull(),
+    isOwner: integer("is_owner", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at").notNull().default(0),
+    removedAt: integer("removed_at"),
+  },
+  (table) => [
+    uniqueIndex("users_owner_idx")
+      .on(table.isOwner)
+      .where(sql`${table.isOwner} = 1`),
+  ],
+);
+
+export const userIdentities = sqliteTable(
+  "user_identities",
+  {
+    provider: text("provider").$type<IdentityProvider>().notNull(),
+    subject: text("subject").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.subject] }),
+    index("user_identities_user_idx").on(table.userId),
+  ],
+);
+
+export const accessInvites = sqliteTable(
+  "access_invites",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull(),
+    level: text("level").$type<AccessLevel>().notNull(),
+    targetId: text("target_id").notNull(),
+    role: text("role").$type<AccessRole>().notNull(),
+    note: text("note").notNull(),
+    maxUses: integer("max_uses").notNull(),
+    uses: integer("uses").notNull().default(0),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    revokedAt: integer("revoked_at"),
+  },
+  (table) => [
+    uniqueIndex("access_invites_token_hash_unique").on(table.tokenHash),
+  ],
+);
+
+/** Who may do what, where. targetId is "" for the whole server. */
+export const accessGrants = sqliteTable(
+  "access_grants",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    level: text("level").$type<AccessLevel>().notNull(),
+    targetId: text("target_id").notNull(),
+    role: text("role").$type<AccessRole>().notNull(),
+    inviteId: text("invite_id").references(() => accessInvites.id, {
+      onDelete: "set null",
+    }),
+    grantedByUserId: text("granted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.level, table.targetId] }),
+    index("access_grants_target_idx").on(table.level, table.targetId),
+    index("access_grants_invite_idx").on(table.inviteId),
+  ],
+);
+
+/**
+ * The machines that the agents of a shared thread may use for everyone who can
+ * write to it. A thread without a row follows the thread above it.
+ */
+export const threadMachineLists = sqliteTable("thread_machine_lists", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => threads.id, { onDelete: "cascade" }),
+  hostIds: text("host_ids", { mode: "json" }).$type<string[]>().notNull(),
+  updatedAt: integer("updated_at").notNull(),
 });
+
+export const accessLog = sqliteTable(
+  "access_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at").notNull(),
+    actorUserId: text("actor_user_id"),
+    action: text("action").$type<AccessLogAction>().notNull(),
+    subjectUserId: text("subject_user_id"),
+    level: text("level").$type<AccessLevel>(),
+    targetId: text("target_id"),
+    role: text("role").$type<AccessRole>(),
+    detail: text("detail"),
+  },
+  (table) => [index("access_log_at_idx").on(table.at)],
+);
 
 export const accessCredentials = sqliteTable(
   "access_credentials",
@@ -194,6 +305,14 @@ export const hosts = sqliteTable(
     machineModel: text("machine_model"),
     machineKindOverride: text("machine_kind_override").$type<MachineKind>(),
     notifyWhenOffline: integer("notify_when_offline", { mode: "boolean" }),
+    /** The person whose machine it is. Null is the owner of this bb. */
+    ownerUserId: text("owner_user_id").references(() => users.id),
+    /** Whether people other than its owner may start work on it. */
+    isShared: integer("is_shared", { mode: "boolean" }).notNull().default(true),
+    /** The most that threads with other people in them may do. Null: no own limit. */
+    othersMaxPermissionMode: text(
+      "others_max_permission_mode",
+    ).$type<PermissionMode>(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -235,6 +354,10 @@ export const projects = sqliteTable(
     name: text("name").notNull(),
     gitRemoteUrl: text("git_remote_url"),
     sortKey: text("sort_key").notNull().default("V"),
+    /** Roles from the server stop here, except Admin. */
+    isPrivate: integer("is_private", { mode: "boolean" })
+      .notNull()
+      .default(false),
     deletedAt: integer("deleted_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
@@ -767,6 +890,10 @@ export const threads = sqliteTable(
     visibility: text("visibility", { enum: threadVisibilityValues })
       .notNull()
       .default("visible"),
+    /** Roles from the project and the server stop here, except Admin. */
+    isPrivate: integer("is_private", { mode: "boolean" })
+      .notNull()
+      .default(false),
     parentNotifications: text("parent_notifications", {
       enum: threadParentNotificationsValues,
     })
@@ -845,6 +972,9 @@ export const threadTurnRequests = sqliteTable(
       .references(() => threads.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: threadTurnRequestKindValues }).notNull(),
     phase: text("phase", { enum: threadTurnRequestPhaseValues }).notNull(),
+    messages: text("messages", { mode: "json" }).$type<
+      ThreadTurnRequestMessage[]
+    >(),
     hostId: text("host_id").notNull(),
     syncTitle: integer("sync_title", { mode: "boolean" })
       .notNull()
@@ -938,6 +1068,88 @@ export const threadTabs = sqliteTable("thread_tabs", {
   updatedAt: integer("updated_at").notNull(),
 });
 
+// What a person other than the owner sees differently. The owner's own state
+// stays on threads, thread_tabs, thread_sections and ui_preferences, so a bb
+// with one person reads and writes exactly what it did before.
+export const memberThreadSections = sqliteTable(
+  "member_thread_sections",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("member_thread_sections_name_idx").on(table.userId, table.name),
+  ],
+);
+
+export const memberThreadState = sqliteTable(
+  "member_thread_state",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    lastReadAt: integer("last_read_at"),
+    pinnedAt: integer("pinned_at"),
+    pinSortKey: text("pin_sort_key"),
+    sectionId: text("section_id").references(() => memberThreadSections.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.threadId] }),
+    index("member_thread_state_thread_idx").on(table.threadId),
+    index("member_thread_state_section_idx").on(table.sectionId),
+  ],
+);
+
+export const memberThreadTabs = sqliteTable(
+  "member_thread_tabs",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    tabsJson: text("tabs_json").notNull(),
+    revision: integer("revision").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.threadId] }),
+    index("member_thread_tabs_thread_idx").on(table.threadId),
+  ],
+);
+
+export const memberUiPreferences = sqliteTable(
+  "member_ui_preferences",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    valueJson: text("value_json").notNull(),
+    revision: integer("revision").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.key] })],
+);
+
+/** Who can use a plugin besides the owner. No row: what the plugin declares. */
+export const pluginAudiences = sqliteTable("plugin_audiences", {
+  pluginId: text("plugin_id").primaryKey(),
+  audience: text("audience").$type<PluginAudience>().notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const threadSections = sqliteTable(
   "thread_sections",
   {
@@ -985,6 +1197,61 @@ export const threadConversationOutlines = sqliteTable(
     projectionKey: text("projection_key").notNull(),
     itemsJson: text("items_json").notNull(),
   },
+);
+
+export const threadTimelines = sqliteTable(
+  "thread_timelines",
+  {
+    threadId: text("thread_id")
+      .primaryKey()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    projectionKey: text("projection_key").notNull(),
+    maxSequence: integer("max_sequence"),
+    liveStatusJson: text("live_status_json"),
+  },
+  (table) => [
+    index("thread_timelines_unfinished_idx")
+      .on(table.threadId)
+      .where(sql`${table.maxSequence} IS NULL`),
+  ],
+);
+
+export const threadTimelineRows = sqliteTable(
+  "thread_timeline_rows",
+  {
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threadTimelines.threadId, { onDelete: "cascade" }),
+    parentPath: text("parent_path").notNull(),
+    position: integer("position").notNull(),
+    sourceSeqStart: integer("source_seq_start").notNull(),
+    sourceSeqEnd: integer("source_seq_end").notNull(),
+    startsSegment: integer("starts_segment", { mode: "boolean" }).notNull(),
+    childCount: integer("child_count").notNull(),
+    showsChildren: integer("shows_children", { mode: "boolean" }).notNull(),
+    messageSeq: integer("message_seq"),
+    delegationItemId: text("delegation_item_id"),
+    outputSequence: integer("output_sequence"),
+    outputRetentionJson: text("output_retention_json"),
+    data: text("data").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.threadId, table.parentPath, table.position] }),
+    index("thread_timeline_rows_root_sequence_idx")
+      .on(
+        table.threadId,
+        table.sourceSeqStart,
+        table.sourceSeqEnd,
+        table.startsSegment,
+      )
+      .where(sql`${table.parentPath} = ''`),
+    index("thread_timeline_rows_message_idx")
+      .on(table.threadId, table.messageSeq, table.parentPath, table.position)
+      .where(sql`${table.messageSeq} IS NOT NULL`),
+    index("thread_timeline_rows_delegation_idx")
+      .on(table.threadId, table.delegationItemId)
+      .where(sql`${table.delegationItemId} IS NOT NULL`),
+  ],
 );
 
 export const threadDynamicContextFileStates = sqliteTable(
@@ -1199,6 +1466,10 @@ export const promptHistoryEntries = sqliteTable(
     requestSequence: integer("request_sequence").notNull(),
     input: text("input").notNull(),
     createdAt: integer("created_at").notNull(),
+    /** Who sent it. Null for entries of the owner from before others could join. */
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
   },
   (table) => [
     uniqueIndex("prompt_history_entries_thread_request_idx").on(
@@ -1212,6 +1483,9 @@ export const promptHistoryEntries = sqliteTable(
       table.requestSequence,
       table.id,
     ),
+    index("prompt_history_entries_user_idx")
+      .on(table.userId)
+      .where(sql`${table.userId} is not null`),
     index("prompt_history_entries_created_idx").on(
       table.createdAt,
       table.requestSequence,
@@ -1494,6 +1768,7 @@ export const pendingInteractions = sqliteTable(
     createdAt: integer("created_at").notNull(),
     expiresAt: integer("expires_at"),
     resolvedAt: integer("resolved_at"),
+    resolvedByUserId: text("resolved_by_user_id").references(() => users.id),
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [

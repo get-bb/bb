@@ -9,14 +9,14 @@ bb plugin install .            # registers the directory in place (--yes to skip
 bb plugin dev                  # rebuild app/host bundles + reload on every save
 ```
 
-The starter has four files to read in this order: `contract.ts` (what the
-plugin offers), `server.ts` (storage, rules, commands), `app.tsx` (the page)
-and `server.test.ts` (run with `npm test`). plugin-api.md explains the API. Run
+The starter uses `@get-bb/plugin-sdk`. Read `server.ts` (storage, RPC, the
+command) and then `app.tsx` (the page). `--preview-api` makes a starter for the
+new API instead, which still changes; plugin-api.md explains it. Run
 `bb plugin doctor` to check the package, and `bb plugin graph` after install.
 
 `bb plugin new` needs no running server. It installs the scaffold's npm
-dependencies, including `@get-bb/plugin`, and warns when the version this bb
-supports is not on npm yet. When npm leaves a
+dependencies, including `@get-bb/plugin-sdk` pinned to this bb's exact SDK
+version, and warns when that version is not on npm yet. When npm leaves a
 package out, it prints the manual `npm install --include=dev` step to run
 before `bb plugin build`.
 
@@ -100,9 +100,10 @@ the current engine values and the entries for its generated surfaces.
   plugin-owned icon asset, then a named manifest icon, then a contribution's
   local `icon` hint, then Zap. Branding changes are picked up on
   `bb plugin reload`.
-- `bb.branding.experimental_icons` (optional) — the plugin's own icon
-  vocabulary for timeline rows, tool presentations, and provider marks: a map
-  of declared name → plugin-relative SVG, such as
+- `bb.branding.icons` (optional; `experimental_icons` before plugin SDK 0.6.345,
+  still accepted) — the plugin's own icon vocabulary for timeline rows, tool
+  presentations, and provider marks: a map of declared name → plugin-relative
+  SVG, such as
   `{ "receipt": "./icons/receipt.svg" }`. Names start with a lowercase letter
   or digit and then use lowercase letters, digits, or `-` (≤ 48 characters,
   ≤ 64 entries); each file is a `.svg` inside the plugin directory, at most

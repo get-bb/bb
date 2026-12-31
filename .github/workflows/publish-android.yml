@@ -1,0 +1,53 @@
+# Publishes the preview APK that mobile-android-eas.yml built earlier in the same
+# run. It is separate so that a release can build the APK before it knows
+# whether bb-app will be published.
+name: Publish Android
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22.x
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK for APK verification
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: "build-tools;36.0.0"
+          log-accepted-android-sdk-licenses: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: android-eas-build
+          path: android-release
+      - name: Download and verify the signed APK
+        run: |
+          set -euo pipefail
+          apk_url="$(jq -er 'map(select(.platform == "ANDROID" and .status == "FINISHED")) | first | .artifacts.buildUrl | select(type == "string" and startswith("https://"))' android-release/eas-build.json)"
+          curl --fail --location --retry 3 --max-time 900 --proto '=https' --proto-redir '=https' "$apk_url" -o android-release/build.apk
+          node apps/mobile/scripts/publish-android-apk.mjs android-release/build.apk android-release
+      - name: Publish the Android testing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view android-testing >/dev/null 2>&1; then
+            gh release create android-testing --target "$GITHUB_SHA" --title "bb Android testing" --notes "ARM Android phone APKs for Settings → Mobile." --prerelease --latest=false
+          fi
+          gh release upload android-testing android-release/android-testing/*.apk --clobber
+          cp android-release/build.apk android-release/bb-android.apk
+          gh release upload android-testing android-release/bb-android.apk --clobber
+          gh release upload android-testing android-release/android-testing/latest.json --clobber
