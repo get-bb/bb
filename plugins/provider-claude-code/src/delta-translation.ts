@@ -879,10 +879,15 @@ export function createClaudeDeltaTranslator(
       return unexpectedSdkEventDeltas(event, context);
     }
     const message = parsedMessage.data;
-    if (isTurnStartSuppressed(state)) {
+    const parentToolCallId = context?.parentToolCallId;
+    const toolUses = extractToolUses(message);
+    const startsTopLevelTool =
+      toolUses.length > 0 &&
+      parentToolCallId === undefined &&
+      getNestedParentToolUseId(message) === undefined;
+    if (isTurnStartSuppressed(state) && !startsTopLevelTool) {
       return [];
     }
-    const parentToolCallId = context?.parentToolCallId;
     const parentRefField = parentToolCallId
       ? { parentRef: parentToolCallId }
       : {};
@@ -971,7 +976,7 @@ export function createClaudeDeltaTranslator(
       });
     }
 
-    for (const toolUse of extractToolUses(message)) {
+    for (const toolUse of toolUses) {
       const classified = classifyClaudeToolUse({
         toolName: toolUse.name,
         toolUseId: toolUse.id,
