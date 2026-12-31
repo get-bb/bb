@@ -425,6 +425,7 @@ it("exposes the native right-hand action only while an eligible Dot header is op
   const Overlay = addedTo(app, Shell, "appOverlay")[0].component;
   const services = [
     fakeService(Dots, {
+      status: () => ({ connected: true, waiting: false, error: null }),
       profile: (thread) => ({
         id: "leaf",
         name: "Leaf",

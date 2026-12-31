@@ -86,7 +86,7 @@ function Account() {
           </strong>
           <p>
             {connected
-              ? "Add a Dot to your thread list. Its conversation history will be copied to bb and kept in sync. Keep the thread private."
+              ? "Adding a Dot imports its history and keeps it in sync. If you share the thread, viewers see that conversation and editors can ask the Dot to use your connected tools."
               : "Sign in separately for Dots. This uses Codex device sign-in, without accessing your bb Harness sign-in."}
           </p>
         </div>
@@ -592,9 +592,13 @@ export default definePlugin({
         }),
     );
     function Header({ threadId }: { threadId: string }) {
+      const account = useObserve(ctx.bbDots.status());
       return (
         <span className="dots-header">
-          <Face threadId={threadId} phone={phone} />
+          <Face
+            threadId={threadId}
+            phone={account.data?.connected ? phone : undefined}
+          />
         </span>
       );
     }
@@ -649,6 +653,22 @@ export default definePlugin({
       ),
       threadHeader: Header,
     });
+    function AccountInfo({
+      threadId,
+      card,
+    }: {
+      threadId: string;
+      card: boolean;
+    }) {
+      const account = useObserve(ctx.bbDots.status());
+      if (!account.data?.connected) return null;
+      return (
+        <>
+          {!card && <BbAccess threadId={threadId} />}
+          <Tasks threadId={threadId} />
+        </>
+      );
+    }
     function Panel({
       threadId,
       card = false,
@@ -665,8 +685,7 @@ export default definePlugin({
         return null;
       return (
         <div key={threadId}>
-          {!card && <BbAccess threadId={threadId} />}
-          <Tasks threadId={threadId} />
+          <AccountInfo threadId={threadId} card={card} />
           {!card && <Recent threadId={threadId} />}
         </div>
       );

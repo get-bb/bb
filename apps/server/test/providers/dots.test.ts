@@ -1,4 +1,6 @@
-import { listen } from "../helpers/bb-harness.js";
+import { sendMessageResponseSchema } from "@bb/server-contract";
+import { seedThreadFixture } from "../helpers/seed.js";
+import { addPerson, agentOf, give } from "../helpers/people.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it, expect, vi } from "vitest";
@@ -12,13 +14,13 @@ import {
   timelineText,
   storedRows,
 } from "../helpers/server-placed.js";
-import { createTestAppHarness } from "../helpers/test-app.js";
+import { startTestServer } from "../helpers/test-app.js";
 
 it("links a Dot only through the experiment and syncs both sides without sending hidden turns", async () => {
-  const harness = await createTestAppHarness({
+  const harness = await startTestServer({
     seedFirstPartyProviders: false,
   });
-  const stop = await listen(harness);
+  harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
   const loopback = globalThis.fetch;
   const pluginId = "bb--dots";
   const room = "a".repeat(32);
@@ -36,7 +38,10 @@ it("links a Dot only through the experiment and syncs both sides without sending
     created_at: "2026-01-01T12:00:00Z",
     content: { text },
     reactions:
-      text === "oldQuestion" || text === "otherDevice" || text === "local"
+      text === "oldQuestion" ||
+      text === "otherDevice" ||
+      text === "local" ||
+      text === "fromAgent"
         ? { member: "😎" }
         : text === "nextReply"
           ? { me: "❤️" }
@@ -66,6 +71,8 @@ it("links a Dot only through the experiment and syncs both sides without sending
       }
       return new Response(null, { status: 204 });
     }
+    if (path.endsWith("/celsius/ws/user"))
+      return Response.json({ websocket_url: "wss://example.invalid/" });
     if (path.endsWith("/accounts/check"))
       return Response.json({
         accounts: [{ id: "personal", structure: "personal" }],
@@ -92,7 +99,10 @@ it("links a Dot only through the experiment and syncs both sides without sending
         if (attempts.length === 1) return new Response(null, { status: 503 });
         posts.push(body.content.text);
         return Response.json({
-          ...message("local", true),
+          ...message(
+            ["local", "fromAgent", "fromGuest"][posts.length - 1]!,
+            true,
+          ),
           request_id: body.request_id,
         });
       }
@@ -121,6 +131,22 @@ it("links a Dot only through the experiment and syncs both sides without sending
             },
           ],
         });
+      if (url.searchParams.get("after") === "whileAway")
+        return Response.json({
+          items:
+            posts.length === 2
+              ? [message("fromAgent", true), message("agentReply")]
+              : [],
+        });
+      if (url.searchParams.get("after") === "agentReply")
+        return Response.json({
+          items:
+            posts.length === 3
+              ? [message("fromGuest", true), message("guestReply")]
+              : [],
+        });
+      if (url.searchParams.get("after") === "guestReply")
+        return Response.json({ items: [] });
       if (url.searchParams.get("after") === "laterReply")
         return Response.json({ items: resumed ? [message("whileAway")] : [] });
       if (url.searchParams.has("after"))
@@ -285,25 +311,37 @@ it("links a Dot only through the experiment and syncs both sides without sending
     expect(await timelineText(harness, threadId)).toContain("otherDevice");
     expect(await call("typing", threadId)).toBeNull();
     expect(posts).toEqual(["fromBB"]);
+    const { thread: sender } = seedThreadFixture(harness);
+    const agent = agentOf(harness, sender.id);
+    const service = (
+      caller: typeof agent,
+      member: string,
+      id?: string,
+      input?: unknown,
+    ) =>
+      caller.call("POST", "/plugins/services/call", {
+        service: pluginId,
+        member,
+        id,
+        input,
+      });
+    expect(JSON.stringify((await service(agent, "connect")).body)).toContain(
+      "Disconnect or cancel the previous sign-in",
+    );
+    expect(await service(agent, "watch", threadId)).toMatchObject({
+      status: 200,
+      body: { result: true },
+    });
     const handle = crypto.randomUUID();
     const voice = async (action: string) =>
       (
-        await api<{ result: unknown }>(
-          harness,
-          "POST",
-          "/plugins/services/call",
-          {
-            service: pluginId,
-            member: "voice",
-            input: {
-              thread: threadId,
-              handle,
-              action,
-              ...(action === "start" ? { offer } : {}),
-            },
-          },
-        )
-      ).result;
+        await service(agent, "voice", undefined, {
+          thread: threadId,
+          handle,
+          action,
+          ...(action === "start" ? { offer } : {}),
+        })
+      ).body.result;
     expect(voiceSteps).toEqual([]);
     expect(await voice("start")).toEqual({ answer });
     expect(await voice("attach")).toEqual({});
@@ -321,7 +359,10 @@ it("links a Dot only through the experiment and syncs both sides without sending
     expect(await call("links")).toMatchObject({
       leaf: { threadId, archived: true },
     });
-    expect(await call("add", "leaf")).toEqual({ threadId });
+    expect(await service(agent, "add", "leaf")).toMatchObject({
+      status: 200,
+      body: { result: { threadId } },
+    });
     expect(await call("links")).toMatchObject({
       leaf: { threadId, archived: false },
     });
@@ -349,16 +390,73 @@ it("links a Dot only through the experiment and syncs both sides without sending
     expect(
       harness.pluginService.list().find((p) => p.id === "connect")?.enabled,
     ).toBe(false);
-    await expect(call("setupBb", threadId)).rejects.toThrow(
-      /Sign in to your bb account/,
-    );
+    expect(
+      JSON.stringify((await service(agent, "setupBb", threadId)).body),
+    ).toContain("Sign in to your bb account");
     expect(
       harness.pluginService.list().find((p) => p.id === "connect")?.enabled,
     ).toBe(true);
     expect(posts).toEqual(["fromBB"]);
+
+    const response = await agent.call("POST", `/threads/${threadId}/send`, {
+      mode: "steer-if-supported",
+      senderThreadId: sender.id,
+      input: [
+        { type: "text", text: "Build passed" },
+        { type: "text", text: "private context", visibility: "agent-only" },
+      ],
+    });
+    expect(response.status).toBe(200);
+    const sent = sendMessageResponseSchema.parse(response.body);
+    if (sent.delivery !== "sent" || sent.messageSequence === null)
+      throw new Error("Expected an agent message in the Dot thread");
+    await waitForStatus(harness, threadId, "idle");
+    expect(posts).toEqual([
+      "fromBB",
+      `[bb message from thread:${sender.id}]\n\nBuild passed`,
+    ]);
+    await waitForTimeline(harness, threadId, "agentReply", 9000);
+    expect(await call("reactions", threadId)).toMatchObject({
+      [sent.messageSequence]: ["😎"],
+    });
+
+    const guest = addPerson(harness, "Guest");
+    expect((await service(guest, "profile", threadId)).status).not.toBe(200);
+    give(harness.db, guest.id, "thread", threadId, "viewer");
+    expect(await service(guest, "profile", threadId)).toMatchObject({
+      status: 200,
+      body: { result: { id: "leaf" } },
+    });
+    expect(await service(guest, "reactions", threadId)).toMatchObject({
+      status: 200,
+      body: { result: { [sent.messageSequence]: ["😎"] } },
+    });
+    const sendAsGuest = () =>
+      guest.call("POST", `/threads/${threadId}/send`, {
+        mode: "auto",
+        input: [{ type: "text", text: "Shared update" }],
+      });
+    expect((await sendAsGuest()).status).toBe(403);
+    give(harness.db, guest.id, "thread", threadId, "editor");
+    expect((await service(guest, "disconnect")).status).toBe(403);
+    expect((await sendAsGuest()).status).toBe(200);
+    await vi.waitFor(() => expect(posts.at(-1)).toBe("Shared update"));
+    await vi.waitFor(
+      async () => {
+        const timeline = await guest.call(
+          "GET",
+          `/threads/${threadId}/timeline`,
+        );
+        expect(JSON.stringify(timeline.body)).toContain("guestReply");
+      },
+      { timeout: 9000, interval: 200 },
+    );
+    expect(await service(agent, "disconnect")).toMatchObject({
+      status: 200,
+      body: { result: true },
+    });
   } finally {
     vi.restoreAllMocks();
-    await stop();
-    await harness.cleanup();
+    await harness.close();
   }
 }, 45000);

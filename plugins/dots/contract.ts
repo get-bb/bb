@@ -110,9 +110,18 @@ export const Dots = defineService(
     links: state({ output: z.record(z.string(), link) }),
     add: method({ id, output: z.object({ threadId: id }) }),
     list: state({ output: z.array(dot) }),
-    callHistory: state({ id, output: z.record(z.string(), callSummary) }),
-    reactions: state({ id, output: z.record(z.string(), reactions) }),
+    callHistory: state({
+      access: { thread: "viewer" },
+      id,
+      output: z.record(z.string(), callSummary),
+    }),
+    reactions: state({
+      access: { thread: "viewer" },
+      id,
+      output: z.record(z.string(), reactions),
+    }),
     typing: state({
+      access: { thread: "viewer" },
       id,
       output: z.object({ emoji, until: z.number() }).nullable(),
     }),
@@ -123,8 +132,12 @@ export const Dots = defineService(
         error: z.string().optional(),
       }),
     }),
-    watch: method({ id, output: z.boolean() }),
-    profile: state({ id, output: dot.nullable() }),
+    watch: method({ access: { thread: "viewer" }, id, output: z.boolean() }),
+    profile: state({
+      access: { thread: "viewer" },
+      id,
+      output: dot.nullable(),
+    }),
     activity: state({
       id,
       output: z
@@ -138,7 +151,7 @@ export const Dots = defineService(
         )
         .nullable(),
     }),
-    recent: state({ id, output: history }),
+    recent: state({ access: { thread: "viewer" }, id, output: history }),
   },
   { version: "1.1" },
 );

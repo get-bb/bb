@@ -16,7 +16,6 @@ import { Mcp } from "@get-bb/plugins/mcp";
 import { createSetup } from "./src/setup";
 import { engineAsset, resources } from "./src/engine-assets";
 import { resourcePath } from "./src/orbit";
-import { requirePrivate } from "./src/privacy";
 import { randomUUID } from "node:crypto";
 import { Dots, bootstrap, type Dot, type Link } from "./contract";
 import { client, DotsError, reason, type Binding } from "./src/api";
@@ -60,9 +59,6 @@ export default definePlugin({
         "GET",
         resourcePath + asset,
         async () => {
-          await owner();
-          if (!auth.status().connected)
-            return new Response(null, { status: 403 });
           try {
             request ??= engineAsset(asset, ctx.signal);
             const bytes = await request;
@@ -78,7 +74,7 @@ export default definePlugin({
             return new Response(null, { status: 502 });
           }
         },
-        { auth: "local" },
+        { auth: "local", access: "everyone" },
       );
     }
     const rooms = store(ctx.storage.sqlite());
@@ -89,28 +85,21 @@ export default definePlugin({
       { owner: string; binding: Binding; signal: AbortSignal }
     >();
     const adding = new Set<string>();
-    async function owner() {
-      await ctx.people.requireOwner();
+    async function ownerId() {
       const who = (await ctx.people.list()).find((person) => person.isOwner);
       if (!who) throw new DotsError("The bb owner is unavailable.");
       return who.id;
     }
     async function target(thread: string) {
+      await ctx.people.require("viewer", { thread });
       const t = await ctx.threads.get(thread);
       if (t.providerId !== ctx.pluginId || t.archivedAt !== null)
         throw new DotsError("Not an active Dots thread.");
-      const who = await owner();
-      await requirePrivate(who, await ctx.people.list(), (id) =>
-        ctx.people.actAs(
-          id,
-          async () => (await ctx.people.role({ thread })) !== null,
-        ),
-      );
       return t;
     }
     async function access(thread: string) {
       return ctx.people.actAs({ thread }, async () => {
-        const id = await owner();
+        const id = await ownerId();
         const { status } = await target(thread);
         return {
           owner: id,
@@ -195,7 +184,7 @@ export default definePlugin({
       return client(await auth.read(), AbortSignal.any([ctx.signal, signal]));
     }
     async function list() {
-      await owner();
+      await ctx.people.requireOwner();
       if (!auth.status().connected) return [];
       try {
         const session = await auth.read();
@@ -209,13 +198,9 @@ export default definePlugin({
       }
     }
     async function profile(thread: string) {
-      const who = await owner();
-      if (!auth.status().connected) return null;
-      const b = rooms.get(thread, who)?.binding;
-      if (!b) return null;
-      await target(thread);
-      const session = await auth.read();
-      if (b.user !== session.user || b.account !== session.account) return null;
+      const link = await linked(thread);
+      if (!link) return null;
+      const { b, session } = link;
       const dots = await directory(session).catch(() => []);
       await target(thread);
       if (session.signal.aborted) return null;
@@ -225,7 +210,8 @@ export default definePlugin({
       return current ?? b.dot;
     }
     async function activity(thread: string) {
-      const who = await owner();
+      await ctx.people.requireOwner();
+      const who = await ownerId();
       await target(thread);
       const b = rooms.get(thread, who)?.binding;
       if (!b || !auth.status().connected) return null;
@@ -239,12 +225,11 @@ export default definePlugin({
       }
     }
     async function recent(thread: string) {
-      const who = await owner();
-      await target(thread);
-      const b = rooms.get(thread, who)?.binding;
-      if (!b || !auth.status().connected) return [];
+      const link = await linked(thread);
+      if (!link) return [];
+      const { b, session } = link;
       try {
-        const remote = await api(ctx.signal);
+        const remote = client(session, ctx.signal);
         await remote.verify();
         await remote.check(b);
         const { items } = await remote.history(b);
@@ -260,7 +245,8 @@ export default definePlugin({
       }
     }
     async function links() {
-      const who = await owner();
+      await ctx.people.requireOwner();
+      const who = await ownerId();
       const result: Record<string, Link> = Object.create(null);
       if (!auth.status().connected) return result;
       const session = await auth.read();
@@ -302,7 +288,8 @@ export default definePlugin({
         bind(thread, who, metadata.dotsLink);
     }
     async function add(id: string) {
-      const who = await owner();
+      await ctx.people.requireOwner();
+      const who = await ownerId();
       if (!auth.status().connected)
         throw new DotsError("Sign in under Settings → Plugins → Dots.");
       if (adding.has(id)) throw new DotsError("This Dot is being linked.");
@@ -321,13 +308,6 @@ export default definePlugin({
           refresh(existing);
           return { threadId: existing };
         }
-        await requirePrivate(who, await ctx.people.list(), (person) =>
-          ctx.people.actAs(
-            person,
-            async () =>
-              (await ctx.people.role({ project: "proj_personal" })) !== null,
-          ),
-        );
         const remote = client(session, ctx.signal);
         const dot = (await remote.list()).find((d) => d.id === id);
         if (!dot)
@@ -364,22 +344,23 @@ export default definePlugin({
       }
     }
     async function linked(thread: string) {
-      const who = await owner();
-      const b = rooms.get(thread, who)?.binding;
-      if (!b || !auth.status().connected) return null;
       await target(thread);
+      const b = rooms.get(thread, await ownerId())?.binding;
+      if (!b || !auth.status().connected) return null;
       const session = await auth.read();
       return b.account === session.account && b.user === session.user
         ? { b, session }
         : null;
     }
     async function bbConnection(thread: string) {
+      await ctx.people.requireOwner();
       const dot = await profile(thread);
       if (!dot || dot.shared || dot.paused) return null;
       const session = await auth.read();
       return setup.status(client(session, ctx.signal).connector.linked);
     }
     async function setupBb(thread: string) {
+      await ctx.people.requireOwner();
       try {
         const link = await linked(thread);
         if (!link || link.b.dot.shared)
@@ -430,9 +411,10 @@ export default definePlugin({
               const original = requests.get(e.data.retryOfRequestId);
               if (original) requests.set(e.data.requestId, original);
             } else if (
-              e.data.initiator === "user" &&
-              !e.data.originPluginId &&
-              !e.data.senderThreadId
+              e.data.input.some(
+                (part) =>
+                  part.type === "text" && part.visibility !== "agent-only",
+              )
             )
               requests.set(e.data.requestId, e.seq);
           } else if (
@@ -460,18 +442,18 @@ export default definePlugin({
       typing,
       bbConnection,
       async setupBb(thread, call) {
-        if (call.thread || call.plugin !== "bb")
+        if (call.plugin !== "bb")
           throw new Error("Set up bb from your Dot’s Info panel.");
         return setupBb(thread);
       },
       async voice(input, call) {
-        if (call.thread || call.plugin !== "bb")
+        if (call.plugin !== "bb")
           throw new Error("Call a Dot from its thread.");
-        await owner();
+        await ctx.people.requireOwner();
         return calls.run(input).catch((e) => ({ error: reason(e) }));
       },
       async watch(thread, call) {
-        if (call.thread || call.plugin !== "bb") return false;
+        if (call.plugin !== "bb") return false;
         const link = await linked(thread);
         if (!link) return false;
         const { session, b } = link;
@@ -499,23 +481,22 @@ export default definePlugin({
       },
       links,
       add: async (id, call) => {
-        if (call.thread || call.plugin !== "bb")
-          throw new Error("Choose a Dot in Settings.");
+        if (call.plugin !== "bb") throw new Error("Choose a Dot in Settings.");
         return add(id);
       },
       status: async () => {
-        await owner();
+        await ctx.people.requireOwner();
         return auth.status();
       },
       connect: async (call) => {
-        await owner();
-        if (call.thread || call.plugin !== "bb")
+        await ctx.people.requireOwner();
+        if (call.plugin !== "bb")
           throw new Error("Connect from Dots settings.");
         return auth.connect();
       },
       disconnect: async (call) => {
-        await owner();
-        if (call.thread || call.plugin !== "bb")
+        await ctx.people.requireOwner();
+        if (call.plugin !== "bb")
           throw new Error("Disconnect from Dots settings.");
         await calls.end();
         return auth.disconnect();
@@ -525,7 +506,7 @@ export default definePlugin({
       recent,
       activity,
     });
-    async function original(p: ServerBridgeTurnStartParams, owner: string) {
+    async function original(p: ServerBridgeTurnStartParams) {
       const events = await ctx.threads.events.list(p.threadId, {
         types: ["client/turn/requested", "turn/input/accepted"],
         order: "desc",
@@ -548,10 +529,7 @@ export default definePlugin({
         );
         if (
           first?.type !== "client/turn/requested" ||
-          first.data.retryOfRequestId ||
-          input.senderUserId !== owner ||
-          input.senderThreadId ||
-          input.originPluginId
+          first.data.retryOfRequestId
         )
           throw new DotsError(
             "Cannot verify the original message. Send a new message.",
@@ -595,17 +573,6 @@ export default definePlugin({
         input.input[0].visibility === "agent-only"
       )
         return null;
-      if (
-        input.source !== "tell" ||
-        input.initiator !== "user" ||
-        input.senderUserId !== owner ||
-        input.senderThreadId ||
-        input.originPluginId ||
-        (input.systemMessageKind && input.systemMessageKind !== "unlabeled")
-      )
-        throw new DotsError(
-          "Only direct messages from the owner can be sent to a Dot.",
-        );
       const text = input.input
         .map((part) => {
           if (part.type !== "text")
@@ -717,14 +684,14 @@ export default definePlugin({
           status: cliCommand({
             summary: "Show connection status",
             async run() {
-              await owner();
+              await ctx.people.requireOwner();
               return { exitCode: 0, stdout: JSON.stringify(auth.status()) };
             },
           }),
           list: cliCommand({
             summary: "List Dots",
             async run() {
-              await owner();
+              await ctx.people.requireOwner();
               return {
                 exitCode: 0,
                 stdout: JSON.stringify(
@@ -757,11 +724,7 @@ export default definePlugin({
                 description: "ID from bb dots list",
               },
             ],
-            async run({ positionals }, caller) {
-              if (caller.threadId)
-                throw new Error(
-                  "Add a Dot from Settings or your own terminal.",
-                );
+            async run({ positionals }) {
               return {
                 exitCode: 0,
                 stdout: JSON.stringify(await add(positionals.dot)),
@@ -794,11 +757,7 @@ export default definePlugin({
                 description: "Linked bb thread",
               },
             ],
-            async run({ positionals }, caller) {
-              if (caller.threadId)
-                throw new Error(
-                  "Use your own terminal or your Dot’s Info panel.",
-                );
+            async run({ positionals }) {
               return {
                 exitCode: 0,
                 stdout: JSON.stringify(await setupBb(positionals.thread)),

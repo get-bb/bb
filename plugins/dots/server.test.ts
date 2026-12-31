@@ -1,4 +1,3 @@
-import { requirePrivate } from "./src/privacy";
 import { afterEach, it, vi, expect } from "vitest";
 import {
   mkdtempSync,
@@ -504,21 +503,6 @@ it("keeps sign-in server-side, serializes refresh and invalidates active clients
     auth.dispose();
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-it("allows an unshared thread on a shared bb but refuses even one additional reader", async () => {
-  const people = [{ id: "owner" }, { id: "guest" }];
-  const canRead = vi.fn(async (id: string) => id === "owner");
-  await requirePrivate("owner", people, canRead);
-  expect(canRead).toHaveBeenCalledWith("guest");
-  await expect(
-    requirePrivate("owner", people, async () => true),
-  ).rejects.toThrow("only you");
-  await expect(
-    requirePrivate("owner", people, async () => {
-      throw Error("unknown access");
-    }),
-  ).rejects.toThrow();
 });
 
 const audio =
