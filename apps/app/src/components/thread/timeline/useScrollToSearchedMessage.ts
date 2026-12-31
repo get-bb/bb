@@ -99,10 +99,12 @@ function findMessageSeqRowPath(
   return null;
 }
 
+type SearchTargetRow = SeqAnchoredRow | "deferred" | null;
+
 function findDeepestSeqAnchoredRow(
   rows: readonly SeqAnchoredRow[],
   seq: number,
-): SeqAnchoredRow | null {
+): SearchTargetRow {
   return (
     findMessageSeqRowPath(rows, seq)?.at(-1) ??
     findDeepestContainingRow(rows, seq)
@@ -113,7 +115,7 @@ function findSearchTargetRow(
   rows: readonly SeqAnchoredRow[],
   seq: number,
   match: SearchMessageTarget["match"],
-): SeqAnchoredRow | null {
+): SearchTargetRow {
   return match === "message"
     ? (findMessageSeqRowPath(rows, seq)?.at(-1) ?? null)
     : findDeepestSeqAnchoredRow(rows, seq);
@@ -122,14 +124,14 @@ function findSearchTargetRow(
 function findDeepestContainingRow(
   rows: readonly SeqAnchoredRow[],
   seq: number,
-): SeqAnchoredRow | null {
+): SearchTargetRow {
   for (const row of rows) {
     if (!containsSeq(row, seq)) {
       continue;
     }
     const nestedRows = getNestedRows(row);
     if (nestedRows === null) {
-      return null;
+      return "deferred";
     }
     return findDeepestContainingRow(nestedRows, seq) ?? row;
   }
@@ -365,7 +367,7 @@ export function useScrollToSearchedMessage(
   const targetMatch = target?.match ?? null;
   const targetSeq = target?.seq ?? null;
   const targetThreadId = target?.threadId ?? null;
-  const targetLeafRow =
+  const targetRow =
     targetSeq === null || targetMatch === null
       ? null
       : findSearchTargetRow(rows, targetSeq, targetMatch);
@@ -373,7 +375,7 @@ export function useScrollToSearchedMessage(
   const targetIsOlderThanLoadedRows =
     loadedRange !== null && targetSeq !== null && targetSeq < loadedRange.max;
   const targetIsMissing =
-    targetLeafRow === null &&
+    targetRow === null &&
     loadedRange !== null &&
     (targetMatch === "message" || targetIsOlderThanLoadedRows);
   const canLoadOlderTarget = targetIsOlderThanLoadedRows && hasOlderRows;
@@ -384,7 +386,7 @@ export function useScrollToSearchedMessage(
     !isLoadingOlderRows &&
     !isCatchingUpRows;
   if (
-    targetIsNotFound &&
+    (targetIsNotFound || targetRow === "deferred") &&
     targetLocationKey !== null &&
     settledLocationKey !== targetLocationKey
   ) {
@@ -401,6 +403,7 @@ export function useScrollToSearchedMessage(
       targetLocationKey === null ||
       targetMatch === null ||
       targetSeq === null ||
+      targetRow === "deferred" ||
       handledKeyRef.current === targetLocationKey
     ) {
       return;
@@ -410,7 +413,7 @@ export function useScrollToSearchedMessage(
         return;
       }
     }
-    if (targetLeafRow === null) {
+    if (targetRow === null) {
       const olderLoadAttemptKey =
         loadedRange === null
           ? null
@@ -452,7 +455,7 @@ export function useScrollToSearchedMessage(
       }
       return;
     }
-    const selector = `[data-timeline-row-id="${escapeTimelineRowId(targetLeafRow.id)}"]`;
+    const selector = `[data-timeline-row-id="${escapeTimelineRowId(targetRow.id)}"]`;
     const renderedTarget = document.querySelector<HTMLElement>(selector);
     if (renderedTarget === null) {
       return;
@@ -511,7 +514,7 @@ export function useScrollToSearchedMessage(
     targetSeq,
     targetThreadId,
     targetIsNotFound,
-    targetLeafRow,
+    targetRow,
     threadId,
   ]);
   return isInitialRevealPending;
