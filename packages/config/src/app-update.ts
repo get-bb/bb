@@ -180,7 +180,6 @@ export const appUpdateBlockReasonSchema = z.enum([
   "not-on-main",
   "uncommitted-changes",
   "diverged",
-  "package-manager",
   "fetch-failed",
 ]);
 export type AppUpdateBlockReason = z.infer<typeof appUpdateBlockReasonSchema>;

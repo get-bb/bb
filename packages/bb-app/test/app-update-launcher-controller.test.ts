@@ -234,7 +234,9 @@ describe("launcher app update controller", () => {
       if (!changed) return;
       expect(port.statuses().at(-1)?.lastResult).toMatchObject({
         phase: "prepare",
-        message: expect.stringMatching(/packageManager.*manually/u),
+        message: expect.stringMatching(
+          /packageManager pin .* changed.*manually/u,
+        ),
       });
       expect(requestShutdown).not.toHaveBeenCalled();
       expect(await controller.finalizeExit()).toBeNull();

@@ -128,13 +128,13 @@ async function readPackageManagerBlock(
   ]);
   if (running === null || incoming === null) {
     return blocked(
-      "package-manager",
+      "fetch-failed",
       "Could not verify the packageManager pin in the root package.json. Check both revisions and update the checkout manually.",
     );
   }
   if (running.packageManager === incoming.packageManager) return null;
   return blocked(
-    "package-manager",
+    "diverged",
     "The packageManager pin in the root package.json changed. Update the checkout manually with Git, reinstall dependencies, then restart bb.",
   );
 }
