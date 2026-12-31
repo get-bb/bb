@@ -29,6 +29,7 @@ import {
   makeThreadQueuedMessage as makeThreadQueuedMessageFixture,
   makeThreadWithRuntime as makeThreadWithRuntimeFixture,
 } from "@bb/test-helpers/domain-fixtures";
+import { MemoryRouter } from "react-router-dom";
 import { StrictMode, type ComponentProps, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LazyQueuedMessagesList } from "@/components/promptbox/banner/LazyQueuedMessagesList";
@@ -51,6 +52,7 @@ import {
   type ThreadDetailSentMessageEdit,
 } from "./ThreadDetailPromptArea";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import { ThreadProviderContext } from "@/components/thread/thread-provider-context";
 
 vi.mock("@/hooks/usePromptDraftStorage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/usePromptDraftStorage")>()),
@@ -2015,6 +2017,65 @@ describe("ThreadDetailPromptArea", () => {
         expect(mocks.toastWarning).toHaveBeenCalledTimes(1);
       });
     });
+  });
+
+  it("shows only child threads that need input when the agent hides its activity", () => {
+    const child = (
+      id: string,
+      title: string,
+      hasPendingInteraction: boolean,
+    ) => ({
+      id,
+      title,
+      href: "/threads/" + id,
+      hasPendingInteraction,
+    });
+    const view = (waiting: boolean, providerId = "quiet") => (
+      <MemoryRouter>
+        <ThreadProviderContext.Provider
+          value={{ providerId, pluginId: "quiet-owner" }}
+        >
+          {buildPromptAreaElement({
+            activeWorkflows: [
+              workflowRow({
+                id: "row-wf",
+                status: "pending",
+                taskStatus: "running",
+                workflowName: "nightly-sweep",
+              }),
+            ],
+            childThreadsSection: {
+              items: [
+                child("thr_busy", "Busy helper", false),
+                child("thr_asking", "Asking helper", waiting),
+              ],
+              pendingInteractions: [],
+            },
+          })}
+        </ThreadProviderContext.Provider>
+      </MemoryRouter>
+    );
+    setPluginSlotRegistrations(
+      "quiet-owner",
+      makePluginRegistrationSet({
+        providerIcons: [
+          {
+            providerKind: "agent",
+            providerId: "quiet",
+            icon: () => null,
+            activity: "hidden",
+          },
+        ],
+      }),
+    );
+    const { container, rerender } = render(view(false));
+    expect(container.textContent).toContain("0 child threads");
+    expect(container.textContent).not.toContain("nightly-sweep");
+    rerender(view(true));
+    expect(container.textContent).toContain("1 child threads");
+    expect(container.textContent).not.toContain("nightly-sweep");
+    rerender(view(false, "other"));
+    expect(container.textContent).toMatch(/nightly-sweep.*2 child threads/);
   });
 
   it("auto-collapses concurrently running workflows into a stack that expands to independently expandable cards", () => {

@@ -78,7 +78,7 @@ it("groups contiguous activity per turn without swallowing messages or preloaded
   ]);
 });
 
-it("keeps input requests, live controls and notices visible, but hides failed work in hidden mode", () => {
+it("keeps input requests and notices visible, but hides background and failed work in hidden mode", () => {
   const script = {
     itemId: "task",
     jobId: "j_42",
@@ -97,30 +97,29 @@ it("keeps input requests, live controls and notices visible, but hides failed wo
     approvalRow({}),
     questionRow({}),
     toolRow({ approvalStatus: "waiting_for_approval" }),
+    systemRow({ operationKind: "warning" }),
+    systemRow({ operationKind: "thread-interrupted" }),
+    systemRow({ systemKind: "error", status: "error" }),
+  ];
+  const background: TimelineRow[] = [
     backgroundScriptRow({
       stoppable: true,
       taskStatus: "running",
       status: "pending",
     }),
     { ...delegationRow(), backgroundScript: script },
-    systemRow({ operationKind: "warning" }),
-    systemRow({ operationKind: "thread-interrupted" }),
-    systemRow({ systemKind: "error", status: "error" }),
+    { ...delegationRow({ status: "pending" }), background: true },
   ];
-  for (const row of [...controls, ...failures]) {
+  for (const row of [...controls, ...background, ...failures]) {
     const rows = group([tool, row, thought]).rows;
     expect(rows).toHaveLength(3);
     expect(rows[1]).toBe(row);
   }
-  for (const failure of failures) {
-    expect(hiddenTimeline([tool, failure, reply]).rows).toEqual([reply]);
+  for (const row of [...background, ...failures]) {
+    expect(hiddenTimeline([tool, row, reply]).rows).toEqual([reply]);
   }
   for (const control of controls) {
-    const expected =
-      control.kind === "work" && control.workKind === "delegation"
-        ? { ...control, childRows: [] }
-        : control;
-    expect(hiddenTimeline([tool, control, thought]).rows).toEqual([expected]);
+    expect(hiddenTimeline([tool, control, thought]).rows).toEqual([control]);
   }
   const child = delegationRow({ id: "child", childRows: [approvalRow({})] });
   const parent = delegationRow({ id: "parent", childRows: [child] });

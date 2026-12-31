@@ -72,6 +72,8 @@ import {
 import { ThreadTodoCard } from "@/components/promptbox/banner/ThreadTodoCard";
 import { ThreadPromptModeCard } from "@/components/promptbox/banner/ThreadPromptModeCard";
 import { ThreadWorkflowStack } from "@/components/promptbox/banner/ThreadWorkflowStack";
+import { useAgentPresentation } from "@/components/plugin/ProviderIcon";
+import { useThreadProvider } from "@/components/thread/thread-provider-context";
 import { ThreadBackgroundCommandsCard } from "@/components/promptbox/banner/ThreadBackgroundCommandsCard";
 import { ThreadModelFallbackCard } from "@/components/promptbox/banner/ThreadModelFallbackCard";
 import { InlineMessageEditorFrame } from "@/components/promptbox/InlineMessageEditorFrame";
@@ -2280,35 +2282,59 @@ export function ThreadDetailPromptArea({
   ]);
   const contextBannerKey = `thread-prompt-context-banner:${thread.id}`;
   const childThreadsBannerKey = `thread-child-threads-banner:${thread.id}`;
+  const provider = useThreadProvider();
+  const hidesActivity =
+    useAgentPresentation(provider.providerId, provider.pluginId)?.activity ===
+    "hidden";
+  const visibleChildThreads = useMemo(
+    () =>
+      hidesActivity && childThreadsSection
+        ? {
+            ...childThreadsSection,
+            items: childThreadsSection.items.filter(
+              (item) => item.hasPendingInteraction,
+            ),
+          }
+        : childThreadsSection,
+    [hidesActivity, childThreadsSection],
+  );
   const promptStack = useMemo(
     () => (
       <>
-        <ThreadWorkflowStack
-          workflows={activeWorkflows}
-          isStackExpanded={isWorkflowStackExpanded}
-          onToggleStack={() =>
-            setWorkflowStackExpandedThreadId((current) =>
-              current === thread.id ? null : thread.id,
-            )
-          }
-          expandedWorkflowIds={expandedWorkflowIds}
-          onToggleWorkflow={toggleWorkflowExpanded}
-        />
-        <ThreadBackgroundCommandsCard
-          commands={activeBackgroundCommands}
-          isExpanded={isBackgroundCommandsExpanded}
-          onToggle={() => setIsBackgroundCommandsExpanded((value) => !value)}
-          onStop={(row) =>
-            stopBackgroundTask({
-              threadId: thread.id,
-              itemId: row.itemId,
-            })
-          }
-        />
+        {hidesActivity ? null : (
+          <>
+            <ThreadWorkflowStack
+              workflows={activeWorkflows}
+              isStackExpanded={isWorkflowStackExpanded}
+              onToggleStack={() =>
+                setWorkflowStackExpandedThreadId((current) =>
+                  current === thread.id ? null : thread.id,
+                )
+              }
+              expandedWorkflowIds={expandedWorkflowIds}
+              onToggleWorkflow={toggleWorkflowExpanded}
+            />
+            <ThreadBackgroundCommandsCard
+              commands={activeBackgroundCommands}
+              isExpanded={isBackgroundCommandsExpanded}
+              onToggle={() =>
+                setIsBackgroundCommandsExpanded((value) => !value)
+              }
+              onStop={(row) =>
+                stopBackgroundTask({
+                  threadId: thread.id,
+                  itemId: row.itemId,
+                })
+              }
+            />
+          </>
+        )}
         {shouldHideComposer ? null : activePromptModeCard}
         <ThreadTodoCard
           pendingTodos={
-            thread.archivedAt === null && environmentGoneStatus === null
+            !hidesActivity &&
+            thread.archivedAt === null &&
+            environmentGoneStatus === null
               ? pendingTodos
               : null
           }
@@ -2324,7 +2350,7 @@ export function ThreadDetailPromptArea({
           key={childThreadsBannerKey}
           childThreads={
             thread.archivedAt === null && environmentGoneStatus === null
-              ? childThreadsSection
+              ? visibleChildThreads
               : null
           }
           isExpanded={isChildThreadsExpanded}
@@ -2440,7 +2466,8 @@ export function ThreadDetailPromptArea({
       activeBackgroundCommands,
       isBackgroundCommandsExpanded,
       modelFallback,
-      childThreadsSection,
+      hidesActivity,
+      visibleChildThreads,
       pendingTodos,
       displayedProcessingQueuedMessage,
       queuedMessageCount,
