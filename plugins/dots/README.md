@@ -28,6 +28,28 @@ establish third-party support or permission from OpenAI.
 Keep linked threads private: sharing makes already-stored history readable.
 The plugin checks for other readers before importing or forwarding messages.
 
+## Give a Dot access to bb
+
+In a private thread with your own active Dot, open **Info → bb access → Connect to bb**.
+Opening Info alone does not enable remote access or post anything. The button
+turns on bb connect and the inbound MCP server, waits for the tunnel, then
+sends one setup request with the remote HTTPS address. If bb isn't paired,
+sign in to your bb account first. This is separate from signing in to Dots.
+
+If the Dot can't add a custom server, copy the address shown in Info and open
+[ChatGPT Plugins](https://chatgpt.com/plugins). Choose **+ → Add custom MCP
+server** and use OAuth. Availability depends on your ChatGPT account. Approval
+gives ChatGPT full control of bb, including terminals on its machines. Only
+approve on the bb account page. Don't paste credentials into the chat.
+
+The section disappears when Connect and MCP are active and this bb has
+an active grant for ChatGPT's OAuth client ID. This is a server-wide signal,
+not proof that a particular ChatGPT login or Dot has used a tool. Ask your
+Dot to try a read-only search to verify access. Sending the request or
+receiving a reply alone never counts as a grant. To revoke it, use
+`bb mcp clients` and `bb mcp revoke <grant-id>`. Removing the Dots login
+doesn't revoke MCP access or turn off bb connect.
+
 ## Voice calls
 
 In a private thread with your own unpaused Dot, choose **Call** on the
@@ -79,7 +101,7 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   (**not encrypted**, 0600 on POSIX; on Windows, protect the data directory with account permissions). Disconnect cancels the local
   sign-in, stops requests, and removes this file. It does not revoke a grant at
   OpenAI, clear backups, or erase messages already saved in bb threads.
-- Text sync: only direct owner messages are forwarded, not instructions,
+- Text sync: only direct owner messages and the explicit owner setup request are forwarded, not instructions,
   hidden prompts, tool calls or agent messages. Input acceptance means the
   service acknowledged delivery. Replies arrive as independent turns. Stopping
   a request cannot recall a delivered message or cancel a Dot's remote work.

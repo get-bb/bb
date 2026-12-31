@@ -476,10 +476,9 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
       );
     return ack.id;
   }
-  async function voice(b: Binding, offer: string, ready: () => Promise<void>) {
+  async function personal(b: Binding) {
     bound(b);
-    if (b.dot.shared)
-      throw new DotsError("Only personal Dots support calls here.");
+    if (b.dot.shared) throw new DotsError("Choose a personal Dot.");
     const path = "tbo/" + key.parse(b.dot.id);
     const dot = await call(entry, path);
     if (
@@ -490,7 +489,11 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
       dot.is_paused ||
       dot.created_by_me === false
     )
-      throw new DotsError("This Dot is not available for a call.");
+      throw new DotsError("This Dot is not available.");
+    return { path, dot };
+  }
+  async function voice(b: Binding, offer: string, ready: () => Promise<void>) {
+    const { path, dot } = await personal(b);
     await ready();
     const response = await raw(path + "/voice/calls", {
       sdp: audioSdp.parse(offer),
@@ -574,6 +577,7 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
     list,
     open,
     check,
+    personal,
     history,
     archive,
     send,

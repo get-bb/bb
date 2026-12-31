@@ -5167,6 +5167,9 @@ importers:
       '@get-bb/plugin':
         specifier: workspace:*
         version: link:../../packages/plugin
+      '@get-bb/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2

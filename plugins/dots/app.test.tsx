@@ -16,9 +16,9 @@ import { completeFrame } from "./src/thumbnails";
 import { portraitSize } from "./src/orbit";
 import * as renderer from "./src/renderer";
 import { Avatar, Character } from "./src/character";
-import { Reactions, TypingBubble } from "./app";
+import { BbAccess, Reactions, TypingBubble } from "./app";
 import { createPhone, Phone } from "./src/phone";
-import type { VoiceRequest } from "./contract";
+import type { VoiceRequest, BbConnection } from "./contract";
 import type { SignalCall } from "./src/voice";
 import { ChatMessage, CallBubble } from "./src/chat";
 
@@ -534,4 +534,33 @@ it("delegates user messages to bb and changes only the body of the matching call
   expect(screen.getByText("Body 11")).toBeTruthy();
   expect(screen.queryByText("Body 12")).toBeNull();
   expect(screen.getAllByRole("button", { name: "Menu" })).toHaveLength(2);
+});
+
+it("asks once, shows manual OAuth setup and hides access after authorization", async () => {
+  const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
+  const url = "https://example.getbb.app/mcp";
+  let connection: BbConnection = { status: "disconnected" };
+  const setupBb = vi.fn(
+    () => (connection = { status: "pending" as const, url }),
+  );
+  const services = [
+    fakeService(Dots, { bbConnection: () => connection, setupBb }),
+  ];
+  const options = { appContext: app, services, experiments: ["dots"] };
+  renderSlot({ component: BbAccess }, { threadId: "dot" }, options);
+  const button = await screen.findByRole("button", { name: "Connect to bb" });
+  expect(setupBb).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(await screen.findByText(url)).toBeTruthy();
+  expect(screen.getByRole("link").getAttribute("href")).toBe(
+    "https://chatgpt.com/plugins",
+  );
+  expect(screen.queryByText("Connect to bb")).toBeNull();
+  connection = { status: "connected" };
+  fireEvent.click(screen.getByText("Check connection"));
+  await waitFor(() => expect(screen.queryByText(url)).toBeNull());
+  expect(screen.queryByText("Connect to bb")).toBeNull();
+  expect(setupBb).toHaveBeenCalledOnce();
 });

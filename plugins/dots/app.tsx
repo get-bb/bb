@@ -254,6 +254,125 @@ function LinkedFace({ threadId, phone }: FaceProps) {
     </span>
   );
 }
+export function BbAccess({ threadId }: { threadId: string }) {
+  const service = useService(Dots);
+  const source = service.bbConnection(threadId);
+  const { data, status } = useObserve(source);
+  const { refresh, refreshing } = useRefresh(source);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const pending = data?.status === "pending";
+  const unavailable = data === null;
+  useEffect(() => {
+    if (unavailable) return;
+    function check() {
+      if (document.visibilityState === "visible") void refresh();
+    }
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(check, pending ? 10000 : 60000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [unavailable, pending, refresh]);
+
+  async function copy(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setError("");
+    } catch {
+      setError("Select the address to copy it manually.");
+    }
+  }
+  async function start() {
+    setError("");
+    setBusy(true);
+    setCopied(false);
+    try {
+      await service.setupBb(threadId);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start setup.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (
+    data === null ||
+    data?.status === "connected" ||
+    (!data && status !== "error")
+  )
+    return null;
+  return (
+    <Ui.InfoSection label="bb access">
+      <div className="dots-setup">
+        {status === "error" ? (
+          <>
+            <span>Couldn’t check ChatGPT access.</span>
+            <button
+              className="dots-action"
+              disabled={refreshing}
+              onClick={() => void refresh()}
+            >
+              Retry
+            </button>
+          </>
+        ) : data?.status === "pending" ? (
+          <>
+            <span role="status">Request sent. Finish setup in ChatGPT.</span>
+            <span className="dots-dim">
+              If your Dot can’t add the server, open{" "}
+              <a
+                href="https://chatgpt.com/plugins"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                ChatGPT Plugins ↗
+              </a>
+              , choose + → Add custom MCP server and use OAuth with this URL:
+            </span>
+            <div className="dots-endpoint">
+              <code>{data.url}</code>
+              <button
+                className="dots-action"
+                onClick={() => void copy(data.url)}
+              >
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <span className="dots-dim">
+              Approving gives ChatGPT full control of bb and its machines.
+            </span>
+            <button
+              className="dots-action"
+              disabled={refreshing}
+              onClick={() => void refresh()}
+            >
+              Check connection
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="dots-dim">
+              Turn on bb connect and the MCP server, then ask your Dot to
+              connect. Approving in ChatGPT gives it full control of bb and its
+              machines.
+            </span>
+            <div className="dots-buttons">
+              <button disabled={busy} onClick={() => void start()}>
+                {busy ? "Setting up…" : "Connect to bb"}
+              </button>
+            </div>
+          </>
+        )}
+        {error && <span role="alert">{error}</span>}
+      </div>
+    </Ui.InfoSection>
+  );
+}
+
 function Tasks({ threadId }: { threadId: string }) {
   const source = useService(Dots).activity(threadId);
   const result = useObserve(source);
@@ -508,6 +627,7 @@ export default definePlugin({
         return null;
       return (
         <div key={threadId}>
+          {!card && <BbAccess threadId={threadId} />}
           <Tasks threadId={threadId} />
           {!card && <Recent threadId={threadId} />}
         </div>

@@ -17,6 +17,31 @@
 .dots-line small {
   color: var(--muted-foreground);
 }
+.dots-setup {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dots-setup a {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.dots-endpoint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--muted);
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.dots-endpoint code {
+  user-select: all;
+}
+.dots-setup [role="alert"],
 .dots-settings p[role="alert"] {
   color: var(--destructive);
 }
