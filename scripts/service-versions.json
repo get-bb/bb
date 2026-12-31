@@ -57,6 +57,23 @@
       "run": "method e2fb2f2f4cde"
     }
   },
+  "connect": {
+    "version": "1.0",
+    "members": {
+      "changed": "event b183adea2e7f",
+      "createDesktopSession": "method 4249e812b6c3",
+      "createMachineCode": "method 2981b1f2e88d",
+      "expose": "method 48aa008dd6d8",
+      "listAccountServers": "method 6d8a69e4cdde",
+      "listShares": "method 11fe0bc27fb6",
+      "lookupMachineCode": "method cfa97028261f",
+      "revokeMachine": "method 435e01c4ee65",
+      "setRemoteAccess": "method 9632de1f6437",
+      "status": "method b183adea2e7f",
+      "unexpose": "method d1f6001db421",
+      "unexposeAll": "method f667e93a877a"
+    }
+  },
   "bb--git/host": {
     "version": "1.0",
     "members": {
@@ -111,6 +128,12 @@
       "act": "method 96900da2b006",
       "upstream": "method 8461fa03a6c1",
       "views": "method 263071f7229d"
+    }
+  },
+  "bb--mcp": {
+    "version": "1.0",
+    "members": {
+      "connection": "method dd566f38af55"
     }
   },
   "provider-retry": {
