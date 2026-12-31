@@ -54,12 +54,28 @@ export const callSummary = z.object({
   pending: z.boolean(),
 });
 export type CallSummary = z.infer<typeof callSummary>;
+export const fileId = z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/);
+export const attachments = z.object({
+  messageId: id,
+  caption: z.string(),
+  files: z
+    .array(
+      z.object({
+        id: fileId,
+        name: z.string().min(1).max(255),
+        preview: z.boolean(),
+      }),
+    )
+    .min(1),
+});
+export type Attachments = z.infer<typeof attachments>;
 const history = z.array(
   z.object({
     id,
     text: z.string(),
     mine: z.boolean(),
     at: z.number(),
+    attachments: attachments.nullable(),
     reactions,
   }),
 );
@@ -110,6 +126,11 @@ export const Dots = defineService(
     links: state({ output: z.record(z.string(), link) }),
     add: method({ id, output: z.object({ threadId: id }) }),
     list: state({ output: z.array(dot) }),
+    attachments: state({
+      access: { thread: "viewer" },
+      id,
+      output: z.record(z.string(), attachments),
+    }),
     callHistory: state({
       access: { thread: "viewer" },
       id,
@@ -153,5 +174,5 @@ export const Dots = defineService(
     }),
     recent: state({ access: { thread: "viewer" }, id, output: history }),
   },
-  { version: "1.1" },
+  { version: "1.2" },
 );

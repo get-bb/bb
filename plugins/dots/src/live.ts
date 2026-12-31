@@ -30,7 +30,7 @@ const push = z.object({
     }),
   }),
 });
-type Status = { emoji: string; until: number };
+type Status = { emoji: string; until: number; finishing?: boolean };
 type Subscription = {
   room: string;
   member: string;
@@ -86,8 +86,15 @@ export function createLive(
           sub.revision = revision;
         }
         const inline = payload.progress?.inline;
-        if (payload.typing === false && !inline) {
-          set(thread);
+        if (payload.typing === false && !payload.tool_typing && !inline) {
+          const current = active.get(thread);
+          if (current && !current.finishing && current.until > Date.now()) {
+            set(thread, {
+              emoji: current.emoji,
+              until: Date.now() + 8000,
+              finishing: true,
+            });
+          }
           continue;
         }
         const image = inline?.image;
@@ -182,7 +189,9 @@ export function createLive(
     },
     status(thread: string) {
       const state = active.get(thread);
-      return state && state.until > Date.now() ? state : null;
+      return state && state.until > Date.now()
+        ? { emoji: state.emoji, until: state.until }
+        : null;
     },
     delivered(thread: string) {
       set(thread, { emoji: "🤔", until: Date.now() + 90000 });

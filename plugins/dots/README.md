@@ -124,7 +124,11 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   import time. Info shows the latest 20 messages with their original times.
   Linked threads poll for new messages from either side (about once a minute,
   faster after sending). Message IDs and request tokens prevent local echoes.
-  Other attachments are marked rather than downloaded.
+  Received images (PNG, JPEG, GIF, WebP and AVIF) appear inline. Click an
+  image to open it at full size. Other files have download links. Files up
+  to 20 MiB are fetched on demand through bb for viewers of the active
+  linked thread. Only file metadata is saved, not file bytes or signed URLs.
+  Unsupported attachment types still show a marker.
   Activity reads up to 100 automation entries where permitted; it doesn't edit them.
 - ChatGPT-side owner messages appear as your own user bubbles. Reaction badges
   show the two room participants' emoji on messages from either side. The first
@@ -137,7 +141,8 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   rows during delivery and while waiting for a reply. Failures and requests
   for input remain visible. After a send, bb can show the bubble for up to
   90 seconds without a heartbeat. ChatGPT typing signals take over from
-  there; replies and timeouts clear it.
+  there. After a stop signal, the bubble stays up until the reply arrives
+  or eight seconds pass.
 - No token streaming, attachment uploads, sending reactions, edits, threaded
   reply views, or guaranteed catch-up after remote deletions, a crash or API changes.
   Do not use bb's context reset to start a new ChatGPT conversation: the remote

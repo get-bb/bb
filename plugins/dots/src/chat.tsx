@@ -1,6 +1,8 @@
+import { useState } from "react";
+import { Ui } from "@get-bb/plugin";
 import type { AgentMessageProps, AgentMessageSummary } from "@get-bb/plugin/ui";
 import { useObserve, useService } from "@get-bb/plugin/app";
-import { Dots, type CallSummary } from "../contract";
+import { Dots, type CallSummary, type Attachments } from "../contract";
 import { Glyph } from "./phone";
 import "./chat.css";
 
@@ -24,16 +26,68 @@ export function CallBubble({ detail }: { detail: CallSummary }) {
   );
 }
 
+function FileLink({
+  src,
+  file,
+}: {
+  src: string;
+  file: Attachments["files"][number];
+}) {
+  const [failed, setFailed] = useState(false);
+  if (file.preview && !failed)
+    return (
+      <a href={src} target="_blank" rel="noreferrer">
+        <img
+          loading="lazy"
+          alt={file.name}
+          src={src}
+          onError={() => setFailed(true)}
+        />
+      </a>
+    );
+  return (
+    <a href={src} download={file.name}>
+      Download {file.name}
+    </a>
+  );
+}
+
+export function FileList({
+  threadId,
+  media,
+}: {
+  threadId: string;
+  media: Attachments;
+}) {
+  return (
+    <div className="dots-files">
+      {media.files.map((file, i) => {
+        const query = new URLSearchParams({
+          thread: threadId,
+          message: media.messageId,
+          file: file.id,
+        });
+        const src = "/api/v1/plugins/bb--dots/http/attachment?" + query;
+        return <FileLink key={src + ":" + i} file={file} src={src} />;
+      })}
+    </div>
+  );
+}
+
 function UserMessage({
   threadId,
   messageSeq,
   Original,
-}: Pick<AgentMessageProps, "threadId" | "messageSeq" | "Original">) {
+  media,
+}: Pick<AgentMessageProps, "threadId" | "messageSeq" | "Original"> & {
+  media?: Attachments;
+}) {
   const { data, status } = useObserve(useService(Dots).callHistory(threadId));
   const detail = status !== "error" && data?.[messageSeq];
-  return detail ? (
+  return detail || media ? (
     <Original>
-      <CallBubble detail={detail} />
+      {detail ? <CallBubble detail={detail} /> : media?.caption}
+      {media && <FileList threadId={threadId} media={media} />}
     </Original>
   ) : (
     <Original />
@@ -61,12 +115,15 @@ export function ChatMessage({
   content,
   actions,
 }: AgentMessageProps) {
+  const { data, status } = useObserve(useService(Dots).attachments(threadId));
+  const media = status === "error" ? undefined : data?.[messageSeq];
   if (message.role === "user")
     return (
       <UserMessage
         threadId={threadId}
         messageSeq={messageSeq}
         Original={Original}
+        media={media}
       />
     );
   return (
@@ -74,7 +131,16 @@ export function ChatMessage({
       className="dots-chat"
       data-continues={together(message, nextMessage) || undefined}
     >
-      <div className="dots-chat-bubble">{content}</div>
+      <div className="dots-chat-bubble">
+        {media ? (
+          <>
+            {media.caption && <Ui.Markdown content={media.caption} />}
+            <FileList threadId={threadId} media={media} />
+          </>
+        ) : (
+          content
+        )}
+      </div>
       <div className="dots-chat-actions">{actions}</div>
     </div>
   );
