@@ -266,7 +266,7 @@ export function BbAccess() {
             ? "Finish approving on your bb account page. Approval gives Grok Bot full control of bb, including terminals on all your machines."
             : data === "on"
               ? "This covers every bot on your account. bb set Grok Bot to ask you before a bot reads or runs anything here. You can change that in Grok Bot."
-              : "Turns on bb connect and the MCP server, then adds bb to Grok Bot. This covers every bot on your account and gives full control of bb, including terminals on all your machines. Grok Bot is set to ask you before each use."}
+              : "Turns on bb connect and the MCP server, then adds bb to Grok Bot. This covers every bot on your account and gives full control of bb, including terminals on all your machines. Grok Bot is set to ask you before a bot reads or runs anything."}
         </p>
       )}
       <div className="grok-bot-buttons">
