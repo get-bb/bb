@@ -3022,6 +3022,100 @@ describe("acp delta translation (raw payloads and real results)", () => {
     });
   });
 
+  it("isolates approval evidence by exact thread and call IDs, even with spaces", () => {
+    const { translator } = createHarness();
+    const file = path.resolve("a.txt");
+    const locations = [{ path: file }];
+    const call = { toolCallId: "x y", kind: "edit" as const, locations };
+    const note = (kind: string) =>
+      translator.translateAcpEvent(
+        updateEvent({ sessionUpdate: "tool_call_update", ...call, kind }),
+        { threadId: THREAD_ID },
+      );
+    note("edit");
+    note("delete");
+    note("edit");
+    const other = { ...call, toolCallId: "y" };
+    const separate = translator.notePermissionToolCall(THREAD_ID + " x", other);
+    expect(separate.fileApproval?.grantKey(file)).toBeTypeOf("string");
+    const fresh = translator.notePermissionToolCall(THREAD_ID, other);
+    expect(fresh.fileApproval?.grantKey(file)).toBeTypeOf("string");
+    const original = translator.notePermissionToolCall(THREAD_ID, call);
+    expect(original.fileApproval?.grantKey(file)).toBeNull();
+    translator.translateAcpEvent(
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "x y",
+        status: "completed",
+      }),
+      { threadId: THREAD_ID },
+    );
+    const next = translator.notePermissionToolCall(THREAD_ID, call);
+    expect(next.fileApproval?.grantKey(file)).toBeTypeOf("string");
+  });
+
+  it.each(["tool_call", "tool_call_update"])(
+    "checks the last %s before releasing the ID",
+    (sessionUpdate) => {
+      const { translator } = createHarness();
+      const file = path.resolve("pending.txt");
+      const call = {
+        toolCallId: "same",
+        kind: "edit" as const,
+        locations: [{ path: file }],
+      };
+      const pending = translator.notePermissionToolCall(
+        THREAD_ID,
+        call,
+      ).fileApproval;
+      expect(pending?.grantKey(file)).toBeTypeOf("string");
+      translator.translateAcpEvent(
+        updateEvent({
+          sessionUpdate,
+          ...call,
+          kind: "delete",
+          status: "completed",
+        }),
+        { threadId: THREAD_ID },
+      );
+      expect(pending?.grantKey(file)).toBeNull();
+      const next = translator.notePermissionToolCall(
+        THREAD_ID,
+        call,
+      ).fileApproval;
+      expect(next?.grantKey(file)).toBeTypeOf("string");
+      translator.translateAcpEvent(
+        updateEvent({
+          sessionUpdate,
+          toolCallId: call.toolCallId,
+          status: "completed",
+        }),
+        { threadId: THREAD_ID },
+      );
+      expect(next?.grantKey(file)).toBeTypeOf("string");
+    },
+  );
+
+  it("invalidates a pending approval on a conflict and clears request-only calls at turn end", () => {
+    const { translator, translate } = startedHarness();
+    const file = path.resolve("a.txt");
+    const call = {
+      toolCallId: "same",
+      kind: "edit" as const,
+      locations: [{ path: file }],
+    };
+    const pending = translator.notePermissionToolCall(
+      THREAD_ID,
+      call,
+    ).fileApproval;
+    expect(pending?.grantKey(file)).toBeTypeOf("string");
+    translator.notePermissionToolCall(THREAD_ID, { ...call, kind: "delete" });
+    expect(pending?.grantKey(file)).toBeNull();
+    translate(turnCompletedEvent("end_turn"));
+    const next = translator.notePermissionToolCall(THREAD_ID, call);
+    expect(next.fileApproval?.grantKey(file)).toBeTypeOf("string");
+  });
+
   it("binds a permission request by kind and gives the row the URL it named", () => {
     const harness = startedHarness();
     const opened = harness.translate(

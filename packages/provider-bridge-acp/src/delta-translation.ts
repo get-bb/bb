@@ -59,6 +59,10 @@ import {
   type AcpInjectedTool,
 } from "./tool-classification.js";
 import { resolveAcpToolCallPath } from "./tool-call-operation.js";
+import {
+  droppedDiffCallId,
+  FileApprovalHistory,
+} from "./file-approval-policy.js";
 import { isJsonObject } from "./session/decode.js";
 import { acpVisibilityMetadata } from "./visibility.js";
 import {
@@ -99,6 +103,7 @@ export interface AcpPermissionToolCallInput {
 export interface AcpBoundPermissionToolCall {
   toolCallId: string;
   event: AcpToolCallUpdateEvent | undefined;
+  fileApproval?: FileApprovalHistory | undefined;
 }
 
 export const SYSTEM_INSTRUCTIONS_OPEN_TAG = "<system_instructions>";
@@ -227,6 +232,17 @@ export function createAcpDeltaTranslator(
   const dialect = options.dialect ?? GENERIC_ACP_DIALECT;
   const pathOptions = { cwd: options.cwd };
   const mergedToolCalls = new Map<string, AcpOpenToolCall>();
+  const fileApprovals = new Map<string, FileApprovalHistory>();
+
+  function fileHistory(key: string): FileApprovalHistory {
+    let history = fileApprovals.get(key);
+    if (!history) {
+      history = new FileApprovalHistory(options.cwd);
+      fileApprovals.set(key, history);
+    }
+    return history;
+  }
+
   const fileExistence = new Map<string, Map<string, boolean | undefined>>();
   const filesAddedThisTurn = new Set<string>();
 
@@ -272,13 +288,13 @@ export function createAcpDeltaTranslator(
     context: AcpDeltaTranslationContext | undefined,
     toolCallId: string,
   ): string {
-    return `${context?.threadId ?? ""} ${toolCallId}`;
+    return `${JSON.stringify(context?.threadId ?? "")} ${toolCallId}`;
   }
 
   function threadCallEntries(
     context: AcpDeltaTranslationContext | undefined,
   ): [string, AcpOpenToolCall][] {
-    const prefix = `${context?.threadId ?? ""} `;
+    const prefix = callKey(context, "");
     return [...mergedToolCalls.entries()].filter(([key]) =>
       key.startsWith(prefix),
     );
@@ -519,6 +535,7 @@ export function createAcpDeltaTranslator(
       ),
       diff,
     ];
+    fileHistory(matching.key).observe({ kind: "edit", content: [diff] });
     mergedToolCalls.set(matching.key, {
       ...matching.open,
       clientFileWrites,
@@ -669,6 +686,7 @@ export function createAcpDeltaTranslator(
       args.openedType !== classified.item.type;
     injectedToolBindings.delete(callId);
     fileExistence.delete(callId);
+    fileApprovals.delete(callId);
     const closeFields =
       classified.item.type === "command"
         ? commandCloseFields(args.event, args.status)
@@ -756,6 +774,10 @@ export function createAcpDeltaTranslator(
     context: AcpDeltaTranslationContext | undefined,
     status: ThreadEventItemStatus,
   ): ThreadDelta[] {
+    const prefix = callKey(context, "");
+    for (const key of fileApprovals.keys()) {
+      if (key.startsWith(prefix)) fileApprovals.delete(key);
+    }
     return [
       closeThoughtStream(),
       closeAssistantStream(),
@@ -901,6 +923,7 @@ export function createAcpDeltaTranslator(
           injectedToolBindings.set(announcedKey, bound);
         }
         noteEditedPaths(announcedKey, event);
+        fileHistory(announcedKey).observe(event);
         if (isTerminalAcpStatus(event.status)) {
           return [
             ...flush,
@@ -944,6 +967,7 @@ export function createAcpDeltaTranslator(
           open?.clientFileWrites ?? [],
         );
         noteEditedPaths(key, merged);
+        fileHistory(key).observe(event);
         if (open !== undefined && !injectedToolBindings.has(key)) {
           const ran = takeUnannouncedBridgeCall(context, (call) =>
             announcementCarries(merged, call),
@@ -1378,6 +1402,36 @@ export function createAcpDeltaTranslator(
     threadId: string,
     toolCall: AcpPermissionToolCallInput,
   ): AcpBoundPermissionToolCall {
+    const history = fileHistory(callKey({ threadId }, toolCall.toolCallId));
+    history.observe(toolCall, true);
+    return {
+      ...bindPermissionToolCall(threadId, toolCall),
+      fileApproval: history.isFileRequest ? history : undefined,
+    };
+  }
+
+  function noteDroppedDiff(
+    threadId: string,
+    raw: unknown,
+    parsed: unknown,
+  ): void {
+    const id = droppedDiffCallId(raw, parsed);
+    if (id !== undefined)
+      fileHistory(callKey({ threadId }, id)).markIncomplete();
+  }
+
+  function retainPendingFileApproval(
+    threadId: string,
+    toolCallId: string,
+    history: FileApprovalHistory,
+  ): void {
+    fileApprovals.set(callKey({ threadId }, toolCallId), history);
+  }
+
+  function bindPermissionToolCall(
+    threadId: string,
+    toolCall: AcpPermissionToolCallInput,
+  ): AcpBoundPermissionToolCall {
     const context = { threadId };
     const ownKey = callKey(context, toolCall.toolCallId);
     let boundKey: string | undefined = mergedToolCalls.has(ownKey)
@@ -1479,8 +1533,10 @@ export function createAcpDeltaTranslator(
     getInjectedToolBinding,
     hasSteerBlockingToolCalls,
     noteDelegationReport,
+    noteDroppedDiff,
     noteInjectedToolCall,
     notePermissionToolCall,
+    retainPendingFileApproval,
     translateAcpEvent,
   };
 }

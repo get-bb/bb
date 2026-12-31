@@ -3934,6 +3934,909 @@ describe("acp bridge", () => {
     expect(agentMessageTexts()).toContain("permission:yes");
   });
 
+  describe("ACP file permissions", () => {
+    const a = resolve("left/a.txt");
+    const b = resolve("right/b.txt");
+    const locations = (...paths: string[]) => paths.map((path) => ({ path }));
+    const diff = (path: string, oldText: string | null, newText: string) => ({
+      type: "diff",
+      path,
+      oldText,
+      newText,
+    });
+    const edit = { kind: "edit", locations: locations(a, b) };
+    const remove = { kind: "delete", locations: locations(a, b) };
+    const both = { kind: "other", locations: locations(a, b) };
+    const editA = { kind: "edit", content: [diff(a, "p", "q")] };
+    const deleteB = { kind: "delete", locations: locations(b) };
+
+    const once = { optionId: "once", name: "Allow", kind: "allow_once" };
+    const always = { optionId: "always", name: "Always", kind: "allow_always" };
+    const deny = { optionId: "deny", name: "Deny", kind: "reject_once" };
+    const denied = {
+      outcome: { outcome: "selected", optionId: deny.optionId },
+    };
+
+    async function permissionConnection(
+      active: boolean,
+      permissionMode: "accept-edits" | "full" = "accept-edits",
+    ) {
+      const spy = vi.spyOn(agentConnection, "createAcpAgentConnection");
+      onTestFinished(() => spy.mockRestore());
+      const { providerThreadId: sessionId } = await startThread({
+        permissionMode,
+        permissionEscalation: "ask",
+      });
+      const agent = spy.mock.calls.at(-1)![0];
+      await waitForResponse(
+        sendTurnRequest("turn/start", sessionId, {
+          options: executionOptions({ permissionMode }),
+          input: [
+            {
+              type: "text",
+              text: active ? "request-permission" : "hello",
+              mentions: [],
+            },
+          ],
+        }),
+      );
+      if (active) {
+        await waitFor(
+          () => notifications("interaction/request")[0],
+          "active prompt",
+        );
+      } else {
+        await waitForTurnCompleted();
+      }
+      function requestPermission(
+        toolCallId: string | undefined,
+        request: object,
+        requestSessionId = sessionId,
+        options = [once, always, deny],
+      ) {
+        const before = notifications("interaction/request").length;
+        const result = vi.fn();
+        agent.onRequest(
+          "session/request_permission",
+          {
+            sessionId: requestSessionId,
+            toolCall: { toolCallId, ...request },
+            options,
+          },
+          {
+            result,
+            error: (_code, message) => {
+              throw new Error(message);
+            },
+          },
+        );
+        const forwarded = notifications("interaction/request")[before];
+        async function reply(decision: "allow_for_session" | "deny") {
+          if (forwarded) {
+            handleLine(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: forwarded.id,
+                result: { decision, grantedPermissions: null },
+              }),
+            );
+          }
+          return waitFor(
+            () => result.mock.calls[0]?.[0],
+            "permission response",
+          );
+        }
+        async function answer(decision: "allow_for_session" | "deny") {
+          expect(await reply(decision)).toEqual({
+            outcome: {
+              outcome: "selected",
+              optionId: forwarded && decision === "deny" ? "deny" : "once",
+            },
+          });
+          if (!forwarded) return "automatic";
+          const { payload } = z
+            .object({
+              payload: z.object({ availableDecisions: z.array(z.string()) }),
+            })
+            .parse(forwarded.params);
+          expect(payload.availableDecisions).toContain("allow_once");
+          return payload.availableDecisions.includes("allow_for_session")
+            ? "ask"
+            : "ask once";
+        }
+        return { forwarded, reply, answer };
+      }
+      function startCall(toolCallId: string, call: object) {
+        agent.onNotification("session/update", {
+          sessionId,
+          update: { sessionUpdate: "tool_call", toolCallId, ...call },
+        });
+      }
+      return { sessionId, agent, requestPermission, startCall };
+    }
+
+    async function permissionSession(active = false) {
+      const { sessionId, agent, requestPermission } =
+        await permissionConnection(active);
+      let serial = 0;
+      return async (
+        updates: object[],
+        request: object,
+        whilePending?: {
+          kind: string;
+          locations: { path: string }[];
+          status: string;
+        },
+      ) => {
+        const toolCallId = `permission-${++serial}`;
+        function notify(sessionUpdate: string, event: object) {
+          agent.onNotification("session/update", {
+            sessionId,
+            update: { sessionUpdate, toolCallId, ...event },
+          });
+        }
+        updates.forEach((event, index) =>
+          notify(index === 0 ? "tool_call" : "tool_call_update", event),
+        );
+        const pending = requestPermission(toolCallId, request);
+        if (pending.forwarded && whilePending) {
+          notify("tool_call_update", whilePending);
+        }
+        const result = await pending.answer("allow_for_session");
+        if (!whilePending || whilePending.status === "in_progress") {
+          notify("tool_call_update", { status: "completed" });
+        }
+        return result;
+      };
+    }
+
+    it.each([
+      { sameSession: false, partial: false, replay: "automatic" },
+      { sameSession: false, partial: true, replay: "automatic" },
+      { sameSession: true, partial: false, replay: "ask" },
+    ])(
+      "isolates pending edits sharing a call ID (same session: $sameSession, partial diff: $partial)",
+      async ({ sameSession, partial, replay }) => {
+        const { sessionId, requestPermission } =
+          await permissionConnection(false);
+        const first = { kind: "edit", locations: locations(a) };
+        const pending = requestPermission("shared", first);
+        const changed = requestPermission(
+          "shared",
+          {
+            kind: "edit",
+            locations: locations(b),
+            ...(partial ? { content: [{ type: "diff", path: b }] } : {}),
+          },
+          sameSession ? sessionId : "another-session",
+        );
+        expect(changed.forwarded?.params).toMatchObject({
+          payload: { subject: { kind: "file_change", writeScope: b } },
+        });
+        expect(await changed.answer("deny")).toBe("ask once");
+        expect(await pending.answer("allow_for_session")).toBe("ask");
+        const retry = requestPermission("retry", first);
+        expect(await retry.answer("allow_for_session")).toBe(replay);
+        const foreign = requestPermission("foreign", first, "another-session");
+        expect(await foreign.answer("deny")).toBe("ask once");
+      },
+    );
+
+    it("rejects a foreign edit that only offers permanent approval while another edit is pending", async () => {
+      const { requestPermission } = await permissionConnection(false);
+      const pending = requestPermission("shared", editA);
+      const foreign = requestPermission(
+        "shared",
+        { kind: "edit", locations: locations(b) },
+        "another-session",
+        [always, deny],
+      );
+      expect(await foreign.reply("allow_for_session")).toEqual(denied);
+      expect(foreign.forwarded).toBeUndefined();
+      expect(await pending.answer("allow_for_session")).toBe("ask");
+      expect(
+        await requestPermission("retry", editA).answer("allow_for_session"),
+      ).toBe("automatic");
+    });
+
+    it.each([true, false])(
+      "never converts a file grant to permanent approval on a retry (foreign allow_once: %s)",
+      async (foreignOnce) => {
+        const { sessionId, requestPermission } =
+          await permissionConnection(false);
+        const pending = requestPermission("shared", editA);
+        const foreign = requestPermission(
+          "shared",
+          { kind: "edit", locations: locations(b) },
+          "another-session",
+          foreignOnce ? [once, always, deny] : [always, deny],
+        );
+        expect(await foreign.reply("deny")).toEqual(denied);
+        expect(await pending.answer("allow_for_session")).toBe("ask");
+        const retry = requestPermission("retry", editA, sessionId, [
+          always,
+          deny,
+        ]);
+        expect(await retry.reply("allow_for_session")).toEqual(denied);
+        expect(retry.forwarded).toBeUndefined();
+        const onceOnly = requestPermission("once", editA, sessionId, [
+          once,
+          deny,
+        ]);
+        expect(await onceOnly.answer("allow_for_session")).toBe("automatic");
+      },
+    );
+
+    it.each(["accept-edits", "full"] as const)(
+      "declines workspace edits without a one-time approval option in %s mode",
+      async (mode) => {
+        const { sessionId, requestPermission } = await permissionConnection(
+          false,
+          mode,
+        );
+        const local = {
+          kind: "edit",
+          locations: locations(join(workspaceDir, "local.txt")),
+        };
+        const rejected = requestPermission("local", local, sessionId, [
+          always,
+          deny,
+        ]);
+        expect(await rejected.reply("allow_for_session")).toEqual(denied);
+        const cancelled = requestPermission("cancel", local, sessionId, [
+          always,
+        ]);
+        expect(await cancelled.reply("allow_for_session")).toEqual({
+          outcome: { outcome: "cancelled" },
+        });
+        const allowed = requestPermission("once", local, sessionId, [
+          once,
+          deny,
+        ]);
+        expect(await allowed.answer("allow_for_session")).toBe("automatic");
+      },
+    );
+
+    it.each(["initial", undefined])(
+      "does not offer permanent approval for a new edit with ID %s",
+      async (toolCallId) => {
+        const { sessionId, requestPermission } =
+          await permissionConnection(false);
+        const first = requestPermission(toolCallId, editA, sessionId, [
+          always,
+          deny,
+        ]);
+        expect(await first.reply("allow_for_session")).toEqual(denied);
+        expect(first.forwarded).toBeUndefined();
+        const retry = requestPermission("retry", editA);
+        expect(await retry.answer("allow_for_session")).toBe("ask");
+      },
+    );
+
+    it.each([
+      {
+        kind: "read",
+        startId: "r",
+        requestId: undefined,
+        rawInput: { file: "/tmp/a/notes.md" },
+      },
+      {
+        kind: "move",
+        startId: undefined,
+        requestId: "m1",
+        rawInput: { source: "/tmp/a/notes.md", destination: "/tmp/b/notes.md" },
+      },
+      {
+        kind: "move",
+        startId: "m",
+        requestId: undefined,
+        rawInput: { move: { from: "/tmp/a/notes.md", to: "/tmp/b/notes.md" } },
+      },
+    ])(
+      "refuses permanent approval in full mode for $kind with start ID $startId and request ID $requestId",
+      async ({ kind, startId, requestId, rawInput }) => {
+        const { sessionId, agent, requestPermission } =
+          await permissionConnection(false, "full");
+        const name = kind === "read" ? "Read" : "Move";
+        agent.onNotification("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "tool_call",
+            ...(startId ? { toolCallId: startId } : {}),
+            name,
+            kind,
+            rawInput,
+          },
+        });
+        const pending = requestPermission(
+          requestId,
+          { name, rawInput },
+          sessionId,
+          [always, deny],
+        );
+        expect(await pending.reply("allow_for_session")).toEqual(denied);
+        expect(pending.forwarded).toBeUndefined();
+      },
+    );
+
+    it.each([undefined, "other"])(
+      "never derives a reusable tool grant from ambiguous arguments (kind: %s)",
+      async (kind) => {
+        const { sessionId, agent, requestPermission } =
+          await permissionConnection(false);
+        const source = "/tmp/a/notes.md";
+        const destination = "/tmp/b/notes.md";
+        agent.onNotification("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "tool_call",
+            kind: "move",
+            locations: locations(source, destination),
+          },
+        });
+        const request = (id: string, rawInput: object) =>
+          requestPermission(id, { kind, name: "Move", rawInput });
+        const first = request("one", { source, destination });
+        expect(await first.answer("allow_for_session")).toBe("ask once");
+        const next = request("two", { source, destination: "/tmp/c/notes.md" });
+        expect(await next.answer("deny")).toBe("ask once");
+      },
+    );
+
+    it.each([
+      {
+        first: { source: "README", destination: "LICENSE" },
+        next: { source: "README", destination: "NOTICE" },
+      },
+      {
+        first: { from: "README", to: "LICENSE" },
+        next: { from: "README", to: "NOTICE" },
+      },
+    ])(
+      "asks again when changing an extensionless destination in $first",
+      async ({ first, next }) => {
+        const { requestPermission } = await permissionConnection(false);
+        const initial = requestPermission("one", { rawInput: first });
+        expect(await initial.answer("allow_for_session")).toBe("ask once");
+        const changed = requestPermission("two", { rawInput: next });
+        expect(await changed.answer("deny")).toBe("ask once");
+        expect(
+          await requestPermission(undefined, { rawInput: first }).answer(
+            "deny",
+          ),
+        ).toBe("ask once");
+      },
+    );
+
+    it.each([undefined, "other"])(
+      "requires one-time options for unidentified tools (kind: %s)",
+      async (kind) => {
+        const { sessionId, requestPermission } = await permissionConnection(
+          false,
+          "full",
+        );
+        for (const id of [undefined, "opaque"]) {
+          for (const args of [
+            {},
+            { name: "Fetch", rawInput: { payload: [["opaque"]] } },
+          ]) {
+            const pending = requestPermission(
+              id,
+              { kind, ...args },
+              sessionId,
+              [always, deny],
+            );
+            expect(await pending.reply("allow_for_session")).toEqual(denied);
+            expect(pending.forwarded).toBeUndefined();
+          }
+        }
+      },
+    );
+
+    describe.each(["read", "move"])("%s permissions", (kind) => {
+      const source = "/tmp/a/notes.md";
+      const target = "/tmp/b/notes.md";
+      const other = "/tmp/c/notes.md";
+      const call = (path: string) => ({
+        kind,
+        title: "notes.md",
+        locations: kind === "read" ? locations(path) : locations(source, path),
+      });
+      const original = call(kind === "read" ? source : target);
+
+      it.each([
+        { mode: "accept-edits", startId: "start" },
+        { mode: "accept-edits", startId: undefined },
+        { mode: "full", startId: "start" },
+        { mode: "full", startId: undefined },
+      ] as const)(
+        "declines file targets without a request ID or kind ($mode, start ID: $startId)",
+        async ({ mode, startId }) => {
+          const { sessionId, agent, requestPermission } =
+            await permissionConnection(false, mode);
+          const name = kind === "read" ? "Read" : "Move";
+          agent.onNotification("session/update", {
+            sessionId,
+            update: {
+              sessionUpdate: "tool_call",
+              ...(startId ? { toolCallId: startId, name } : {}),
+              ...original,
+            },
+          });
+          const targets = [
+            { locations: original.locations },
+            {
+              rawInput:
+                kind === "read"
+                  ? { path: source }
+                  : { source, destination: target },
+            },
+            {
+              rawInput:
+                kind === "read"
+                  ? { file_path: source }
+                  : { from: source, to: target },
+            },
+          ];
+          for (const fields of targets) {
+            for (const request of [{ name, ...fields }, fields]) {
+              const pending = requestPermission(undefined, request, sessionId, [
+                always,
+                deny,
+              ]);
+              expect(await pending.reply("allow_for_session")).toEqual(denied);
+              expect(pending.forwarded).toBeUndefined();
+            }
+          }
+        },
+      );
+
+      it("keeps a declined call scoped to its active turn", async () => {
+        const { sessionId, requestPermission } =
+          await permissionConnection(true);
+        for (const request of [original, { kind: "other" }]) {
+          const pending = requestPermission("same", request, sessionId, [
+            always,
+            deny,
+          ]);
+          expect(await pending.reply("allow_for_session")).toEqual(denied);
+          expect(pending.forwarded).toBeUndefined();
+        }
+      });
+
+      it("does not keep a declined call ID between turns", async () => {
+        const { sessionId, requestPermission } =
+          await permissionConnection(true);
+        const command = { kind: "execute", rawInput: { command: "uname" } };
+        const id = "reused";
+        const grant = requestPermission(id, command);
+        expect(await grant.answer("allow_for_session")).toBe("ask");
+        handleLine(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: notifications("interaction/request")[0]!.id,
+            result: { decision: "deny", grantedPermissions: null },
+          }),
+        );
+        await waitForTurnCompleted();
+        const declined = requestPermission(id, original, sessionId, [
+          always,
+          deny,
+        ]);
+        expect(await declined.reply("allow_for_session")).toEqual(denied);
+        expect(declined.forwarded).toBeUndefined();
+
+        const before = notifications("interaction/request").length;
+        const turnId = sendTurnRequest("turn/start", sessionId, {
+          options: executionOptions({ permissionMode: "accept-edits" }),
+          input: [{ type: "text", text: "request-permission", mentions: [] }],
+        });
+        expect((await waitForResponse(turnId)).error).toBeUndefined();
+        await waitFor(
+          () => notifications("interaction/request")[before],
+          "next prompt",
+        );
+        expect(await requestPermission(id, command).answer("deny")).toBe(
+          "automatic",
+        );
+      });
+
+      it("declines a permanent-only retry after a session decision", async () => {
+        const { sessionId, requestPermission } =
+          await permissionConnection(false);
+        const first = requestPermission("first", original);
+        expect(first.forwarded?.params).toMatchObject({
+          payload: { subject: { kind: "tool_use" } },
+        });
+        expect(await first.reply("allow_for_session")).toEqual({
+          outcome: { outcome: "selected", optionId: "once" },
+        });
+        const retry = requestPermission(
+          "retry",
+          kind === "read" ? call(other) : original,
+          sessionId,
+          [always, deny],
+        );
+        expect(await retry.reply("allow_for_session")).toEqual(denied);
+        expect(retry.forwarded).toBeUndefined();
+      });
+
+      it("asks again for another path despite the same filename", async () => {
+        const check = await permissionSession();
+        expect(await check([], original)).toBe("ask once");
+        expect(await check([], call(other))).toBe("ask once");
+        const partial = { kind: "other" };
+        expect(await check([original], partial)).toBe("ask once");
+        expect(await check([call(other)], partial)).toBe("ask once");
+        expect(await check([original, partial], partial)).toBe("ask once");
+        expect(await check([call(other), partial], partial)).toBe("ask once");
+      });
+
+      it("requires allow_once even without an ID or with the kind only on the start", async () => {
+        const { sessionId, agent, requestPermission } =
+          await permissionConnection(false);
+        agent.onNotification("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId: "start",
+            ...original,
+          },
+        });
+        for (const [id, request] of [
+          ["start", { kind: "other" }],
+          [undefined, { kind }],
+          [undefined, { locations: original.locations }],
+          [undefined, {}],
+        ] as const) {
+          const deniedRequest = requestPermission(id, request, sessionId, [
+            always,
+            deny,
+          ]);
+          expect(await deniedRequest.reply("allow_for_session")).toEqual(
+            denied,
+          );
+          const cancelled = requestPermission(id, request, sessionId, [always]);
+          expect(await cancelled.reply("allow_for_session")).toEqual({
+            outcome: { outcome: "cancelled" },
+          });
+          expect(await requestPermission(id, request).answer("deny")).toBe(
+            "ask once",
+          );
+        }
+        const unrelated = requestPermission(
+          undefined,
+          { kind: "fetch", title: "Fetch docs" },
+          sessionId,
+          [always, deny],
+        );
+        expect(unrelated.forwarded?.params).toMatchObject({
+          payload: { availableDecisions: ["allow_for_session", "deny"] },
+        });
+        expect(await unrelated.reply("deny")).toEqual(denied);
+        agent.onNotification("session/update", {
+          sessionId,
+          update: {
+            sessionUpdate: "tool_call_update",
+            toolCallId: "start",
+            status: "completed",
+          },
+        });
+        const next = requestPermission("start", {
+          kind: "fetch",
+          title: "Fetch docs",
+        });
+        expect(await next.answer("allow_for_session")).toBe("ask");
+      });
+    });
+
+    it.each([
+      { kind: "fetch", title: "Fetch docs", name: "Fetch" },
+      { kind: "execute", rawInput: { command: "uname" } },
+      { kind: "search", name: "Search" },
+      { kind: "think", name: "Think" },
+      { kind: "switch_mode", name: "Switch mode" },
+    ])(
+      "preserves $kind choices without an ID or a shared grant",
+      async (call) => {
+        const { requestPermission } = await permissionConnection(false);
+        const first = requestPermission(undefined, call);
+        expect(await first.answer("allow_for_session")).toBe("ask");
+        expect(await requestPermission(undefined, call).answer("deny")).toBe(
+          "ask",
+        );
+      },
+    );
+
+    it("does not treat a tool name as a known kind", async () => {
+      const { requestPermission } = await permissionConnection(false);
+      const call = {
+        kind: "other",
+        name: "Translate",
+        rawInput: { from: "en", to: "fr" },
+      };
+      expect(await requestPermission(undefined, call).answer("deny")).toBe(
+        "ask once",
+      );
+    });
+
+    it("keeps ordinary non-file tool grants", async () => {
+      const check = await permissionSession();
+      const fetch = { kind: "fetch", title: "Fetch docs" };
+      expect(await check([fetch], fetch)).toBe("ask");
+      expect(await check([fetch], fetch)).toBe("automatic");
+    });
+
+    it.each([
+      { kind: "execute", rawInput: { command: "uname" } },
+      { kind: "fetch", title: "Fetch docs" },
+    ])(
+      "does not infer $kind from the start of the same call",
+      async (start) => {
+        const check = await permissionSession();
+        expect(await check([start], {})).toBe("ask once");
+        expect(await check([start], { kind: "other" })).toBe("ask once");
+      },
+    );
+
+    it("declines an untyped read retry after a command start in full mode", async () => {
+      const { sessionId, requestPermission, startCall } =
+        await permissionConnection(false, "full");
+      startCall("r", { kind: "execute", rawInput: { command: "uname" } });
+      for (const kind of ["read", undefined, "other"]) {
+        const request = requestPermission(
+          "r",
+          { kind, name: "Read", rawInput: { file: "README" } },
+          sessionId,
+          [always, deny],
+        );
+        expect(await request.reply("allow_for_session")).toEqual(denied);
+        expect(request.forwarded).toBeUndefined();
+      }
+    });
+
+    it("does not reuse a command grant for an untyped move retry", async () => {
+      const { requestPermission, startCall } =
+        await permissionConnection(false);
+      const command = { kind: "execute", rawInput: { command: "uname" } };
+      expect(
+        await requestPermission("grant", command).answer("allow_for_session"),
+      ).toBe("ask");
+      startCall("m", command);
+      const initial = requestPermission("m", {
+        kind: "move",
+        rawInput: { source: "README", destination: "LICENSE" },
+      });
+      expect(await initial.answer("deny")).toBe("ask once");
+      const retry = requestPermission("m", {
+        rawInput: { source: "README", destination: "NOTICE" },
+      });
+      expect(await retry.answer("deny")).toBe("ask once");
+      expect(await requestPermission("next", command).answer("deny")).toBe(
+        "automatic",
+      );
+    });
+
+    it("preserves an explicit fetch after an empty files list in full mode", async () => {
+      const { sessionId, requestPermission, startCall } =
+        await permissionConnection(false, "full");
+      const rawInput = { files: [] };
+      startCall("f", { kind: "other", rawInput });
+      const request = requestPermission(
+        "f",
+        { kind: "fetch", rawInput },
+        sessionId,
+        [always, deny],
+      );
+      expect(await request.reply("deny")).toEqual({
+        outcome: { outcome: "selected", optionId: "always" },
+      });
+      expect(request.forwarded).toBeUndefined();
+    });
+
+    it("reuses an explicit command grant after an empty files list", async () => {
+      const check = await permissionSession();
+      const rawInput = { command: "uname", files: [] };
+      const command = { kind: "execute", rawInput: { command: "uname" } };
+      expect(await check([], command)).toBe("ask");
+      expect(
+        await check([{ kind: "other", rawInput }], {
+          kind: "execute",
+          rawInput,
+        }),
+      ).toBe("automatic");
+    });
+
+    it.each(["edit", "delete"])(
+      "retains a verified %s grant for matching file history",
+      async (kind) => {
+        const check = await permissionSession();
+        const start = { kind, locations: locations(a) };
+        const request = { kind: "other", locations: locations(a) };
+        expect(await check([start], request)).toBe("ask");
+        expect(await check([start], request)).toBe("automatic");
+      },
+    );
+
+    it("preserves the current session's command options", async () => {
+      const { sessionId, requestPermission } =
+        await permissionConnection(false);
+      const command = { kind: "execute", rawInput: { command: "uname" } };
+      const foreign = requestPermission("other", command, "another-session", [
+        always,
+        deny,
+      ]);
+      expect(await foreign.reply("allow_for_session")).toEqual(denied);
+      expect(foreign.forwarded).toBeUndefined();
+      const own = requestPermission("own", command, sessionId, [always, deny]);
+      expect(own.forwarded?.params).toMatchObject({
+        payload: { availableDecisions: ["allow_for_session", "deny"] },
+      });
+      expect(await own.reply("allow_for_session")).toEqual({
+        outcome: { outcome: "selected", optionId: "always" },
+      });
+      const retry = requestPermission("retry", command);
+      expect(await retry.answer("allow_for_session")).toBe("automatic");
+    });
+
+    it("keeps command grants local to the requesting session", async () => {
+      const { requestPermission } = await permissionConnection(false);
+      const command = { kind: "execute", rawInput: { command: "uname" } };
+      const first = requestPermission("first", command);
+      expect(await first.answer("allow_for_session")).toBe("ask");
+      const foreign = requestPermission("foreign", command, "another-session");
+      expect(await foreign.answer("deny")).toBe("ask once");
+      const retry = requestPermission("retry", command);
+      expect(await retry.answer("allow_for_session")).toBe("automatic");
+    });
+
+    it.each([
+      [false, false],
+      [true, false],
+      [true, true],
+      [false, true],
+    ])(
+      "asks after replacing a deletion (empty diff %s, final edit %s)",
+      async (empty, finalEdit) => {
+        const check = await permissionSession();
+        expect(await check([edit], edit)).toBe("ask");
+        expect(await check([edit], edit)).toBe("automatic");
+        expect(
+          await check(
+            [
+              { ...edit, content: [diff(a, "p", "q"), diff(b, null, "x")] },
+              deleteB,
+              ...(empty
+                ? [{ kind: "other", content: [diff(b, "x", "")] }]
+                : []),
+              {
+                kind: "other",
+                content: [diff(b, null, "y"), diff(b, "y", "z")],
+              },
+              ...(finalEdit ? [{ kind: "edit", locations: locations(b) }] : []),
+            ],
+            both,
+          ),
+        ).toBe("ask once");
+      },
+    );
+
+    it.each(["request", "update"])(
+      "asks after a mixed grant when A changes to delete in the %s",
+      async (via) => {
+        const check = await permissionSession();
+        const mixed = [editA, deleteB];
+        expect(await check(mixed, both)).toBe("ask");
+        expect(await check(mixed, both)).toBe("automatic");
+        const changed = {
+          ...remove,
+          rawInput: { filepath: b },
+          content: [diff(a, "q", "")],
+        };
+        expect(
+          await (via === "request"
+            ? check(mixed, changed)
+            : check([...mixed, changed], both)),
+        ).toBe("ask once");
+      },
+    );
+
+    it("asks when an edit request conflicts with a granted pair of deletions", async () => {
+      const check = await permissionSession();
+      expect(await check([remove], remove)).toBe("ask");
+      expect(await check([remove], remove)).toBe("automatic");
+      expect(
+        await check(
+          [{ ...remove, content: [diff(a, "p", ""), diff(b, "x", "")] }],
+          { ...edit, rawInput: { file_path: b }, content: [diff(b, "y", "")] },
+        ),
+      ).toBe("ask once");
+    });
+
+    it("does not accept incomplete or conflicting workspace edits or save them for later", async () => {
+      const check = await permissionSession();
+      const inside = join(workspaceDir, "local.txt");
+      const local = { kind: "edit", locations: locations(inside) };
+      expect(await check([local], local)).toBe("automatic");
+      expect(await check([local], { kind: "other" })).toBe("ask once");
+      expect(await check([local], { ...local, kind: "delete" })).toBe(
+        "ask once",
+      );
+      const nested = { ...local, rawInput: { edits: [{ file_path: a }] } };
+      expect(await check([local], nested)).toBe("ask once");
+      expect(await check([local], nested)).toBe("ask once");
+      expect(await check([edit], { ...local, kind: "other" })).toBe("ask once");
+    });
+
+    it("asks every time a directory deletion overlaps an edit below it", async () => {
+      const check = await permissionSession();
+      for (const dir of [join(workspaceDir, "dir"), a, a + "/"]) {
+        const child = join(dir, "child.ts");
+        const history = [
+          { kind: "delete", locations: locations(dir) },
+          { kind: "edit", content: [diff(child, "x", "y")] },
+        ];
+        const request = { kind: "other", locations: locations(dir, child) };
+        expect(await check(history, request)).toBe("ask once");
+        expect(await check(history, request)).toBe("ask once");
+      }
+    });
+
+    describe.each(["active", "idle"])("pending decisions while %s", (mode) => {
+      it.each(
+        ["in_progress", "completed", "failed", "cancelled"].flatMap(
+          (status) => [
+            { status, kind: "delete", path: a },
+            { status, kind: "edit", path: b },
+          ],
+        ),
+      )(
+        "rechecks an edit after $kind ($status) before the response",
+        async ({ status, kind, path }) => {
+          const check = await permissionSession(mode === "active");
+          const single = { kind: "edit", locations: locations(a) };
+          expect(
+            await check(mode === "active" ? [single] : [], single, {
+              kind,
+              status,
+              locations: locations(path),
+            }),
+          ).toBe("ask");
+          expect(await check([single], single, { ...single, status })).toBe(
+            "ask",
+          );
+          expect(await check([single], single)).toBe("automatic");
+        },
+      );
+    });
+
+    it("does not discard a partial diff when deciding a workspace edit", async () => {
+      const check = await permissionSession();
+      const local = {
+        kind: "edit",
+        locations: locations(join(workspaceDir, "local.txt")),
+      };
+      const partial = { ...local, content: [{ type: "diff", path: a }] };
+      expect(await check([local], partial)).toBe("ask once");
+      expect(await check([partial], local)).toBe("ask once");
+    });
+
+    it("keeps the previous write scope boundary and normal command grants", async () => {
+      const check = await permissionSession();
+      const single = { kind: "edit", locations: locations(a) };
+      expect(await check([single], single)).toBe("ask");
+      expect(
+        await check([], { kind: "edit", rawInput: { filepath: a } }),
+      ).not.toBe("automatic");
+      const command = {
+        kind: "execute",
+        rawInput: { command: "uname", path: a },
+      };
+      expect(await check([command], command)).toBe("ask");
+      expect(await check([command], command)).toBe("automatic");
+    });
+  });
+
   it("keeps session grants in the bridge instead of asking the agent to always allow", async () => {
     const forwardedPermissions = (): BridgeJsonRpcOutputMessage[] =>
       output.messages.filter(

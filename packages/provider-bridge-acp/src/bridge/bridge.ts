@@ -2316,6 +2316,16 @@ function handleNativeQuestionRequest(
   });
 }
 
+function isNonFileToolKind(kind: AcpToolKind | undefined): boolean {
+  return (
+    kind === "execute" ||
+    kind === "fetch" ||
+    kind === "search" ||
+    kind === "think" ||
+    kind === "switch_mode"
+  );
+}
+
 function handlePermissionRequest(
   session: AcpThreadSession,
   params: unknown,
@@ -2337,10 +2347,23 @@ function handlePermissionRequest(
   }
 
   const toolCall = parsed.data.toolCall;
+  const sameSession =
+    session.providerThreadId !== "" &&
+    parsed.data.sessionId === session.providerThreadId;
+  if (sameSession && isJsonObject(params)) {
+    session.translator.noteDroppedDiff(
+      session.bbThreadId,
+      params["toolCall"],
+      toolCall,
+    );
+  }
   const bound =
-    toolCall?.toolCallId !== undefined
+    sameSession && toolCall?.toolCallId !== undefined
       ? session.translator.notePermissionToolCall(session.bbThreadId, {
           toolCallId: toolCall.toolCallId,
+          ...(toolCall.content !== undefined
+            ? { content: toolCall.content }
+            : {}),
           ...(toolCall.title !== undefined ? { title: toolCall.title } : {}),
           ...(toolCall.kind !== undefined ? { kind: toolCall.kind } : {}),
           ...(toolCall.rawKind !== undefined
@@ -2356,20 +2379,14 @@ function handlePermissionRequest(
             ? { rawOutput: toolCall.rawOutput }
             : {}),
         })
-      : undefined;
+      : toolCall?.toolCallId !== undefined
+        ? { toolCallId: toolCall.toolCallId, event: undefined }
+        : undefined;
   const pending: PendingAcpPermission = {
     responder,
     options: parsed.data.options,
     withdrawal: new AbortController(),
   };
-
-  if (
-    session.policy.permissionMode === "full" ||
-    namesSessionBridgeTool(session, toolCall)
-  ) {
-    respondPermission(session, pending, "allow_once");
-    return;
-  }
 
   const normalizedToolCall =
     toolCall?.toolCallId !== undefined && bound !== undefined
@@ -2390,10 +2407,12 @@ function handlePermissionRequest(
             ? { locations: toolCall.locations }
             : {}),
           startedToolCall: bound.event,
-          injectedTool: session.translator.getInjectedToolBinding(
-            session.bbThreadId,
-            bound.toolCallId,
-          ),
+          injectedTool: sameSession
+            ? session.translator.getInjectedToolBinding(
+                session.bbThreadId,
+                bound.toolCallId,
+              )
+            : undefined,
         }
       : undefined;
 
@@ -2403,16 +2422,69 @@ function handlePermissionRequest(
     cwd: session.cwd,
     classifyToolCall: session.dialect.classifyToolCall,
   });
-  const grantKey = acpSessionGrantKey(payload);
+  const file = bound?.fileApproval;
+  const fileSubject =
+    payload.kind === "approval" && payload.subject.kind === "file_change"
+      ? payload.subject
+      : undefined;
+  const knownNonFile = !fileSubject && isNonFileToolKind(toolCall?.kind);
+  const requiresAllowOnce = !sameSession || !knownNonFile;
   if (
-    (grantKey !== null && session.sessionGrants.has(grantKey)) ||
-    acceptsWorkspaceEdit(session, payload)
+    requiresAllowOnce &&
+    !pending.options.some((option) => option.kind === "allow_once")
+  ) {
+    const reject = pending.options.find(
+      (option) => option.kind === "reject_once",
+    );
+    responder.result({
+      outcome: reject
+        ? { outcome: "selected", optionId: reject.optionId }
+        : { outcome: "cancelled" },
+    });
+    return;
+  }
+  if (
+    sameSession &&
+    (session.policy.permissionMode === "full" ||
+      namesSessionBridgeTool(session, toolCall))
+  ) {
+    respondPermission(session, pending, "allow_once");
+    return;
+  }
+  const currentGrantKey = () => {
+    if (!sameSession || !toolCall?.toolCallId?.trim()) return null;
+    if (knownNonFile) return acpSessionGrantKey(payload);
+    if (!fileSubject) return null;
+    return file?.grantKey(fileSubject.writeScope) ?? null;
+  };
+  const grantKey = currentGrantKey();
+  if (
+    grantKey === null &&
+    requiresAllowOnce &&
+    payload.kind === "approval" &&
+    payload.availableDecisions.includes("allow_once")
+  ) {
+    payload.availableDecisions = payload.availableDecisions.filter(
+      (decision) => decision !== "allow_for_session",
+    );
+  }
+  if (
+    grantKey !== null &&
+    (session.sessionGrants.has(grantKey) ||
+      (file && acceptsWorkspaceEdit(session, payload, file.paths)))
   ) {
     respondPermission(session, pending, "allow_once");
     return;
   }
   if (session.activePromptKind === null) {
     openAgentTurn(session);
+    if (file && toolCall?.toolCallId !== undefined) {
+      session.translator.retainPendingFileApproval(
+        session.bbThreadId,
+        toolCall.toolCallId,
+        file,
+      );
+    }
   }
   session.pendingPermissions.add(pending);
   releaseHeldSteerCancel(session);
@@ -2443,7 +2515,11 @@ function handlePermissionRequest(
         });
         return;
       }
-      if (response.decision === "allow_for_session" && grantKey !== null) {
+      if (
+        response.decision === "allow_for_session" &&
+        grantKey !== null &&
+        currentGrantKey() === grantKey
+      ) {
         session.sessionGrants.add(grantKey);
       }
       respondPermission(session, pending, response.decision);
@@ -2483,6 +2559,7 @@ function namesSessionBridgeTool(
 function acceptsWorkspaceEdit(
   session: AcpThreadSession,
   payload: ReturnType<typeof buildAcpPermissionInteractionPayload>,
+  paths: Iterable<string>,
 ): boolean {
   if (
     session.policy.permissionMode !== "accept-edits" ||
@@ -2494,7 +2571,10 @@ function acceptsWorkspaceEdit(
   const writeScope = payload.subject.writeScope;
   return (
     typeof writeScope === "string" &&
-    isPathInsideRoots(writeScope, session.policy.workspaceWriteRoots)
+    isPathInsideRoots(writeScope, session.policy.workspaceWriteRoots) &&
+    [...paths].every((path) =>
+      isPathInsideRoots(path, session.policy.workspaceWriteRoots),
+    )
   );
 }
 
@@ -3489,6 +3569,7 @@ function emitSessionUpdate(
   } else if (session.activePromptKind === "agent") {
     armAgentTurnQuietTimer(session);
   }
+  session.translator.noteDroppedDiff(session.bbThreadId, rawUpdate, update);
   emitForSession(session, ACP_UPDATE_METHOD, {
     threadId: session.bbThreadId,
     update,
