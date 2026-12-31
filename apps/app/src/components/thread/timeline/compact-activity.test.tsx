@@ -25,7 +25,7 @@ import {
 } from "@/lib/plugin-slots";
 import { ThreadProviderContext } from "../thread-provider-context";
 import { ThreadTimelineSurface } from "./ThreadTimelineSurface";
-import { compactTimeline } from "./compact-activity";
+import { compactTimeline, hiddenTimeline } from "./compact-activity";
 
 afterEach(() => {
   cleanup();
@@ -107,10 +107,16 @@ it("keeps approvals, background controls, notices, failures and interruptions ou
     const rows = group([tool, control, thought]).rows;
     expect(rows).toHaveLength(3);
     expect(rows[1]).toBe(control);
+    const expected =
+      control.kind === "work" && control.workKind === "delegation"
+        ? { ...control, childRows: [] }
+        : control;
+    expect(hiddenTimeline([tool, control, thought]).rows).toEqual([expected]);
   }
   const child = delegationRow({ id: "child", childRows: [approvalRow({})] });
   const parent = delegationRow({ id: "parent", childRows: [child] });
   const result = group([parent]);
+  expect(hiddenTimeline([parent]).reveal).toEqual(new Set(["parent", "child"]));
   expect(result.reveal).toEqual(new Set(["parent", "child"]));
   expect(result.rows[0]).toBe(parent);
   const summary = turnRow({ children: [parent] });
@@ -130,6 +136,7 @@ it("keeps approvals, background controls, notices, failures and interruptions ou
 
 function transcript(
   message?: (props: AgentMessageProps) => React.ReactElement,
+  activity: "compact" | "hidden" = "compact",
 ) {
   setPluginSlotRegistrations(
     "owner",
@@ -139,7 +146,11 @@ function transcript(
           providerKind: "agent",
           providerId: "demo",
           icon: () => null,
-          activity: "compact",
+          activity,
+          timelineFooter:
+            activity === "hidden"
+              ? ({ working }) => (working ? <span>Typing</span> : null)
+              : undefined,
           message,
         },
       ],
@@ -173,6 +184,54 @@ function transcript(
     </QueryClientProvider>
   );
 }
+
+it("shows only the footer during hidden work and no trace after completion", () => {
+  const view = transcript(undefined, "hidden");
+  const prompt = conversationRow({
+    id: "request",
+    seq: 1,
+    role: "user",
+    text: "Please check",
+  });
+  const thinking = {
+    id: thought.id,
+    text: "Private thinking",
+    startedAt: 100,
+    updatedAt: 120,
+  };
+  const { container, rerender } = render(view([prompt], true, thinking));
+  const indicator = screen.getByText("Typing");
+  expect(container.textContent).not.toMatch(/Thinking|Working|Private/);
+  rerender(view([prompt, thought, { ...tool, status: "pending" }], true));
+  expect(screen.getByText("Typing")).toBe(indicator);
+  expect(container.textContent).not.toMatch(/Inspect|Working|Thinking/);
+  expect(container.querySelector('[data-timeline-row-id="read"]')).toBeNull();
+  rerender(view([prompt, thought, tool, reply]));
+  expect(screen.getByText("Please check")).toBeTruthy();
+  expect(screen.getByText("Here is the answer.")).toBeTruthy();
+  expect(container.textContent).not.toMatch(
+    /Typing|Thinking|Worked|Working|Inspect/,
+  );
+  rerender(view([prompt, tool], true, null, "other"));
+  expect(screen.queryByText("Typing")).toBeNull();
+});
+
+it("keeps messages and nested requests without showing their routine siblings", () => {
+  const question = questionRow({});
+  const child = delegationRow({
+    id: "delegate",
+    childRows: [tool, question, thought],
+  });
+  const parent = delegationRow({ id: "parent", childRows: [child] });
+  const history = turnRow({ children: [thought, reply, parent] });
+  const visible = hiddenTimeline([history]);
+  expect(visible.rows).toEqual([
+    reply,
+    { ...parent, childRows: [{ ...child, childRows: [question] }] },
+  ]);
+  expect(visible.reveal.has(child.id)).toBe(true);
+  expect(child.childRows).toHaveLength(3);
+});
 
 it("keeps a single disclosure open as thinking streams, tools run and the answer arrives", () => {
   const view = transcript();
