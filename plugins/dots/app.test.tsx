@@ -20,7 +20,10 @@ import { BbAccess, Reactions, TypingBubble } from "./app";
 import { createPhone, Phone } from "./src/phone";
 import type { VoiceRequest, BbConnection } from "./contract";
 import type { SignalCall } from "./src/voice";
-import { ChatMessage, CallBubble } from "./src/chat";
+import { ArticlePanel, articleTab } from "./src/article-panel";
+import { readArticle } from "./src/article";
+import { PostCard, OptionPicker } from "./src/cards";
+import { ChatMessage, CallBubble, Media } from "./src/chat";
 
 afterEach(() => {
   cleanup();
@@ -147,6 +150,146 @@ it("replaces old attachment markers with inline images and file downloads on eit
   expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   fireEvent.error(image);
   expect(screen.getByRole("link", { name: "Download brew.png" })).toBeTruthy();
+});
+
+it("opens the matching post beside its thread with local checklist and slider state", async () => {
+  const appContext = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
+  const openTab = vi.fn(() => true);
+  const blocks = readArticle(
+    [
+      "## A little shop",
+      "",
+      "/2 complete",
+      "",
+      "Count",
+      "",
+      "> **Slider**",
+      "",
+      "Unit price",
+      "",
+      "> **Slider**",
+      "",
+      "[Reset] [Copy receipt]",
+      "",
+      "More details",
+    ].join("\n"),
+    [
+      '{@body const items=["Read","Order"]}',
+      "{@body const [done,setDone]=DIL.useState([true,false])}",
+      "{#each items as item,i}<checkbox>{item}</checkbox>{/each}",
+      "{@body const [n,setN]=DIL.useState(2)}",
+      "{@body const [p,setP]=DIL.useState(1.5)}",
+      "<label>Count</label><slider min={1} max={10} step={1} value={n}/>",
+      "<label>Unit price</label><slider min={0.5} max={10} step={0.5} value={p}/>",
+      "${(n*p).toFixed(2)}",
+    ].join("\n"),
+  );
+  const media = {
+    messageId: "shop",
+    caption: "",
+    files: [],
+    posts: [
+      {
+        kind: "article" as const,
+        title: "Shop",
+        subtitle: null,
+        image: null,
+        url: "https://chatgpt.com/s/t_test",
+        blocks,
+      },
+    ],
+  };
+  const options = {
+    appContext,
+    panel: { openTab },
+    services: [fakeService(Dots, { attachments: () => ({ 5: media }) })],
+  };
+  expect(addedTo(appContext, Shell, "tab")).toMatchObject([
+    { ...articleTab, component: ArticlePanel },
+  ]);
+  renderSlot({ component: Media }, { threadId: "t", media }, options);
+  const params = { messageId: "shop", index: 0 };
+  fireEvent.click(screen.getByRole("button", { name: "Shop" }));
+  expect(openTab).toHaveBeenCalledWith({
+    tab: articleTab,
+    title: "Shop",
+    params,
+  });
+  renderSlot(
+    { component: ArticlePanel },
+    { threadId: "t", environment: null, params },
+    options,
+  );
+  expect(await screen.findByText("## A little shop")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Order" }));
+  expect(screen.getByText("2/2 complete")).toBeTruthy();
+  expect(screen.getByText("$3.00")).toBeTruthy();
+  fireEvent.change(screen.getByRole("slider", { name: "Count" }), {
+    target: { value: "4" },
+  });
+  expect(screen.getByText("$6.00")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  expect(screen.getByText("$3.00")).toBeTruthy();
+  expect(screen.getByText("More details")).toBeTruthy();
+});
+
+it("shows the card labels even when a thumbnail fails and links the article preview", () => {
+  const image = "https://images.openai.com/static-rsc-4/test";
+  const item = { title: "Tea", image, detail: "Hot", emoji: null };
+  const { container } = render(
+    <>
+      <PostCard post={{ kind: "carousel", items: [item] }} />
+      <PostCard
+        post={{
+          kind: "list",
+          items: [{ ...item, title: "Milk", emoji: "🥛", image: null }],
+        }}
+      />
+      <PostCard
+        post={{
+          kind: "article",
+          title: "Menu",
+          subtitle: "Read more",
+          url: "https://chatgpt.com/s/t_demo",
+          image,
+        }}
+      />
+    </>,
+  );
+  fireEvent.error(container.querySelector("img")!);
+  expect(screen.getByText("Tea")).toBeTruthy();
+  expect(screen.getByText("🥛")).toBeTruthy();
+  expect(screen.getByRole("link", { name: /Menu/ }).getAttribute("href")).toBe(
+    "https://chatgpt.com/s/t_demo",
+  );
+});
+
+it("only sends on a click and locks the choices once the Dot has a selection", async () => {
+  const pick = vi
+    .fn()
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValue(true);
+  const view = (selected: number | null) => (
+    <OptionPicker
+      picker={{ options: ["Hot", "Cold"], selected }}
+      onPick={pick}
+    />
+  );
+  const { rerender } = render(view(null));
+  expect(pick).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Hot" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cold" }));
+  await screen.findByRole("button", { name: "Cold", pressed: true });
+  expect(pick).toHaveBeenLastCalledWith(1);
+  rerender(view(0));
+  expect(
+    screen.getByRole("button", { name: "Hot", pressed: true }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cold" }));
+  expect(pick).toHaveBeenCalledTimes(2);
 });
 
 it("requires the experiment and selects a Dot from Settings", async () => {

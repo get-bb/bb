@@ -71,6 +71,19 @@ export function store(db: Database.Database) {
       syncing: !!parsed.syncing,
     };
   }
+  function media(thread: string, message: string) {
+    const entry = db
+      .prepare(
+        "SELECT attachments FROM seen WHERE thread=? AND message=? AND attachments IS NOT NULL",
+      )
+      .get(thread, message);
+    if (!entry) return null;
+    return attachments.parse(
+      JSON.parse(
+        z.object({ attachments: z.string() }).parse(entry).attachments,
+      ),
+    );
+  }
   return {
     get,
     find(owner: string, account: string, user: string, dot: string) {
@@ -156,16 +169,13 @@ export function store(db: Database.Database) {
       return out;
     },
     hasFile(thread: string, message: string, file: string) {
-      const entry = db
-        .prepare(
-          "SELECT attachments FROM seen WHERE thread=? AND message=? AND attachments IS NOT NULL",
-        )
-        .get(thread, message);
-      if (!entry) return false;
-      const data = z.object({ attachments: z.string() }).parse(entry);
-      return attachments
-        .parse(JSON.parse(data.attachments))
-        .files.some((f) => f.id === file);
+      return media(thread, message)?.files.some((f) => f.id === file) ?? false;
+    },
+    option(thread: string, message: string, index: number) {
+      const picker = media(thread, message)?.picker;
+      if (!picker || picker.selected !== null || !picker.options[index])
+        throw new DotsError("This choice is no longer available.");
+      return picker.options[index];
     },
     callHistory(thread: string) {
       const out: Record<string, CallSummary> = {};

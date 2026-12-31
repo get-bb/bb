@@ -24,7 +24,14 @@ The `bb--dots` service exposes status(), list(), links(), add(dotId),
 profile(threadId), recent(threadId), typing(threadId) and activity(threadId).
 reactions(threadId), attachments(threadId) and callHistory(threadId) are keyed
 by bb message sequence. Received images render inline and other files have
-download links (20 MiB limit). Sending is text only. The timeline renews
+download links (20 MiB limit). Posts include carousels, lists and article
+previews. Click an article to read it in a thread side tab. Checklists and
+supported calculators there are local; other widgets can open in ChatGPT. A picker in
+`recent` has options and a zero-based selection (`null` if unanswered).
+Choosing sends a reply. Only when asked, editors can use
+`bb plugin call bb--dots choose --id <thread> --input '{"messageId":"<id>","selection":0}'`
+or `choose(threadId, { messageId, selection })`. Use the message ID, not its
+bb sequence. The timeline renews
 watch(threadId) while visible to receive typing and message updates; it reports
 foreground presence. The pulse can mean awaiting a reply rather than confirmed
 typing. Use `bb plugin call bb--dots watch --id <thread>` to renew presence.

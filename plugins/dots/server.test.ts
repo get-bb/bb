@@ -633,6 +633,175 @@ function summaryMessage(
     reactions: { "leaf-member": "❤️" },
   };
 }
+it("imports resolved posts as data, not executable content or arbitrary remote images", async () => {
+  const thumb = "https://images.openai.com/static-rsc-4/abc123?purpose=inline";
+  const component = (componentName: string, state: object) => ({
+    componentName,
+    state,
+    status: "resolved",
+  });
+  const post = {
+    type: "post",
+    url: "https://chatgpt.com/s/t_demo",
+    messages: [
+      {
+        metadata: {
+          model_dil_v2: {
+            code: "untrusted script",
+            fallbackMarkdown: [
+              "## Coffee",
+              "```svg",
+              "<svg/>",
+              "```",
+              "\ue200genui\ue202" +
+                JSON.stringify({
+                  charts_widget_v2: {
+                    content: {
+                      chartType: "bar",
+                      xKey: "item",
+                      series: [{ dataKey: "cups" }],
+                      data: [{ item: "Tea", cups: 3 }],
+                    },
+                  },
+                }) +
+                "\ue201",
+              "```javascript",
+              "const a = 1;",
+              "```",
+              "\ue200genui\ue202invalid\ue201",
+              "<img src='/pixel'> ![image](/pixel) \ue200url\ue202Website\ue202javascript:bad\ue201",
+            ].join("\n"),
+            appData: {
+              opGenui: {
+                componentResults: {
+                  drinks: component("DotCarousel", {
+                    items: [
+                      { title: "Tea", description: "Hot" },
+                      { title: "Coffee" },
+                    ],
+                    images: [
+                      { images: [{ thumbnail_url: thumb }] },
+                      {
+                        images: [
+                          {
+                            content_url:
+                              "https://images.openai.com.example.com/pixel",
+                          },
+                        ],
+                      },
+                    ],
+                  }),
+                  supplies: component("DotList", {
+                    items: [
+                      { title: "Milk", subtitle: "1 carton", emoji: "🥛" },
+                    ],
+                    images: [null],
+                  }),
+                  preview: component("ArticlePreview", {
+                    title: "Menu",
+                    subtitle: "Explore",
+                    image: { content_url: thumb },
+                  }),
+                  ignored: component("Unknown", { title: "hidden" }),
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+  };
+  const { api } = fixture(() => ({
+    items: [
+      { ...msg("cards"), content: { attachments: [post] } },
+      {
+        ...msg("other"),
+        content: {
+          text: "See also",
+          attachments: [
+            { type: "post", url: "javascript:alert(1)", title: "Unavailable" },
+            { type: "mystery" },
+          ],
+        },
+      },
+    ],
+  }));
+  const { items } = await api.history(binding);
+  expect(items[0].text).toBe(
+    "Tea — Hot\nCoffee\nMilk — 1 carton\nMenu\nExplore",
+  );
+  expect(items[0].attachments?.posts).toMatchObject([
+    {
+      kind: "carousel",
+      items: [
+        { title: "Tea", image: thumb },
+        { title: "Coffee", image: null },
+      ],
+    },
+    {
+      kind: "list",
+      items: [{ title: "Milk", emoji: "🥛", detail: "1 carton" }],
+    },
+    {
+      kind: "article",
+      title: "Menu",
+      url: post.url,
+      image: thumb,
+      blocks: [
+        { kind: "markdown", text: "## Coffee" },
+        { kind: "illustration", svg: "<svg/>" },
+        { kind: "bars", label: "cups", rows: [{ name: "Tea", value: 3 }] },
+        { kind: "markdown", text: "```javascript\nconst a = 1;\n```" },
+        { kind: "markdown", text: expect.stringContaining("Open in ChatGPT") },
+        {
+          kind: "markdown",
+          text: "&lt;img src='/pixel'> &#33;[image](/pixel) Website",
+        },
+      ],
+    },
+  ]);
+  expect(items[1].text).toContain("[Attachment]");
+  expect(items[1].attachments?.posts).toMatchObject([
+    { kind: "article", url: null },
+  ]);
+  expect(JSON.stringify(items)).not.toMatch(
+    /hidden|untrusted|javascript:|example.com/,
+  );
+});
+
+it("keeps an existing picker selection of zero, ignoring selection echoes and malformed pickers", async () => {
+  const { api } = fixture(() => ({
+    items: [
+      {
+        ...msg("question"),
+        message_metadata: {
+          option_picker: { options: ["Hot", "Cold"], selected: 0 },
+        },
+      },
+      {
+        ...msg("mine", "me"),
+        message_metadata: { option_picker: { selection: 0 } },
+      },
+      {
+        ...msg("invalid"),
+        message_metadata: { option_picker: { options: ["Hot"], selected: 4 } },
+      },
+    ],
+  }));
+  const { items } = await api.history(binding);
+  expect(items.map((m) => m.attachments?.picker)).toEqual([
+    { options: ["Hot", "Cold"], selected: 0 },
+    undefined,
+    undefined,
+  ]);
+  const db = new Database(":memory:");
+  const rooms = store(db);
+  rooms.record("t", ["question"]);
+  rooms.updateMetadata("t", items);
+  expect(() => rooms.option("t", "question", 1)).toThrow(/no longer available/);
+  db.close();
+});
+
 it("keeps file-only messages and drops private download links from metadata", async () => {
   const { api } = fixture(() => ({
     items: [

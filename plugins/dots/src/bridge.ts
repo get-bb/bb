@@ -4,6 +4,7 @@ import type {
   ServerBridgeTurnStartParams,
 } from "@get-bb/plugin";
 
+import type { Choice } from "../contract";
 import { DotsError, reason, type Api, type Binding } from "./api";
 import type { Rooms } from "./store";
 
@@ -13,7 +14,7 @@ export type Dependencies = {
   access: (thread: string) => Promise<Access>;
   original: (
     p: ServerBridgeTurnStartParams,
-  ) => Promise<{ text: string; request: string } | null>;
+  ) => Promise<{ text: string; request: string; choice?: Choice } | null>;
   api: (signal: AbortSignal) => Promise<Api>;
   claim: (thread: string, owner: string) => Promise<void>;
   report: (thread: string, error: string | null) => void;
@@ -232,7 +233,7 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
           remote.active.throwIfAborted();
           const token = rooms.token(thread, request);
           try {
-            const id = await remote.send(b, text, token);
+            const id = await remote.send(b, text, token, source.choice);
             rooms.record(thread, [id]);
           } catch (e) {
             if (remote.active.aborted || e instanceof DotsError) throw e;

@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Ui } from "@get-bb/plugin";
+import { Ui, Workspace } from "@get-bb/plugin";
 import type { AgentMessageProps, AgentMessageSummary } from "@get-bb/plugin/ui";
 import { useObserve, useService } from "@get-bb/plugin/app";
 import { Dots, type CallSummary, type Attachments } from "../contract";
+import { OptionPicker, PostCard } from "./cards";
+import { articleTab } from "./article-panel";
 import { Glyph } from "./phone";
 import "./chat.css";
 
@@ -52,7 +54,65 @@ function FileLink({
   );
 }
 
-export function FileList({
+export function Media({
+  threadId,
+  media,
+  children,
+  assistant = false,
+}: {
+  threadId: string;
+  media: Attachments;
+  children?: React.ReactNode;
+  assistant?: boolean;
+}) {
+  const dots = useService(Dots);
+  const panel = Workspace.usePanel();
+  const body = (
+    <>
+      {children}
+      {media.files.length > 0 && <FileList threadId={threadId} media={media} />}
+      {media.picker && (
+        <OptionPicker
+          key={media.messageId}
+          picker={media.picker}
+          onPick={
+            assistant
+              ? (selection) =>
+                  dots.choose(threadId, {
+                    messageId: media.messageId,
+                    selection,
+                  })
+              : undefined
+          }
+        />
+      )}
+    </>
+  );
+  return (
+    <div className="dots-rich">
+      {assistant
+        ? (media.caption || media.files.length > 0 || media.picker) && (
+            <div className="dots-chat-bubble">{body}</div>
+          )
+        : body}
+      {media.posts?.map((post, i) => (
+        <PostCard
+          key={i}
+          post={post}
+          onOpen={(title) =>
+            panel.openTab({
+              tab: articleTab,
+              title,
+              params: { messageId: media.messageId, index: i },
+            })
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+function FileList({
   threadId,
   media,
 }: {
@@ -86,8 +146,12 @@ function UserMessage({
   const detail = status !== "error" && data?.[messageSeq];
   return detail || media ? (
     <Original>
-      {detail ? <CallBubble detail={detail} /> : media?.caption}
-      {media && <FileList threadId={threadId} media={media} />}
+      {detail && <CallBubble detail={detail} />}
+      {media && (
+        <Media threadId={threadId} media={media}>
+          {!detail && media.caption}
+        </Media>
+      )}
     </Original>
   ) : (
     <Original />
@@ -131,16 +195,13 @@ export function ChatMessage({
       className="dots-chat"
       data-continues={together(message, nextMessage) || undefined}
     >
-      <div className="dots-chat-bubble">
-        {media ? (
-          <>
-            {media.caption && <Ui.Markdown content={media.caption} />}
-            <FileList threadId={threadId} media={media} />
-          </>
-        ) : (
-          content
-        )}
-      </div>
+      {media ? (
+        <Media assistant threadId={threadId} media={media}>
+          {media.caption && <Ui.Markdown content={media.caption} />}
+        </Media>
+      ) : (
+        <div className="dots-chat-bubble">{content}</div>
+      )}
       <div className="dots-chat-actions">{actions}</div>
     </div>
   );
