@@ -1,6 +1,6 @@
 ---
 name: browser-automation
-description: "Drives a real browser, headless, in BB Desktop, or in Chrome with user approval. Use to test a web UI, take screenshots, or work on a site that needs clicks or the user's sign-in."
+description: "Drives headless browsers, BB Desktop, or the user's running, signed-in Chrome over CDP with their approval. Use to test web UIs, take screenshots, or work on sites that require sign-in."
 ---
 
 # Browser automation
@@ -26,9 +26,10 @@ bb browser-automation close <session-id>
   instance with `bb browser instances --host <host> --json`. Add
   `--tab <tab-id>` only when the user asked you to use that open tab.
 - **Running Chrome** (`--backend chrome --machine <host> --port <number>`):
-  only when the user explicitly asks to use their Chrome profile. Confirm the
-  machine and the port shown in `chrome://inspect/#remote-debugging` with them
-  first. Tell them when to click **Allow**. See
+  when the user explicitly asks to use their signed-in Chrome, open a new
+  page in that profile without copying cookies or signing in again. Confirm
+  the machine and the port shown in `chrome://inspect/#remote-debugging` with
+  them first. Tell them when to click **Allow**. See
   [Chrome approval](references/sessions.md#chrome-approval) before opening.
 
 When the user must act in a desktop tab, for example to sign in or approve

@@ -603,6 +603,7 @@ async function browserAutomation(
     tools: [],
     skills: ["browser-automation"],
     instructions:
+      "When the user asks to use their running, signed-in Chrome, use `bb browser-automation open --backend chrome --machine <host> --port <number> --json` for a new page without copying cookies. Confirm the machine and port from `chrome://inspect/#remote-debugging` with them first, then ask them to click Allow. Never scan ports or retry without permission.\n" +
       "When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop and user-approved Chrome sessions return no directive.",
   }));
   async function executeCli(request: BrowserCliRequest, context: CliContext) {

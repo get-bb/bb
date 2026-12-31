@@ -86,6 +86,8 @@ export function createBrowserAutomationCli(deps: {
       open: cliCommand({
         summary:
           "Open a desktop, local headless or user-approved Chrome session",
+        description:
+          "To use the user's running, signed-in Chrome without importing cookies, confirm the machine and debugging port with them first. Run bb browser-automation open --backend chrome --machine <host> --port <number> --json and have them click Allow. This opens a new page, not an existing tab.",
         options: {
           backend: {
             type: "enum",

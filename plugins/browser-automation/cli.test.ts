@@ -290,7 +290,11 @@ describe("CLI boundaries", () => {
     expect(top.stdout).toContain("list and live preview do not renew expiry");
 
     const openHelp = await invoke(["open", "--help"]);
-    expect(openHelp.stdout).toContain("--port");
+    expect(openHelp.stdout).toContain(
+      "--backend chrome --machine <host> --port <number>",
+    );
+    expect(openHelp.stdout).toContain("signed-in Chrome");
+    expect(openHelp.stdout).toContain("click Allow");
     expect(openHelp.stdout).toContain("chrome://inspect/#remote-debugging");
 
     const runHelp = await invoke(["run", "--help"]);

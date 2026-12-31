@@ -1240,6 +1240,13 @@ describe("server live preview", () => {
         makePluginAgentConfigurationContext(),
       );
       expect(agent.skills).toEqual(["browser-automation"]);
+      expect(agent.instructions).toContain(
+        "--backend chrome --machine <host> --port <number>",
+      );
+      expect(agent.instructions).toContain(
+        "chrome://inspect/#remote-debugging",
+      );
+      expect(agent.instructions).toContain("click Allow");
       expect(agent.instructions).toMatch(/previewDirective.*exactly once/);
     } finally {
       await h.harness.lifecycle.dispose();
