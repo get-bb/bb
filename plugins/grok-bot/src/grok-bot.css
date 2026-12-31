@@ -158,6 +158,12 @@
 .grok-bot-recent small {
   color: var(--muted-foreground);
 }
+.grok-bot-access {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
 .grok-bot-device {
   display: flex;
   align-items: center;

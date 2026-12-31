@@ -6,6 +6,10 @@ import { GrokBotError } from "./errors";
 import { download } from "./files";
 
 const service = "/aiserver.v1.GrokBotService/";
+const dashboard = "/aiserver.v1.DashboardService/";
+const toolServers = "/aiserver.v1.McpToolService/";
+const connectorName = "bb";
+const asksFirst = "GROK_BOT_TOOL_PERMISSION_NEEDS_APPROVAL";
 const pageSize = 100;
 const maxPages = 500;
 const int64 = z
@@ -99,9 +103,14 @@ export function client(
       ? {}
       : { "x-cursor-team-id": String(session.team) }),
   };
-  async function call<T>(method: string, schema: z.ZodType<T>, input: object) {
+  async function call<T>(
+    method: string,
+    schema: z.ZodType<T>,
+    input: object,
+    path = service,
+  ) {
     active.throwIfAborted();
-    const response = await request(origin + service + method, {
+    const response = await request(origin + path + method, {
       method: "POST",
       redirect: "error",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -140,6 +149,39 @@ export function client(
         },
       ];
     });
+  }
+  async function connectors() {
+    const { servers } = await call(
+      "GetAvailableMcpServers",
+      z.object({
+        servers: z
+          .array(
+            z.object({
+              id: z.coerce.string(),
+              name: words,
+              url: words,
+              userHasAccessToken: flag,
+            }),
+          )
+          .default([]),
+      }),
+      {},
+      dashboard,
+    );
+    return servers.map((s) => ({
+      id: s.id,
+      name: s.name,
+      url: s.url,
+      signedIn: s.userHasAccessToken,
+    }));
+  }
+  async function removeConnector(serverId: string) {
+    await call(
+      "DeleteMcpServer",
+      z.object({}),
+      { serverId, surface: "GROK_BOT" },
+      toolServers,
+    );
   }
   function own(b: Binding) {
     if (b.user !== session.user || b.team !== session.team)
@@ -327,6 +369,72 @@ export function client(
           "This file is only on the bot’s computer. Open it in Grok Bot.",
         );
       return download(url, request, active);
+    },
+    connectors: {
+      find: async (url: string) =>
+        (await connectors()).find((c) => c.url === url),
+      remove: removeConnector,
+      async add(url: string) {
+        const { added, refused } = await call(
+          "AddMcpServer",
+          z.object({
+            added: z.object({ serverId: z.coerce.string() }).optional(),
+            refused: z.object({ message: words }).optional(),
+          }),
+          {
+            name: connectorName,
+            serverConfigJson: JSON.stringify({ url }),
+            surface: "GROK_BOT",
+          },
+          toolServers,
+        );
+        if (!added)
+          throw new GrokBotError(
+            refused?.message.trim() || "Grok Bot refused the bb connector.",
+          );
+        const id = added.serverId;
+        try {
+          const { server } = await call(
+            "SetGrokBotMcpToolPermissions",
+            z.object({
+              server: z.object({
+                policy: z.object({
+                  tools: z.record(z.string(), z.string()).default({}),
+                  writes: words,
+                }),
+              }),
+            }),
+            {
+              serverId: id,
+              tools: {
+                search: "GROK_BOT_TOOL_PERMISSION_ALWAYS_ALLOW",
+                read: asksFirst,
+                run: asksFirst,
+              },
+              reads: asksFirst,
+              writes: asksFirst,
+            },
+          );
+          const { tools, writes } = server.policy;
+          if ([tools.read, tools.run, writes].some((p) => p !== asksFirst))
+            throw new GrokBotError("Grok Bot did not save the approval rule.");
+        } catch (e) {
+          await removeConnector(id);
+          throw e;
+        }
+        return { id, name: connectorName, url, signedIn: false };
+      },
+      async signIn(id: string, oauthRedirectUri: string) {
+        const { statuses } = await call(
+          "CheckHttpMcpStatus",
+          z.object({
+            statuses: z.array(z.object({ authUrl: words })).default([]),
+          }),
+          { serverIds: [Number(id)], oauthRedirectUri, userInitiated: true },
+          dashboard,
+        );
+        return statuses[0]?.authUrl || null;
+      },
     },
     async watch(
       targets: { binding: Binding; cursor: string }[],

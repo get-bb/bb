@@ -308,6 +308,9 @@ it("links a bot through the experiment and syncs both sides once", async () => {
       ["status"],
       ["add", "leaf"],
       ["disconnect"],
+      ["bbAccess"],
+      ["setupBb"],
+      ["removeBb"],
     ] as const)
       expect(await asGuest(member, id, input), member).toBeGreaterThanOrEqual(
         400,
