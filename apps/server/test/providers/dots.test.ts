@@ -51,6 +51,7 @@ it("links a Dot only through the experiment and syncs both sides without sending
   const offer = "v=0\r\nm=audio 9 test\r\nm=application 9 test\r\n";
   const answer = offer + "a=mock\r\n";
   const posts: string[] = [];
+  let optionReply: unknown;
   const attempts: string[] = [];
   let resumed = false;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -111,9 +112,10 @@ it("links a Dot only through the experiment and syncs both sides without sending
         attempts.push(body.request_id);
         if (attempts.length === 1) return new Response(null, { status: 503 });
         posts.push(body.content.text);
+        if (body.content.text === "Cold brew") optionReply = body;
         return Response.json({
           ...message(
-            ["local", "fromAgent", "fromGuest"][posts.length - 1]!,
+            ["local", "fromAgent", "fromGuest", "selection"][posts.length - 1]!,
             true,
           ),
           request_id: body.request_id,
@@ -164,7 +166,15 @@ it("links a Dot only through the experiment and syncs both sides without sending
         return Response.json({
           items:
             posts.length === 2
-              ? [message("fromAgent", true), message("agentReply")]
+              ? [
+                  message("fromAgent", true),
+                  {
+                    ...message("agentReply"),
+                    message_metadata: {
+                      option_picker: { options: ["Espresso", "Cold brew"] },
+                    },
+                  },
+                ]
               : [],
         });
       if (url.searchParams.get("after") === "agentReply")
@@ -495,6 +505,12 @@ it("links a Dot only through the experiment and syncs both sides without sending
         mode: "auto",
         input: [{ type: "text", text: "Shared update" }],
       });
+    const pick = () =>
+      service(guest, "choose", threadId, {
+        messageId: "agentReply",
+        selection: 1,
+      });
+    expect((await pick()).status).toBe(403);
     expect((await sendAsGuest()).status).toBe(403);
     give(harness.db, guest.id, "thread", threadId, "editor");
     expect((await service(guest, "disconnect")).status).toBe(403);
@@ -509,6 +525,16 @@ it("links a Dot only through the experiment and syncs both sides without sending
         expect(JSON.stringify(timeline.body)).toContain("guestReply");
       },
       { timeout: 9000, interval: 200 },
+    );
+    expect(await pick()).toMatchObject({ status: 200, body: { result: true } });
+    await vi.waitFor(
+      () =>
+        expect(optionReply).toMatchObject({
+          content: { text: "Cold brew", attachments: [] },
+          reply_to: { message_id: "agentReply" },
+          message_metadata: { option_picker: { selection: 1 } },
+        }),
+      { timeout: 3000 },
     );
     expect(await service(agent, "disconnect")).toMatchObject({
       status: 200,

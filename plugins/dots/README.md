@@ -128,7 +128,14 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   image to open it at full size. Other files have download links. Files up
   to 20 MiB are fetched on demand through bb for viewers of the active
   linked thread. Only file metadata is saved, not file bytes or signed URLs.
-  Unsupported attachment types still show a marker.
+  Dots carousels, lists and article previews use resolved card data and
+  thumbnails from images.openai.com. Click an article to open it in the thread’s
+  side panel. It shows Markdown, illustrations, simple bar charts and supported
+  local controls (checklists and quantity × price calculators). For other widgets,
+  use **Open in ChatGPT**. bb never runs code from a post. Other unsupported
+  attachments still show a marker.
+- Pick a reply option in the timeline to send it to the Dot (editors only).
+  Completed pickers show the selected answer. Recent messages is read-only.
   Activity reads up to 100 automation entries where permitted; it doesn't edit them.
 - ChatGPT-side owner messages appear as your own user bubbles. Reaction badges
   show the two room participants' emoji on messages from either side. The first

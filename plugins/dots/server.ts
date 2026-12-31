@@ -17,7 +17,15 @@ import { createSetup } from "./src/setup";
 import { engineAsset, resources } from "./src/engine-assets";
 import { resourcePath } from "./src/orbit";
 import { randomUUID } from "node:crypto";
-import { Dots, bootstrap, id, fileId, type Dot, type Link } from "./contract";
+import {
+  Dots,
+  bootstrap,
+  id,
+  fileId,
+  choice,
+  type Dot,
+  type Link,
+} from "./contract";
 import { client, DotsError, reason, type Binding } from "./src/api";
 import { createCalls } from "./src/calls";
 import { createLive } from "./src/live";
@@ -499,6 +507,21 @@ export default definePlugin({
         if (live.watch(thread, b, session.signal, remote)) runner?.wake(thread);
         return true;
       },
+      async choose(thread, input) {
+        await ctx.people.require("editor", { thread });
+        if (!(await linked(thread))) throw new DotsError("No Dot is linked.");
+        const text = rooms.option(thread, input.messageId, input.selection);
+        await ctx.threads.send(thread, [
+          { type: "text", text, mentions: [] },
+          {
+            type: "text",
+            text: JSON.stringify(input),
+            visibility: "agent-only",
+            mentions: [],
+          },
+        ]);
+        return true;
+      },
       async attachments(thread) {
         const link = await linked(thread);
         if (!link) return {};
@@ -624,6 +647,20 @@ export default definePlugin({
         .join("\n")
         .trim();
       if (!text) throw new DotsError("Enter a text message.");
+      const marker = input.input[1];
+      if (
+        input.originPluginId === ctx.pluginId &&
+        marker?.type === "text" &&
+        marker.visibility === "agent-only"
+      ) {
+        const selected = choice.parse(JSON.parse(marker.text));
+        if (
+          rooms.option(p.threadId, selected.messageId, selected.selection) !==
+          text
+        )
+          throw new DotsError("The Dot's options changed.");
+        return { text, request: input.requestId, choice: selected };
+      }
       return { text, request: input.requestId };
     }
     ctx.providers.register({
@@ -860,6 +897,8 @@ export default definePlugin({
                     ...m,
                     text: m.text.slice(0, 2500),
                     attachments: m.attachments?.files ?? [],
+                    picker: m.attachments?.picker,
+                    posts: m.attachments?.posts?.map((post) => post.kind),
                   })),
                 ),
               };

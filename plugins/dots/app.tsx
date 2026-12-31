@@ -6,6 +6,7 @@ import {
   Shell,
   Threads,
   ThreadsView,
+  Workspace,
   Ui,
 } from "@get-bb/plugin";
 import {
@@ -23,7 +24,8 @@ import { Dots } from "./contract";
 import { createPhone, Phone, Glyph } from "./src/phone";
 import { Avatar, Shimmer, FallbackAvatar } from "./src/character";
 import { clearStills } from "./src/thumbnails";
-import { ChatMessage, FileList } from "./src/chat";
+import { ArticlePanel, articleTab } from "./src/article-panel";
+import { ChatMessage, Media } from "./src/chat";
 import "./src/dots.css";
 
 function useEnabled() {
@@ -475,9 +477,12 @@ function Recent({ threadId }: { threadId: string }) {
                   {m.mine ? "You" : profile.data?.name} ·{" "}
                   {new Date(m.at).toLocaleString()}
                 </small>
-                <p>{m.attachments?.caption ?? m.text}</p>
-                {m.attachments && (
-                  <FileList threadId={threadId} media={m.attachments} />
+                {m.attachments ? (
+                  <Media threadId={threadId} media={m.attachments}>
+                    {m.attachments.caption && <p>{m.attachments.caption}</p>}
+                  </Media>
+                ) : (
+                  <p>{m.text}</p>
                 )}
                 <Reactions values={m.reactions} />
               </div>
@@ -579,7 +584,17 @@ function Indicator({ threadId, working }: FooterProps) {
   ) : null;
 }
 export default definePlugin({
-  inject: [Device, Dots, Navigate, System, Threads, Shell, ThreadsView, Ui],
+  inject: [
+    Device,
+    Dots,
+    Navigate,
+    System,
+    Threads,
+    Shell,
+    ThreadsView,
+    Workspace,
+    Ui,
+  ],
   apply(ctx) {
     const phone = createPhone(
       (input) => ctx.bbDots.voice(input),
@@ -633,6 +648,21 @@ export default definePlugin({
       component: ReactionMetadata,
     });
 
+    ctx.shell.tab.add({
+      ...articleTab,
+      title: "Dot article",
+      icon: "FileText",
+      layout: "flush",
+      component: ArticlePanel,
+      useVisible({ threadId }: { threadId: string }) {
+        const { data } = useObserve(ctx.threads.observe(threadId));
+        return (
+          useEnabled() &&
+          data?.providerId === "bb--dots" &&
+          data.archivedAt === null
+        );
+      },
+    });
     ctx.shell.settingsSection.add({
       id: "account",
       title: "ChatGPT",

@@ -1,4 +1,12 @@
-import { audioSdp, emoji, fileId, type Attachments } from "../contract";
+import { readPost, postText } from "./posts";
+import {
+  audioSdp,
+  emoji,
+  fileId,
+  picker,
+  type Choice,
+  type Attachments,
+} from "../contract";
 import { download, fileDetails, location } from "./files";
 import { connector } from "./connector";
 import { encodeAppearance } from "./appearance";
@@ -99,6 +107,10 @@ function callDetails(value: unknown): CallSummary["calls"] {
   ];
 }
 const message = z.object({
+  message_metadata: z
+    .object({ option_picker: picker.nullish().catch(null) })
+    .nullish()
+    .catch(null),
   generation: z.object({ status: z.string() }).nullish().catch(null),
   id: key,
   role: z.string(),
@@ -388,6 +400,14 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
         const attachments = m.content?.attachments ?? [];
         const calls = attachments.flatMap(callDetails);
         const files = attachments.flatMap(fileDetails);
+        const groups = attachments
+          .map(readPost)
+          .filter((group) => group.length);
+        const posts = groups.flat();
+        const options =
+          m.account_user_id === b.member
+            ? m.message_metadata?.option_picker
+            : null;
         const body = m.content?.text?.trim() ?? "";
         const pending =
           calls.length > 0 &&
@@ -395,7 +415,7 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
             /^Summarizing your call(?:…|\.{3})$/i.test(body));
         const summary = [
           pending ? null : body,
-          attachments.length > calls.length + files.length
+          attachments.length > calls.length + files.length + groups.length
             ? "[Attachment]"
             : null,
         ]
@@ -413,10 +433,20 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
         ]
           .filter(Boolean)
           .join("\n");
-        const media: Attachments | null = files.length
-          ? { messageId: m.id, caption, files }
-          : null;
-        const text = caption || files.map((f) => f.name).join("\n");
+        const media: Attachments | null =
+          files.length || posts.length || options
+            ? {
+                messageId: m.id,
+                caption,
+                files,
+                ...(posts.length ? { posts } : {}),
+                ...(options ? { picker: options } : {}),
+              }
+            : null;
+        const text =
+          [caption, ...posts.map(postText), ...(options?.options ?? [])]
+            .filter(Boolean)
+            .join("\n") || files.map((f) => f.name).join("\n");
         return text
           ? [
               {
@@ -469,9 +499,17 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
       more: false,
     };
   }
-  async function send(b: Binding, text: string, id: string) {
+  async function send(b: Binding, text: string, id: string, choice?: Choice) {
     const ack = await call(message, bound(b) + "/messages", {
       content: { text, attachments: [] },
+      ...(choice
+        ? {
+            reply_to: { message_id: choice.messageId },
+            message_metadata: {
+              option_picker: { selection: choice.selection },
+            },
+          }
+        : {}),
       request_id: id,
       idempotency_token: id,
     });
