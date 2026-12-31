@@ -11,7 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TaskLine } from "./src/activity.js";
 import { Shell, ThreadsView } from "@get-bb/plugin";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
-import { ChatMessage } from "./src/chat.js";
+import { ChatMessage, TypingBubble } from "./src/chat.js";
 import { AppearanceEditor } from "./src/appearance.js";
 import { Preferences } from "./app.js";
 import { initial, type Look } from "./src/contract.js";
@@ -38,12 +38,50 @@ it("does not offer an appearance editor on a saved thread while Bots is off", as
     "settings",
   ]);
   const [slot] = addedTo(app, Shell, "agentPresentation");
-  expect(slot).toMatchObject({ providerId: "bb--bots", activity: "compact" });
+  expect(slot).toMatchObject({ providerId: "bb--bots", activity: "hidden" });
   expect(slot.message).toBe(ChatMessage);
+  expect(slot.timelineFooter).toEqual(expect.any(Function));
   renderSlot({ component: slot.threadHeader! }, { threadId: "saved" });
   expect(
     screen.queryByRole("button", { name: "Edit bot appearance" }),
   ).toBeNull();
+});
+
+it("waits for task state and stays silent during scheduled wakes", () => {
+  const { rerender } = render(<TypingBubble tasks={undefined} />);
+  expect(screen.queryByRole("status")).toBeNull();
+  const task = {
+    id: "scheduled",
+    revision: 1,
+    title: "Morning news",
+    description: "Check the news",
+    status: "active" as const,
+    nextAt: 1000,
+    history: [],
+  };
+  rerender(<TypingBubble tasks={[{ ...task, run: { startedAt: 1000 } }]} />);
+  expect(screen.queryByRole("status")).toBeNull();
+  rerender(<TypingBubble tasks={[{ ...task, run: null }]} />);
+  expect(
+    screen.getByRole("status", { name: "Waiting for a Bot reply" }),
+  ).toBeTruthy();
+});
+
+it("uses the native layout and actions for imported user messages", () => {
+  render(
+    <ChatMessage
+      messageSeq={2}
+      Original={() => <button>Native user message</button>}
+      message={{ id: "mine", createdAt: 1, role: "user" }}
+      threadId="demo"
+      previousMessage={null}
+      nextMessage={null}
+      content="Reply bubble"
+      actions={<button>Reply menu</button>}
+    />,
+  );
+  expect(screen.getByRole("button").textContent).toBe("Native user message");
+  expect(screen.queryByText("Reply bubble")).toBeNull();
 });
 
 it("keeps actions beside each reply and adds space only at the end of a run", () => {
@@ -238,7 +276,13 @@ it("shows just the task name and next time or status until expanded", () => {
       }),
   );
   expect(summary.closest("details")?.open).toBe(false);
+  const indicator = summary.querySelector("[data-status]")!;
+  expect(indicator.getAttribute("data-status")).toBe("active");
+  view.rerender(<TaskLine now={1000} item={{ ...item, status: "blocked" }} />);
+  expect(indicator.getAttribute("data-status")).toBe("blocked");
+  expect(summary.textContent).toBe("BriefNeeds you");
   view.rerender(<TaskLine now={1000} item={{ ...item, status: "paused" }} />);
+  expect(indicator.getAttribute("data-status")).toBe("paused");
   expect(summary.textContent).toBe("BriefPaused");
   fireEvent.click(summary);
   expect(summary.closest("details")?.open).toBe(true);

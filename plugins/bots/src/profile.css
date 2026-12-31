@@ -1,10 +1,9 @@
 .bots-avatar {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   flex: none;
-  cursor: pointer;
   pointer-events: auto;
   border-radius: 7px;
   margin: 0 -4px 0 -3px;
@@ -12,10 +11,44 @@
   z-index: 2;
   -webkit-app-region: no-drag;
 }
-.bots-avatar span {
-  width: 21px;
+button.bots-avatar {
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.bots-avatar:hover,
+.bots-shimmer {
+  display: block;
+  width: 86%;
+  aspect-ratio: 1;
+  margin: auto;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bots-shimmer {
+    background-image: linear-gradient(
+      105deg,
+      transparent 35%,
+      color-mix(in oklab, var(--foreground) 9%, transparent) 50%,
+      transparent 65%
+    );
+    background-size: 260% 100%;
+    animation: bots-shine 1.45s ease-in-out infinite;
+  }
+  @keyframes bots-shine {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+  .bots-avatar:hover .bots-gaze {
+    animation: none;
+    transform: translate(var(--bots-x, 0px), var(--bots-y, 0px));
+    transition: transform 100ms ease-out;
+  }
+}
+button.bots-avatar:hover,
 .bots-profile button:hover {
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
@@ -68,8 +101,7 @@
   border-radius: 5px;
 }
 .bots-info-link:hover {
-  color: var(--foreground);
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  text-decoration: underline;
 }
 .bots-access {
   margin-left: 5px;
@@ -126,10 +158,6 @@
   color: var(--muted-foreground);
 }
 @media (pointer: coarse) {
-  .bots-avatar {
-    width: 36px;
-    height: 36px;
-  }
   .bots-fields textarea {
     font-size: 16px;
   }

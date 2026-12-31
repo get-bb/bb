@@ -13,11 +13,25 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.bots-indicator {
+  display: block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.bots-indicator[data-status="active"] {
+  background: #29ae83;
+}
+.bots-indicator[data-status="blocked"] {
+  background: var(--destructive);
+}
 .bots-task > summary {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 26px;
+  gap: 8px;
+  min-height: 30px;
   cursor: pointer;
   margin: 0 -4px;
   padding: 2px 4px;
@@ -30,6 +44,7 @@
   display: none;
 }
 .bots-task-title {
+  font-size: 13px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -45,12 +60,13 @@
 }
 .bots-task-status {
   margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 .bots-task[open] > summary svg {
   transform: rotate(90deg);
 }
 .bots-task-content {
-  padding: 0 0 6px 18px;
+  padding: 0 0 8px 15px;
   overflow-wrap: anywhere;
 }
 .bots-task-content p,

@@ -33,7 +33,7 @@ it("registers the Dots presentation, settings and both activity surfaces", async
     pluginId: "bb--dots",
   });
   const [slot] = addedTo(app, Shell, "agentPresentation");
-  expect(slot).toMatchObject({ providerId: "bb--dots", activity: "compact" });
+  expect(slot).toMatchObject({ providerId: "bb--dots", activity: "hidden" });
   expect(addedTo(app, Shell, "appOverlay")).toMatchObject([{ id: "call" }]);
   expect(addedTo(app, ThreadsView, "action")).toMatchObject([
     { id: "call", placement: "header", icon: "DotsPhone" },
