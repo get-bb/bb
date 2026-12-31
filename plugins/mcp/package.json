@@ -19,6 +19,9 @@
       "skills"
     ]
   },
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
   "keywords": [
     "bb-plugin"
   ],
@@ -39,7 +42,7 @@
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
-    "@get-bb/plugins": "workspace:*",
+    "bb-plugin-bb-account": "workspace:*",
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",

@@ -3084,6 +3084,9 @@ importers:
       bb-plugin-bb--harness:
         specifier: workspace:*
         version: link:../../plugins/bb-harness
+      bb-plugin-bb--mcp:
+        specifier: workspace:*
+        version: link:../../plugins/mcp
       bb-plugin-bb--provider-usage:
         specifier: workspace:*
         version: link:../../plugins/provider-usage
@@ -3093,6 +3096,9 @@ importers:
       bb-plugin-bb-account:
         specifier: workspace:*
         version: link:../../plugins/bb-account
+      bb-plugin-connect:
+        specifier: workspace:*
+        version: link:../../plugins/connect
       bb-plugin-provider-retry:
         specifier: workspace:*
         version: link:../../plugins/provider-retry
@@ -5991,9 +5997,6 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
-      '@get-bb/plugins':
-        specifier: workspace:*
-        version: link:../../packages/plugins
       '@modelcontextprotocol/client':
         specifier: ^2.6.0
         version: 2.6.0
@@ -6003,6 +6006,9 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      bb-plugin-bb-account:
+        specifier: workspace:*
+        version: link:../bb-account
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
