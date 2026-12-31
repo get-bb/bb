@@ -10,8 +10,8 @@ establish third-party support or permission from OpenAI.
 
 ## Try it
 
-1. Enable **Settings → Experiments → Dots**. It's off by default, including
-   for early adopters. It doesn't require either the Bots or bb harness experiment.
+1. Enable **Settings → Experiments → Dots**. It's on by default for early
+   adopters. It doesn't require either the Bots or bb harness experiment.
 2. In **Settings → Plugins → Dots**, choose **Sign in with ChatGPT**. Only
    enter a code you requested here, on OpenAI's sign-in page. This uses the
    same pi-ai Codex OAuth library as bb harness, not its credentials. Device
