@@ -82,6 +82,47 @@ it("uses an independent transport when the default dispatcher retains a destroye
   expect(target.requests()).toBe(2);
 });
 
+it("falls back to IPv4 even when Node defaults to the first address", async () => {
+  const target = await upstream();
+  const url = target.url.replace("127.0.0.1", "localhost");
+  const moduleUrl = new URL("./upstream-transport.ts", import.meta.url);
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--input-type=module",
+      "-e",
+      `
+      import dns from "node:dns";
+      import net from "node:net";
+      import { createUpstreamTransport } from ${JSON.stringify(moduleUrl.href)};
+
+      net.setDefaultAutoSelectFamily(false);
+      dns.lookup = (host, options, callback) => {
+        if (host !== "localhost") throw new Error("Unexpected lookup");
+        const first = { address: "::1", family: 6 };
+        const second = { address: "127.0.0.1", family: 4 };
+        queueMicrotask(() => {
+          if (options.all) callback(null, [first, second]);
+          else callback(null, first.address, first.family);
+        });
+      };
+      const transport = createUpstreamTransport();
+      try {
+        const response = await transport.fetch(${JSON.stringify(url)}, { method: "POST" });
+        console.log(await response.text());
+      } finally {
+        await transport.destroy();
+      }
+    `,
+    ],
+    { timeout: 10_000 },
+  );
+  expect(stdout.trim()).toBe("OK");
+  expect(target.requests()).toBe(1);
+}, 15_000);
+
 it("negotiates HTTP/1.1 when the upstream also offers HTTP/2", async () => {
   const cert = new URL("./fixtures/localhost-cert.pem", import.meta.url);
   const key = new URL("./fixtures/localhost-key.pem", import.meta.url);
