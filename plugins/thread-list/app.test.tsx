@@ -32,6 +32,7 @@ const call = vi.fn(async (_pluginId: string, method: string) => {
 });
 const app = await loadPluginApp(() => import("./app"), {
   pluginId: "thread-list",
+  without: ["navigation/header"],
   remote: { signal: new AbortController().signal, call },
 });
 const registration = app.threadLists[0];
@@ -117,6 +118,7 @@ const THREADS = [
 ];
 
 const scrollElement = document.createElement("div");
+scrollElement.scrollTo = vi.fn();
 document.body.append(scrollElement);
 
 function props(): PluginThreadListProps {
@@ -168,85 +170,164 @@ afterEach(() => {
 });
 
 describe("thread-list plugin", () => {
+  it("moves the archive shortcut into More through Customize list and can restore it", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    renderList({ threadLifecycles: ["active", "archived"] });
+    const toggleArchived = async () => {
+      fireEvent.pointerDown(
+        await screen.findByRole("button", { name: "Threads actions" }),
+        { button: 0 },
+      );
+      fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Customize list" }),
+      );
+      const checkbox = await screen.findByRole("checkbox", {
+        name: "Show Archived in sidebar",
+      });
+      expect(
+        screen.queryByRole("button", { name: "Reorder Archived" }),
+      ).toBeNull();
+      fireEvent.click(checkbox);
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    };
+    await toggleArchived();
+    expect(screen.queryByRole("button", { name: "Archived" })).toBeNull();
+    fireEvent.keyDown(
+      await screen.findByRole("button", { name: "More sections" }),
+      { key: "Enter" },
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Archived" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Back to threads" }),
+    );
+    await toggleArchived();
+    expect(
+      await screen.findByRole("button", { name: "Archived" }),
+    ).toBeDefined();
+  });
+
   it.each([false, true])(
-    "toggles archived descendants with read grouping set to %s",
+    "groups archived threads by date and toggles descendants with read grouping set to %s",
     async (groupByReadStatus) => {
       setPreferencesMirrorStorageForTest(null);
+      const now = new Date();
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
       renderList(
-        { groupByReadStatus },
+        { showArchived: true, groupByReadStatus },
         {
           sidebarThreads: {
-            projects: [],
+            projects: PROJECTS,
             sections: [],
             threads: [
               makeSidebarThread({
-                id: "thr_root",
-                title: "Root",
-                archivedAt: 2,
+                id: "thr_yesterday",
+                projectId: "proj_app",
+                title: "Yesterday thread",
+                archivedAt: yesterday.getTime(),
               }),
               makeSidebarThread({
-                id: "thr_leaf",
-                title: "Leaf",
-                parentThreadId: "thr_root",
-                archivedAt: 1,
+                id: "thr_child",
+                projectId: "proj_app",
+                title: "Child",
+                parentThreadId: "thr_today",
+                archivedAt: yesterday.getTime(),
+              }),
+              makeSidebarThread({
+                id: "thr_grandchild",
+                projectId: "proj_app",
+                title: "Grandchild",
+                parentThreadId: "thr_child",
+                archivedAt: yesterday.getTime(),
+              }),
+              makeSidebarThread({
+                id: "thr_today",
+                projectId: "proj_app",
+                title: "Today thread",
+                archivedAt: now.getTime(),
               }),
             ],
           },
         },
       );
-      const section = within(
-        await screen.findByTestId("sidebar-archived-section"),
-      );
+      const section = await screen.findByTestId("sidebar-archived-section");
+      await within(section).findByText("Today thread");
+      expect(
+        within(section)
+          .getAllByRole("heading")
+          .map((h) => h.textContent),
+      ).toEqual(["Archived", "Today", "Yesterday"]);
+      expect(threadIds()).toEqual(["thr_today", "thr_yesterday"]);
       fireEvent.click(
-        section.getByRole("button", { name: "Expand Archived section" }),
+        within(section).getByRole("button", {
+          name: "Expand Today thread threads",
+        }),
       );
-      await section.findByText("Leaf");
+      expect(threadIds()).toEqual(["thr_today", "thr_child", "thr_yesterday"]);
       fireEvent.click(
-        section.getByRole("button", { name: "Collapse Root threads" }),
+        within(section).getByRole("button", { name: "Expand Child threads" }),
       );
-      expect(threadIds()).toEqual(["thr_root"]);
+      expect(threadIds()).toEqual([
+        "thr_today",
+        "thr_child",
+        "thr_grandchild",
+        "thr_yesterday",
+      ]);
+      expect(
+        section.querySelector('[data-sidebar-sticky-tier="parent"]'),
+      ).toBeNull();
       fireEvent.click(
-        section.getByRole("button", { name: "Expand Root threads" }),
+        within(section).getByRole("button", {
+          name: "Collapse Today thread threads",
+        }),
       );
-      expect(threadIds()).toEqual(["thr_root", "thr_leaf"]);
+      expect(threadIds()).toEqual(["thr_today", "thr_yesterday"]);
+      fireEvent.click(
+        within(section).getByRole("button", {
+          name: "Expand Today thread threads",
+        }),
+      );
+      expect(threadIds()).toContain("thr_child");
+      fireEvent.click(
+        within(section).getByRole("button", { name: "Back to threads" }),
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Archived" }));
+      await screen.findByText("Today thread");
+      expect(threadIds()).toEqual(["thr_today", "thr_yesterday"]);
     },
   );
 
-  it("shows ten archived threads at first and reveals more in the same list", async () => {
+  it("hides a standalone child in the archive but keeps it in filtered lists", async () => {
     setPreferencesMirrorStorageForTest(null);
     renderList(
-      {},
+      { showArchived: true, threadLifecycles: ["archived"] },
       {
         sidebarThreads: {
           projects: PROJECTS,
           sections: [],
-          threads: Array.from({ length: 12 }, (_, index) =>
+          threads: [
             makeSidebarThread({
-              id: `thr_${index}`,
+              id: "thr_child",
+              parentThreadId: "thr_elsewhere",
               projectId: "proj_app",
-              title: `Archived ${index}`,
-              archivedAt: index + 1,
+              title: "Child task",
+              archivedAt: 1,
             }),
-          ),
+          ],
         },
       },
     );
-    const section = await screen.findByTestId("sidebar-archived-section");
+    const archive = await screen.findByTestId("sidebar-archived-section");
+    expect(within(archive).queryByText("Child task")).toBeNull();
+    expect(within(archive).queryByRole("heading", { level: 3 })).toBeNull();
+    expect(threadIds()).toEqual([]);
     fireEvent.click(
-      within(section).getByRole("button", { name: "Expand Archived section" }),
+      within(archive).getByRole("button", { name: "Back to threads" }),
     );
-    await within(section).findByText("Archived 11");
-    const rows = () => section.querySelectorAll("[data-sidebar-thread-id]");
-    expect(rows()).toHaveLength(10);
-    const showMore = within(section).getByRole("button", {
-      name: "Show more archived threads",
-    });
-    fireEvent.click(showMore);
-    expect(rows()).toHaveLength(12);
-    expect(showMore.isConnected).toBe(false);
+    expect(threadIds()).toEqual(["thr_child"]);
   });
 
-  it("lists archived threads in a section that starts closed, latest first", async () => {
+  it("replaces the list with the archive and restores active threads and scroll position on back", async () => {
     setPreferencesMirrorStorageForTest(null);
     const fetchNextPage = vi.fn(async () => {});
     renderList(
@@ -281,14 +362,17 @@ describe("thread-list plugin", () => {
         },
       },
     );
-    const section = await screen.findByTestId("sidebar-archived-section");
-    const toggle = within(section).getByRole("button", {
-      name: "Expand Archived section",
-    });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(within(section).queryByText("Archived last")).toBeNull();
-
+    const toggle = await screen.findByRole("button", { name: "Archived" });
+    expect(screen.queryByTestId("sidebar-archived-section")).toBeNull();
+    expect(sectionHeaders()).toContain("Threads");
+    vi.mocked(scrollElement.scrollTo).mockClear();
+    scrollElement.scrollTop = 128;
     fireEvent.click(toggle);
+    const section = await screen.findByTestId("sidebar-archived-section");
+    expect(scrollElement.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ top: 0 }),
+    );
+    expect(sectionHeaders()).not.toContain("Threads");
     await within(section).findByText("Archived last");
     expect(
       Array.from(section.querySelectorAll("[data-sidebar-thread-id]"), (row) =>
@@ -302,8 +386,15 @@ describe("thread-list plugin", () => {
     );
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(toggle);
-    expect(within(section).queryByText("Archived last")).toBeNull();
+    fireEvent.click(
+      within(section).getByRole("button", { name: "Back to threads" }),
+    );
+    expect(screen.queryByTestId("sidebar-archived-section")).toBeNull();
+    expect(sectionHeaders()).toContain("Threads");
+    expect(scrollElement.scrollTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ top: 128 }),
+    );
+    scrollElement.scrollTop = 0;
   });
 
   it.each([false, true])(

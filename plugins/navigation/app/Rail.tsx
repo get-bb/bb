@@ -1,3 +1,4 @@
+import { useBackAction, BackHeader } from "./BackAction.js";
 import { forwardRef, type ComponentProps, type ReactNode } from "react";
 import { Shell } from "@get-bb/plugin";
 import { type SidebarNavigationItem } from "@get-bb/plugin/ui";
@@ -179,6 +180,8 @@ export function RailNewThreadButton() {
   const { items, actions, isShortcutModifierHeld } = Shell.useNavigation();
   const split = Shell.useNavigationSplit(NEW_THREAD_ITEM_ID);
   const item = items.find((candidate) => candidate.id === NEW_THREAD_ITEM_ID);
+  const back = useBackAction();
+  if (back) return <BackHeader action={back} />;
   if (item === undefined) return null;
   const shortcut = isShortcutModifierHeld ? item.shortcut : null;
 

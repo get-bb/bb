@@ -109,7 +109,7 @@ function PluginNavigationHeader({
       data-testid="sidebar-header-slot"
       data-sidebar-header-slot=""
       className={cn(
-        "flex h-full min-w-0 flex-1 items-center overflow-hidden",
+        "flex h-full min-w-0 flex-1 items-center overflow-hidden has-[[data-sidebar-back-header]]:overflow-visible",
         axisClass,
       )}
     >

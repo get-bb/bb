@@ -100,8 +100,6 @@ export function useReadStatusGrouping({
     toggleThreadCollapsed: groupByReadStatus
       ? toggleGroupedThreadCollapsed
       : togglePreferredThreadCollapsed,
-    preferredCollapsedThreadIds,
-    togglePreferredThreadCollapsed,
   };
 }
 

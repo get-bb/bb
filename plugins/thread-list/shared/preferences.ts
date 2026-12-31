@@ -76,6 +76,7 @@ const hiddenGroupsSchema = z
   .array(
     z.union([
       z.literal("threads"),
+      z.literal("archived"),
       listItemSchema.regex(/^(project|section|machine):\S+$/),
     ]),
   )
@@ -110,10 +111,20 @@ export const preferenceDefinitions = {
     "Show project groups that have no visible threads when organized by project.",
     null,
   ),
+  threadLifecycles: definePreference(
+    z
+      .array(z.enum(["active", "archived"]))
+      .min(1)
+      .max(2)
+      .refine((value) => new Set(value).size === value.length),
+    ["active"],
+    "Thread lifecycles shown in the list: active, archived, or both. At least one is required.",
+    null,
+  ),
   showArchived: definePreference(
     z.boolean(),
     false,
-    "Open the Archived section at the end of the list, most recently archived threads first.",
+    "Show the dedicated Archived view instead of the filtered list, grouped by archive date, newest first.",
     null,
   ),
   organizationMode: definePreference(
@@ -167,7 +178,7 @@ export const preferenceDefinitions = {
   hiddenGroups: definePreference(
     hiddenGroupsSchema,
     [],
-    "Groups moved into More: threads, project:<id>, section:<id>, or machine:<id>.",
+    "Groups moved into More: threads, archived, project:<id>, section:<id>, or machine:<id>.",
     "sidebar.hiddenGroups",
   ),
   rowActions: definePreference(

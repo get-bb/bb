@@ -430,7 +430,7 @@ export function AppSidebar({
               <div
                 data-testid="app-sidebar-body"
                 hidden={isBodyHidden}
-                className="flex min-h-0 min-w-0 flex-1 flex-col"
+                className="group/sidebar-body flex min-h-0 min-w-0 flex-1 flex-col"
               >
                 {body}
               </div>

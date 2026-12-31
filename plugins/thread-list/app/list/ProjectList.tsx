@@ -5,7 +5,11 @@ import {
   ThreadListVisibilityMenuItems,
   type ThreadListVisibilityGroup,
 } from "./ThreadListVisibility.js";
-import { ArchivedThreadsSection } from "./ArchivedThreadsSection.js";
+import {
+  ArchivedThreads,
+  ArchivedThreadsPager,
+  ThreadListViews,
+} from "./ArchivedThreadsSection.js";
 import { SidebarDraftPresenceSync } from "./sidebarDraftPresence.js";
 import {
   memo,
@@ -138,7 +142,7 @@ export interface ProjectListProps {
 }
 
 interface ProjectListShellProps {
-  footer?: ReactNode;
+  archive?: ReactNode;
   children: ReactNode;
 }
 
@@ -375,15 +379,16 @@ function ProjectListNavigationLoadingRow({
   );
 }
 
-export function ProjectListShell({ children, footer }: ProjectListShellProps) {
+export function ProjectListShell({ children, archive }: ProjectListShellProps) {
   return (
     <ThreadRowNavigationProvider>
       <SidebarStickyStack
         data-sidebar-sticky-density="compact-actions"
         className="grow"
       >
-        <SidebarGroupContent>{children}</SidebarGroupContent>
-        {footer}
+        <ThreadListViews archive={archive}>
+          <SidebarGroupContent>{children}</SidebarGroupContent>
+        </ThreadListViews>
       </SidebarStickyStack>
     </ThreadRowNavigationProvider>
   );
@@ -1326,6 +1331,7 @@ function ProjectListComponent({
     sections,
     projects,
     personalProject,
+    archived,
     page,
     projectNamesById,
   } = useSidebarData();
@@ -1586,8 +1592,6 @@ function ProjectListComponent({
     comparator: sidebarThreadComparator,
     collapsedThreadIds,
     toggleThreadCollapsed,
-    preferredCollapsedThreadIds,
-    togglePreferredThreadCollapsed,
   } = useReadStatusGrouping({
     threads,
     selectedThreadId,
@@ -1733,13 +1737,11 @@ function ProjectListComponent({
       }}
     >
       <ProjectListShell
-        footer={
-          <ArchivedThreadsSection
+        archive={
+          <ArchivedThreads
             selectedThreadId={selectedThreadId}
-            collapsedThreadIds={preferredCollapsedThreadIds}
             collapsedEnvironmentIds={collapsedEnvironmentIds}
             onProjectSelect={onProjectSelect}
-            onToggleThreadCollapsed={togglePreferredThreadCollapsed}
             onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
           />
         }
@@ -1842,6 +1844,7 @@ function ProjectListComponent({
             size="sm"
             disabled={page.isFetchingNextPage}
             onClick={() => void page.fetchNextPage()}
+            className="[[data-sidebar-sticky-stack]:has([data-customizing-list])_&]:hidden"
             aria-label="Load more threads"
           >
             {page.isFetchingNextPage
@@ -1850,6 +1853,18 @@ function ProjectListComponent({
                 ? "Retry loading"
                 : "Load more threads"}
           </Button>
+        )}
+        {archived && (
+          <>
+            {status === "ready" && archived.status !== "ready" && (
+              <div role="status">
+                {archived.status === "error"
+                  ? "Archived threads unavailable"
+                  : "Loading archived threads…"}
+              </div>
+            )}
+            <ArchivedThreadsPager archived={archived} />
+          </>
         )}
       </ProjectListShell>
       {sectionCreateDialog}

@@ -1,3 +1,4 @@
+import { useBackAction, BackHeader } from "./BackAction.js";
 import {
   forwardRef,
   useLayoutEffect,
@@ -241,6 +242,13 @@ export function TopList({ isCompactViewport }: SidebarNavigationProps) {
     visible.length,
   );
 
+  const back = useBackAction();
+  if (back)
+    return (
+      <div className="shrink-0 p-2">
+        <BackHeader action={back} />
+      </div>
+    );
   return (
     <>
       <div

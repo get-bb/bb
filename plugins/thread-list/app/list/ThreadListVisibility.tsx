@@ -12,6 +12,7 @@ import {
 import { useAtom } from "jotai";
 import type { SidebarThread } from "../model/sidebar-thread.js";
 import type { SidebarSectionId } from "../model/sidebar-section-id.js";
+import { Icon } from "@/components/ui/icon";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ContextMenuItem } from "@/components/ui/context-menu";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
@@ -49,7 +50,17 @@ export interface ThreadListVisibilityGroup extends SidebarVisibilityItem {
   onNewThread?: (split: boolean) => void;
 }
 
+export const ArchiveActionContext = createContext<(() => void) | null>(null);
+
+const archiveItem = {
+  id: "archived",
+  title: "Archived",
+  fixed: true,
+  icon: <Icon name="Archive" aria-hidden="true" className="size-4" />,
+};
+
 interface ThreadListVisibilityState {
+  archiveHidden: boolean;
   hiddenGroups: readonly ThreadListVisibilityGroup[];
   hide: (id: string) => void;
   restore: (id: string) => void;
@@ -91,6 +102,7 @@ export function ThreadListVisibility({
     const group = groupsById.get(id);
     return group ? [group] : [];
   });
+  const customizeItems = [...orderedGroups, archiveItem];
   const setVisible = (id: string, visible: boolean) => {
     setHidden((current) =>
       visible
@@ -170,6 +182,7 @@ export function ThreadListVisibility({
     [finishCustomizingRowActions, rowActionsThreadId],
   );
   const value: ThreadListVisibilityState = {
+    archiveHidden: hiddenIds.has(archiveItem.id),
     hiddenGroups: orderedGroups.filter((group) => hiddenIds.has(group.id)),
     label,
     selectedThreadId,
@@ -192,12 +205,17 @@ export function ThreadListVisibility({
         <ThreadRowActionsCustomizingContext.Provider
           value={rowActionsCustomizing}
         >
-          <div ref={container} tabIndex={-1} className="min-w-0 outline-none">
+          <div
+            ref={container}
+            data-customizing-list={customizing ? "" : undefined}
+            tabIndex={-1}
+            className="min-w-0 outline-none"
+          >
             {customizing === "list" ? (
               <SidebarVisibilityCustomize
-                items={orderedGroups}
+                items={customizeItems}
                 touchSensor={SidebarTouchSensor}
-                visibleIds={orderedGroups
+                visibleIds={customizeItems
                   .filter((group) => !hiddenIds.has(group.id))
                   .map((group) => group.id)}
                 onVisibleChange={setVisible}
@@ -314,7 +332,12 @@ function HiddenGroup({
 
 export function ThreadListMore() {
   const state = useContext(VisibilityContext);
-  if (!state || state.hiddenGroups.length === 0) return null;
+  const openArchive = useContext(ArchiveActionContext);
+  if (
+    !state ||
+    (state.hiddenGroups.length === 0 && !(state.archiveHidden && openArchive))
+  )
+    return null;
   const groups = state.hiddenGroups;
   const selectedGroupId = groups.find((group) =>
     group.threads.some((thread) => thread.id === state.selectedThreadId),
@@ -334,7 +357,7 @@ export function ThreadListMore() {
         customizeLabel="Customize list"
         onCustomize={state.customize}
         selected={selectedGroupId !== undefined}
-        activity={<GroupActivity threads={threads} />}
+        activity={groups.length ? <GroupActivity threads={threads} /> : null}
         testIdPrefix="sidebar-thread-list"
       >
         {(close) => (
@@ -352,6 +375,17 @@ export function ThreadListMore() {
                   restore={state.restore}
                 />
               ))}
+              {state.archiveHidden && openArchive ? (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    close();
+                    openArchive();
+                  }}
+                >
+                  {archiveItem.icon}
+                  {archiveItem.title}
+                </DropdownMenuItem>
+              ) : null}
             </div>
           </SidebarOverflowScrollArea>
         )}
