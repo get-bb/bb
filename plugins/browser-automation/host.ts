@@ -160,6 +160,7 @@ export function createHostEntry(
     call: HostCall,
     signal: AbortSignal,
     connectionUrl: string | undefined,
+    chromePort: number | undefined,
   ) {
     const attached = await attachRuntime(ctx, call);
     let runtime: ResolvedRuntime;
@@ -173,6 +174,7 @@ export function createHostEntry(
       ...ctx.paths,
       runtime,
       connectionUrl,
+      chromePort,
       signal,
     });
   }
@@ -241,7 +243,13 @@ export function createHostEntry(
             abort.signal,
           ]);
           const session: Session = {
-            runtime: start(ctx, call, signal, input.connectionUrl),
+            runtime: start(
+              ctx,
+              call,
+              signal,
+              input.connectionUrl,
+              input.chromePort,
+            ),
             abort,
             lease: call.retainWorker(),
             expiresAt: input.expiresAt,

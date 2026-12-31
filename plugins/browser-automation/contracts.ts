@@ -4,12 +4,13 @@ import { z } from "zod";
 export { previewDirective } from "./preview-directive.js";
 export const idSchema = z.string().min(1).max(160);
 export const sessionIdSchema = z.string().uuid();
+const chromePortSchema = z.number().int().min(1).max(65535);
 export const sessionSchema = z
   .object({
     id: sessionIdSchema,
     threadId: idSchema,
     hostId: idSchema,
-    backend: z.enum(["desktop", "local"]),
+    backend: z.enum(["desktop", "local", "chrome"]),
     state: z.enum(["ready", "stopped", "closed"]),
     createdAt: z.number().int(),
     expiresAt: z.number().int(),
@@ -18,6 +19,13 @@ export const sessionSchema = z
   .strict();
 export type Session = z.infer<typeof sessionSchema>;
 export const selectionSchema = z.discriminatedUnion("backend", [
+  z
+    .object({
+      backend: z.literal("chrome"),
+      hostId: idSchema,
+      port: chromePortSchema,
+    })
+    .strict(),
   z.object({ backend: z.literal("local"), hostId: idSchema }).strict(),
   z
     .object({
@@ -155,11 +163,17 @@ export const BrowserHost = defineService(
       input: z
         .object({
           sessionId: sessionIdSchema,
+          chromePort: chromePortSchema.optional(),
           connectionUrl: z.string().url().optional(),
           expiresAt: z.number().int(),
           idleTimeoutMs: z.number().int().positive(),
         })
-        .strict(),
+        .strict()
+        .refine(
+          ({ chromePort, connectionUrl }) =>
+            chromePort === undefined || connectionUrl === undefined,
+          "Select only one browser connection",
+        ),
       output: z.null(),
     }),
     run: method({
