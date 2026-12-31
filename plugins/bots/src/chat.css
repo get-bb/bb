@@ -4,23 +4,52 @@
   gap: 12px;
   width: fit-content;
   max-width: min(100%, calc(80% + 60px));
-}
-.bots-chat:not([data-continues]) {
   padding-bottom: 8px;
+}
+.bots-chat[data-continues] {
+  padding-bottom: 0;
+  margin-bottom: -5px;
 }
 .bots-chat-bubble {
   min-width: 0;
-  border-radius: 12px;
+  max-width: 100%;
+  border-radius: 16px;
+  background: var(--surface-recessed-solid);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 5%, transparent);
+  padding: 8px 13px;
+  overflow-wrap: anywhere;
+}
+.bots-chat[data-continues] > .bots-chat-bubble {
+  border-bottom-left-radius: 5px;
+}
+.bots-chat[data-follows] > .bots-chat-bubble {
+  border-top-left-radius: 5px;
+}
+.bots-chat-bubble[data-mine] {
   background: color-mix(
     in oklab,
-    var(--timeline-accent) 13%,
+    var(--timeline-accent) 20%,
     var(--background)
   );
-  padding: 10px 16px;
-  overflow-wrap: anywhere;
+}
+.dark .bots-chat-bubble[data-mine] {
+  background: color-mix(
+    in oklab,
+    var(--timeline-accent) 14%,
+    var(--background)
+  );
 }
 .bots-chat-actions {
   flex: 0 0 48px;
+}
+.bots-chat-mine-actions {
+  width: 100%;
+}
+@media (hover: hover) {
+  .bots-chat-mine-actions {
+    margin-bottom: -12px;
+  }
 }
 @media (max-width: 640px) {
   .bots-chat {
@@ -32,40 +61,70 @@
     flex-basis: 32px;
   }
 }
-
-.bots-typing {
+@media (prefers-reduced-motion: no-preference) {
+  [data-arriving] > .bots-chat-bubble,
+  .bots-chat-bubble[data-arriving] {
+    animation: bots-chat-arrive 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes bots-chat-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+}
+.bots-doing {
   display: flex;
   align-items: center;
+  gap: 10px;
   min-height: 42px;
-  gap: 5px;
   margin-top: 4px;
 }
-.bots-typing i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.32;
+.bots-doing > :first-child {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.bots-thinking {
+  color: var(--muted-foreground);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .bots-typing i {
-    animation: bots-pulse 1.25s ease-in-out infinite;
+  .bots-doing > :first-child {
+    animation: bots-bob 1.5s ease-in-out infinite;
   }
-  .bots-typing i:nth-of-type(2) {
-    animation-delay: 0.14s;
+  .bots-thinking {
+    background: linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--foreground) 45%, transparent) 40%,
+        var(--foreground) 50%,
+        color-mix(in oklab, var(--foreground) 45%, transparent) 60%
+      )
+      0 0 / 300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: bots-thinking 2.2s linear infinite;
   }
-  .bots-typing i:nth-of-type(3) {
-    animation-delay: 0.28s;
+}
+@media (forced-colors: active) {
+  .bots-thinking {
+    background: none;
+    color: CanvasText;
   }
-  @keyframes bots-pulse {
-    0%,
-    60%,
-    100% {
-      opacity: 0.2;
-    }
-    30% {
-      opacity: 0.6;
-      transform: translateY(-4px);
-    }
+}
+@keyframes bots-thinking {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes bots-bob {
+  0%,
+  100% {
+    transform: translateY(2px);
+  }
+  50% {
+    transform: translateY(-3px);
   }
 }

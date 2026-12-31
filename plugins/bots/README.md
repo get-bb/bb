@@ -59,9 +59,9 @@ Use `bb bots test-task` or `testTask` to run simulated checks yourself. The CLI 
 
 ## Chat and background work
 
-While the Bot works on your message, three dots appear below the conversation instead of tool and reasoning rows. Scheduled checks do not show the bubble. Failed tool calls are hidden too. Requests for input, running background jobs and failed turns remain visible. This changes the chat display, not execution or stored history.
+While the Bot works on your message, its character and “Thinking” appear below the conversation instead of tool and reasoning rows. Scheduled checks do not show this. Failed tool calls are hidden too. Requests for input, running background jobs and failed turns remain visible. This changes the chat display, not execution or stored history.
 
-Your messages keep bb’s standard layout. Bot replies appear in tinted bubbles on the left. Hover or focus a reply to see its actions on the right. On touchscreens, tap the three dots beside a reply. Its menu includes the timestamp. Requests for input, background jobs and failed turns keep their native controls.
+Your messages are tinted with the theme’s `--timeline-accent`. Bot replies use its soft grey, `--surface-recessed-solid`, and join up when several arrive in a row. Hover or focus a message to see its actions. On touchscreens, tap the three dots beside a reply. Its menu includes the timestamp. Requests for input, background jobs and failed turns keep their native controls.
 
 On longer tasks, a Bot can post a finding in chat and keep working. Only explicit updates appear before the final answer, not token-by-token drafts. There’s no limit on the number of distinct updates. Try “Compare these reports. Tell me the first meaningful difference as soon as you find it, then finish the comparison.” Bots follow **Settings → Plugins → bb harness → How the agent calls tools** on each turn. The default is code mode only. Both and direct-only work like ordinary bb harness threads; direct-only does not offer scripts or the script-only SDK. A long script can yield: you can send another message while it runs, inspect it in background tasks or stop it there. Its result returns to the conversation. A normal message sent mid-turn can also steer that turn; the model doesn't run two foreground turns in parallel.
 

@@ -21,7 +21,7 @@ import {
 } from "./src/contract.js";
 import { AppearanceEditor, Sprite } from "./src/appearance.js";
 import { Activity } from "./src/activity.js";
-import { ChatMessage, TypingBubble } from "./src/chat.js";
+import { ChatMessage, Thinking } from "./src/chat.js";
 import "./src/profile.css";
 
 function Shimmer() {
@@ -411,7 +411,9 @@ export default definePlugin({
     }
     function Waiting({ threadId }: { threadId: string }) {
       const { data } = useObserve(ctx.bbBots.activity(threadId));
-      return <TypingBubble tasks={data} />;
+      return (
+        <Thinking tasks={data} portrait={<Portrait threadId={threadId} />} />
+      );
     }
     ctx.shell.agentPresentation.add({
       providerId: "bb--bots",

@@ -57,6 +57,11 @@ your bb account. Sign in to your bb account first.
   Signed URLs and file paths stay on the server. Some older files exist only on
   the bot's computer, which bb can't reach. bb says to open those in Grok Bot.
 
+## Look
+
+Your messages are tinted with the theme's `--timeline-accent`. Replies use its soft
+grey, `--surface-recessed-solid`, and join up when several arrive in a row.
+
 ## Characters
 
 Each bot appears as its Grok Bot character, in its own shape and color. The one

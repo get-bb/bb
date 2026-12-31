@@ -42,7 +42,6 @@ import {
   buildTimelineViewRows,
   createTimelineViewRowsCache,
   findActiveLatestBundleId,
-  isProviderInputRow,
   parseSentThreadMessage,
   workRowGlyph,
   workRowPluginGlyph,
@@ -2447,8 +2446,7 @@ function TimelineRowsList({
             }
             const frame =
               item.row.kind === "conversation" &&
-              (item.row.role === "assistant" ||
-                (item.row.initiator === "user" && isProviderInputRow(item.row)))
+              (item.row.role === "assistant" || item.row.initiator === "user")
                 ? messagePresentation
                 : undefined;
             return (
