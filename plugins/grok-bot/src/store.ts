@@ -54,6 +54,18 @@ export function store(db: Database.Database) {
     const parsed = z.object({ value: z.string() }).safeParse(row);
     return parsed.success ? texts.parse(JSON.parse(parsed.data.value)) : [];
   }
+  function saved(thread: string, message: string) {
+    const row = z
+      .object({ attachments: z.string() })
+      .safeParse(
+        db
+          .prepare("SELECT attachments FROM seen WHERE thread=? AND message=?")
+          .get(thread, message),
+      );
+    return row.success
+      ? attachments.parse(JSON.parse(row.data.attachments))
+      : undefined;
+  }
   function bySeq<T>(
     column: "emoji" | "attachments",
     thread: string,
@@ -173,21 +185,15 @@ export function store(db: Database.Database) {
       list("paths", thread, message)[Number(file)],
     option(thread: string, message: string, index: number) {
       const value = list("choices", thread, message)[index];
-      const row = z
-        .object({ attachments: z.string() })
-        .safeParse(
-          db
-            .prepare(
-              "SELECT attachments FROM seen WHERE thread=? AND message=?",
-            )
-            .get(thread, message),
-        );
-      const open =
-        row.success &&
-        attachments.parse(JSON.parse(row.data.attachments)).picker?.open;
-      if (value === undefined || !open)
+      if (value === undefined || !saved(thread, message)?.picker?.open)
         throw new GrokBotError("This choice is no longer available.");
       return value;
+    },
+    approval(thread: string, message: string) {
+      const [request] = list("choices", thread, message);
+      if (!request || saved(thread, message)?.approval?.status !== "pending")
+        throw new GrokBotError("This approval is no longer open.");
+      return request;
     },
     unindexed: (thread: string) =>
       db

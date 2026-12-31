@@ -87,6 +87,8 @@ function explain(status: number, body: z.infer<typeof failure>) {
     return "Grok Bot denied access. Check your account and its plan.";
   if (status === 429 || body.code === "resource_exhausted")
     return "Grok Bot’s usage limit was reached. Try again later.";
+  if (status === 404 || body.code === "not_found")
+    return "Grok Bot can’t find this anymore. It may be answered or deleted.";
   return "Grok Bot returned HTTP " + status + ".";
 }
 export function client(
@@ -353,6 +355,20 @@ export function client(
           result.refusal?.message.trim() ||
             "Grok Bot no longer accepts this answer.",
         );
+    },
+    async answerApproval(b: Binding, requestId: string, allow: boolean) {
+      const { dispatched } = await call(
+        "ResolveGrokBotAutoReviewApproval",
+        z.object({ dispatched: flag }),
+        {
+          ...own(b),
+          requestId,
+          resolution: allow ? 1 : 2,
+          approvalPlatform: "desktop",
+        },
+      );
+      if (!dispatched)
+        throw new GrokBotError("This approval is no longer open.");
     },
     async file(b: Binding, path: string) {
       if (/^https:\/\//i.test(path)) return download(path, request, active);

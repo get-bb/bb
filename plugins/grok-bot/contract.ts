@@ -85,6 +85,18 @@ export const choice = z.object({
   selection: z.number().int().nonnegative(),
 });
 export type Choice = z.infer<typeof choice>;
+export const approval = z.object({
+  source: z.string(),
+  summary: z.string(),
+  reason: z.string().nullable(),
+  caution: z.string().nullable(),
+  request: z.string().min(1),
+  status: z
+    .enum(["pending", "approved", "always", "denied", "expired"])
+    .nullable(),
+});
+export type Approval = z.infer<typeof approval>;
+export const approvalAnswer = z.object({ messageId: id, allow: z.boolean() });
 export const attachments = z.object({
   messageId: id,
   caption: z.string(),
@@ -96,6 +108,7 @@ export const attachments = z.object({
     }),
   ),
   picker: picker.optional(),
+  approval: approval.optional(),
 });
 export type Attachments = z.infer<typeof attachments>;
 const history = z.array(
@@ -108,7 +121,11 @@ const history = z.array(
   }),
 );
 const activity = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("working"), until: z.number() }),
+  z.object({
+    kind: z.literal("working"),
+    label: z.string(),
+    until: z.number(),
+  }),
   z.object({ kind: z.literal("failed"), message: z.string() }),
 ]);
 export type Activity = z.infer<typeof activity>;
@@ -139,6 +156,11 @@ export const GrokBot = defineService(
       id,
       input: choice,
       access: { thread: "editor" },
+      output: z.boolean(),
+    }),
+    answerApproval: method({
+      id,
+      input: approvalAnswer,
       output: z.boolean(),
     }),
     reactions: state({
