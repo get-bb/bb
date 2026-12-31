@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import {
   calculateExponentialBackoffDelay,
@@ -132,10 +133,18 @@ class WorkspaceStatusWatcher {
       gitDiscoveryFailed = true;
       this.reportGitDiscoveryFailure(error);
     }
+    const skipRootWatch =
+      !this.gitWorkTree &&
+      (rootPath === path.parse(rootPath).root ||
+        rootPath === (await canonicalizePath(os.homedir())));
     if (this.disposed) {
       return;
     }
-    this.startWorkspaceRootWatchSubscription(rootPath);
+    if (skipRootWatch) {
+      this.args.onReady?.();
+    } else {
+      this.startWorkspaceRootWatchSubscription(rootPath);
+    }
     if (this.gitWorkTree || gitDiscoveryFailed) {
       this.startMetadataWatchSubscriptions();
     }
