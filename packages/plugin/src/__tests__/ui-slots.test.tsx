@@ -102,6 +102,21 @@ it("puts each entry where bb looks for it", async () => {
   ]);
 });
 
+it("lets an agent hide routine activity and render a working footer", async () => {
+  const app = await load(({ shell }) => {
+    shell.agentPresentation.add({
+      providerId: "chat",
+      icon: component,
+      activity: "hidden",
+      timelineFooter: ({ working }) => (working ? <span>Waiting</span> : null),
+    });
+  });
+  expect(app.providerIcons[0]).toMatchObject({
+    activity: "hidden",
+    timelineFooter: expect.any(Function),
+  });
+});
+
 it("keeps an older agent icon registration working and rejects invalid activity", async () => {
   const previous = {
     providerId: "demo",

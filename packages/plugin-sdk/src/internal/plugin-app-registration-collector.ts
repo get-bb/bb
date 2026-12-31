@@ -302,9 +302,9 @@ export type CollectedPluginProviderIconRegistration = Omit<
   "providerKind"
 > & {
   providerKind: PluginProviderIconRegistration["providerKind"] | "all";
-  activity?: "compact";
+  activity?: "compact" | "hidden";
   message?: ComponentType<AgentMessageProps>;
-  timelineFooter?: ComponentType<{ threadId: string }>;
+  timelineFooter?: ComponentType<{ threadId: string; working: boolean }>;
 };
 
 const BARE_KEY_SHORTCUT_MESSAGE =
@@ -1841,9 +1841,10 @@ export function collectPluginAppRegistrations(
             : undefined;
         if (
           activity !== undefined &&
-          (providerKind !== "agent" || activity !== "compact")
+          (providerKind !== "agent" ||
+            (activity !== "compact" && activity !== "hidden"))
         )
-          throw new Error('Only agent providers support activity: "compact"');
+          throw new Error('Agent activity must be "compact" or "hidden"');
         const message =
           "apiVersion" in definition && "message" in registration
             ? registration.message
@@ -1859,7 +1860,7 @@ export function collectPluginAppRegistrations(
         collected.providerIcons.push({
           ...(footer !== undefined && {
             timelineFooter: requireComponent<
-              ComponentType<{ threadId: string }>
+              ComponentType<{ threadId: string; working: boolean }>
             >(kind, footer),
           }),
           ...(message !== undefined && {
@@ -1868,7 +1869,7 @@ export function collectPluginAppRegistrations(
               message,
             ),
           }),
-          ...(activity === "compact" && { activity }),
+          ...(activity !== undefined && { activity }),
           providerKind,
           providerId,
           icon: requireComponent(kind, registration.icon),

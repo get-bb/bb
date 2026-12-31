@@ -10,11 +10,12 @@ type Entry<K extends keyof Core.SlotRegistrations> = NativeSlot<
 type Calls<Api> = { readonly [K in keyof Api]: Local<Api[K]> };
 type ProviderIcon = Core.SlotRegistrations["@bb/providerIcon"];
 type AgentPresentation = Omit<ProviderIcon, "providerKind"> & {
-  /** Fold runs of reasoning and tools into one disclosure. Use a flat
-   * completed turn display to keep notices between runs visible. */
-  activity?: "compact";
+  activity?: "compact" | "hidden";
   message?: import("react").ComponentType<Core.AgentMessageProps>;
-  timelineFooter?: import("react").ComponentType<{ threadId: string }>;
+  timelineFooter?: import("react").ComponentType<{
+    threadId: string;
+    working: boolean;
+  }>;
 };
 
 type ShellMembers = Calls<CoreCalls["shell"]> & {

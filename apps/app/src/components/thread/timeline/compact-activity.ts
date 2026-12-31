@@ -1,6 +1,7 @@
 import type { ActiveThinking } from "@bb/domain";
 import {
   timelineRowChildren,
+  withTimelineRowChildren,
   type TimelineRow,
   type TimelineTurnRow,
 } from "@bb/server-contract";
@@ -20,12 +21,13 @@ function canFoldActivity(row: TimelineRow, reveal: Set<string>): boolean {
       reveal.add(row.id);
     }
   }
-  if (
-    reveal.has(row.id) ||
-    row.status === "error" ||
-    row.status === "interrupted"
-  )
-    return false;
+  return !reveal.has(row.id) && isRoutineActivity(row);
+}
+
+function isRoutineActivity(
+  row: Exclude<TimelineRow, { kind: "conversation" }>,
+) {
+  if (row.status === "error" || row.status === "interrupted") return false;
   if (row.kind === "system") {
     return row.systemKind === "operation" && row.operationKind === "reasoning";
   }
@@ -58,6 +60,30 @@ function canFoldActivity(row: TimelineRow, reveal: Set<string>): boolean {
     default:
       return true;
   }
+}
+
+export function hiddenTimeline(rows: TimelineRow[]) {
+  const reveal = new Set<string>();
+  function visible(items: TimelineRow[], nested: boolean) {
+    const result: TimelineRow[] = [];
+    for (const row of items) {
+      if (row.kind === "conversation") {
+        if (!nested) result.push(row);
+        continue;
+      }
+      const children = timelineRowChildren(row);
+      if (row.kind === "turn" && isRoutineActivity(row) && children) {
+        result.push(...visible(children, nested));
+        continue;
+      }
+      const kept = children && visible(children, nested || row.kind === "work");
+      if (kept?.length) reveal.add(row.id);
+      else if (row.kind !== "turn" && isRoutineActivity(row)) continue;
+      result.push(kept ? withTimelineRowChildren(row, kept) : row);
+    }
+    return result;
+  }
+  return { rows: visible(rows, false), reveal };
 }
 
 function endTime(row: TimelineRow) {
