@@ -125,7 +125,10 @@ import {
 } from "./app-update/launcher-controller.js";
 import { runNpmShim, spawnNpmLauncher } from "./app-update/npm-shim.js";
 import { runCheckedCommand, runCommand } from "./app-update/run-command.js";
-import { readSourceRevision } from "./app-update/source-checkout.js";
+import {
+  readSourceRevision,
+  resolveSourcePackageManager,
+} from "./app-update/source-checkout.js";
 import { runSourceShim } from "./app-update/source-shim.js";
 import {
   createLauncherEnv,
@@ -4114,16 +4117,6 @@ interface RunSourceAppUpdateShimArgs {
   repoRoot: string;
 }
 
-function resolvePackageManagerCommand(): { args: string[]; command: string } {
-  const execPath = toOptionalString(process.env.npm_execpath);
-  if (execPath === undefined || !/pnpm/u.test(execPath)) {
-    return { args: [], command: "pnpm" };
-  }
-  return /\.[cm]?js$/u.test(execPath)
-    ? { args: [execPath], command: process.execPath }
-    : { args: [], command: execPath };
-}
-
 export async function runSourceAppUpdateShim(
   args: RunSourceAppUpdateShimArgs,
 ): Promise<number> {
@@ -4135,9 +4128,7 @@ export async function runSourceAppUpdateShim(
     options: parsedArgs.options,
     serverUrlMode: "local",
   });
-  const packageManager = resolvePackageManagerCommand();
-  const installEnv: NodeJS.ProcessEnv = { ...process.env };
-  delete installEnv.NODE_ENV;
+  const packageManager = resolveSourcePackageManager();
   return runSourceShim({
     dataDir: runtime.context.dataDir,
     installDependencies: async () => {
@@ -4146,7 +4137,7 @@ export async function runSourceAppUpdateShim(
         args: [...packageManager.args, "install", "--frozen-lockfile"],
         command: packageManager.command,
         cwd: args.repoRoot,
-        env: installEnv,
+        env: packageManager.env,
         onLine: (line) => process.stdout.write(`  ${dim(line)}\n`),
       });
     },

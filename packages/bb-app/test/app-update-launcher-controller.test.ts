@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -29,7 +30,13 @@ import {
   formatNpmRevisionPackageRoot,
   NPM_REVISION_REQUIRED_FILES,
 } from "../src/app-update/npm-revision.js";
-import type { RunCommand } from "../src/app-update/run-command.js";
+import {
+  createGitCheckout,
+  git,
+  publish,
+  writeRepoFile,
+} from "./app-update-git-fixture.js";
+import { runCommand, type RunCommand } from "../src/app-update/run-command.js";
 
 const scratchDirs: string[] = [];
 const controllers: LauncherAppUpdateController[] = [];
@@ -305,6 +312,102 @@ describe("launcher app update controller", () => {
     expect(state.lastResult).toBeNull();
     expect(state.pending).toBeNull();
   });
+
+  it.each([
+    { changed: true, code: 1, version: "", ready: false },
+    { changed: true, code: 0, version: "1.0.0", ready: false },
+    { changed: true, code: 0, version: "2.0.0", ready: true },
+    { changed: false, code: 1, version: "", ready: true },
+  ])(
+    "checks pnpm before offering a restart (changed=$changed, exit=$code, version=$version)",
+    async ({ changed, code, version, ready }) => {
+      const fixture = await createGitCheckout();
+      const { checkout, upstream } = fixture;
+      const dataDir = scratchDir();
+      try {
+        writeRepoFile(
+          upstream,
+          "package.json",
+          JSON.stringify({ packageManager: "pnpm@1.0.0" }),
+        );
+        const from = await publish(upstream, "1.1.0", "First pin");
+        await git(checkout, "pull", "--ff-only", "origin", "main");
+        writeRepoFile(
+          upstream,
+          "package.json",
+          JSON.stringify({
+            packageManager: changed ? "pnpm@2.0.0" : "pnpm@1.0.0",
+          }),
+        );
+        const to = await publish(upstream, "1.2.0", "Change pin");
+        const probes: { cwd: string; manifest: unknown }[] = [];
+        const controller = createLauncherAppUpdateController({
+          current: { kind: "source", commit: from, version: "1.1.0" },
+          dataDir,
+          mode: "source",
+          repoRoot: checkout,
+          log: () => undefined,
+          requestShutdown: () => {
+            throw new Error("Unexpected shutdown");
+          },
+          runner: async (call) => {
+            if (call.command === "git") return runCommand(call);
+            if (call.args.at(-1) === "--version") {
+              probes.push({
+                cwd: call.cwd,
+                manifest: JSON.parse(
+                  readFileSync(join(call.cwd, "package.json"), "utf8"),
+                ),
+              });
+            }
+            return {
+              code,
+              outputTail: [],
+              signal: null,
+              stdout: version + "\n",
+            };
+          },
+        });
+        controllers.push(controller);
+        const port = new FakeServerPort();
+        controller.attachServer(port);
+        port.request("apply", {
+          type: "apply",
+          target: { kind: "source", commit: to },
+          targetVersion: "1.2.0",
+        });
+        await vi.waitFor(
+          () => {
+            const status = port.statuses().at(-1);
+            expect(
+              status?.activity.phase === "ready" ||
+                status?.lastResult?.outcome === "failed",
+            ).toBe(true);
+          },
+          { timeout: 5000 },
+        );
+        expect(port.statuses().at(-1)?.activity.phase).toBe(
+          ready ? "ready" : "idle",
+        );
+        expect(probes.map(({ manifest }) => manifest)).toEqual(
+          changed ? [{ packageManager: "pnpm@2.0.0" }] : [],
+        );
+        for (const probe of probes) expect(existsSync(probe.cwd)).toBe(false);
+        const state = await readAppUpdateState(dataDir);
+        if (!ready) {
+          expect(state.lastResult).toMatchObject({
+            outcome: "failed",
+            phase: "prepare",
+            message: expect.stringContaining("pnpm@2.0.0"),
+          });
+        }
+        expect(state.pending).toBeNull();
+        expect(await git(checkout, "rev-parse", "HEAD")).toBe(from);
+      } finally {
+        fixture.cleanup();
+      }
+    },
+  );
 
   it("waits for an in-flight source check to stop before finalizing shutdown", async () => {
     const dataDir = scratchDir();

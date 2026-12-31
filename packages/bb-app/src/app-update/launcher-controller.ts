@@ -20,7 +20,10 @@ import {
   pruneNpmRevisions,
 } from "./npm-revision.js";
 import type { RunCommand } from "./run-command.js";
-import { inspectSourceCheckout } from "./source-checkout.js";
+import {
+  checkSourcePackageManager,
+  inspectSourceCheckout,
+} from "./source-checkout.js";
 import {
   formatRevision,
   installedNpmRevision,
@@ -208,6 +211,14 @@ export function createLauncherAppUpdateController(
         "origin/main changed since the update was offered. Check for updates again.",
       );
     }
+    setStep("Checking pnpm");
+    await checkSourcePackageManager({
+      repoRoot: args.repoRoot,
+      runner: args.runner,
+      from: args.current.commit,
+      to: check.incoming.commit,
+      signal: abortController.signal,
+    });
     return {
       commit: check.incoming.commit,
       kind: "source",

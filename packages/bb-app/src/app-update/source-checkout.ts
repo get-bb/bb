@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { toOptionalString } from "@bb/config/strings";
 import { z } from "zod";
 import type {
   AppUpdateBlockReason,
@@ -224,6 +228,73 @@ export async function inspectSourceCheckout(
       version: await readVersionAt({ ...args, commit: upstream }),
     },
   };
+}
+
+export function resolveSourcePackageManager() {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.NODE_ENV;
+  const execPath = toOptionalString(env.npm_execpath);
+  if (execPath === undefined || !/pnpm/u.test(execPath)) {
+    return { args: [], command: "pnpm", env };
+  }
+  return /\.[cm]?js$/u.test(execPath)
+    ? { args: [execPath], command: process.execPath, env }
+    : { args: [], command: execPath, env };
+}
+
+const manifestSchema = z.object({ packageManager: z.string().optional() });
+
+async function readPackageManager(args: SourceGitArgs, commit: string) {
+  const raw = await git(args, ["show", `${commit}:package.json`]);
+  return manifestSchema.parse(JSON.parse(raw)).packageManager;
+}
+
+export async function checkSourcePackageManager(
+  args: SourceGitArgs & { from: string; to: string },
+): Promise<void> {
+  const pin = await readPackageManager(args, args.to);
+  if (
+    pin === undefined ||
+    pin === (await readPackageManager(args, args.from))
+  ) {
+    return;
+  }
+
+  const version =
+    /^pnpm@(\d+\.\d+\.\d+(?:-[\w.-]+)?)(?:\+sha\d+\.[a-f\d]+)?$/u.exec(
+      pin,
+    )?.[1];
+  if (version === undefined) {
+    throw new Error(
+      "Cannot verify the new package manager. Update this checkout manually.",
+    );
+  }
+
+  const cwd = await mkdtemp(join(tmpdir(), "bb-pnpm-check-"));
+  try {
+    await writeFile(
+      join(cwd, "package.json"),
+      JSON.stringify({ packageManager: pin }),
+    );
+    const manager = resolveSourcePackageManager();
+    const result = await runCheckedCommand(args.runner, pin, {
+      ...manager,
+      args: [...manager.args, "--version"],
+      cwd,
+      timeoutMs: 60_000,
+      ...(args.signal === undefined ? {} : { signal: args.signal }),
+    });
+    if (result.stdout.trim() !== version) {
+      throw new Error("The launcher did not switch to the requested version.");
+    }
+  } catch (error) {
+    throw new Error(
+      `This update requires ${pin}. Install it and restart bb before retrying. ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 }
 
 export async function fastForwardSource(
