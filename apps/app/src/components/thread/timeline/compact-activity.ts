@@ -68,23 +68,11 @@ function staysInConversation(
   if (row.kind !== "work") return !isRoutineActivity(row);
   if ("approvalStatus" in row && row.approvalStatus === "waiting_for_approval")
     return true;
-  switch (row.workKind) {
-    case "approval":
-    case "form":
-    case "question":
-      return true;
-    case "command":
-      return parseSentThreadMessage(row) !== null;
-    case "workflow":
-      return row.stoppable || row.status === "pending";
-    case "delegation":
-      return (
-        (row.background && row.status === "pending") ||
-        row.backgroundScript?.status === "pending"
-      );
-    default:
-      return false;
-  }
+  return (
+    row.workKind === "approval" ||
+    row.workKind === "form" ||
+    row.workKind === "question"
+  );
 }
 
 export function hiddenTimeline(rows: TimelineRow[]) {

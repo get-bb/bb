@@ -38,7 +38,7 @@ export function progressTool(quietResponse?: string): AgentTool {
     tool: defineTool<typeof parameters>({
       name: "send_update",
       description:
-        "Post a useful finding now without ending this turn. Only for long, interactive work. Continue working and answer normally when done. Not for routine narration, scheduled tasks, or detached jobs.",
+        "Post a short message now without ending this turn: a few words on the work you're starting, or a finding that matters before you finish. Continue working and answer normally when done. Not for quick replies, narrating steps, scheduled tasks, or detached jobs.",
       parameters,
       replay: "safe",
       executionMode: "sequential",
