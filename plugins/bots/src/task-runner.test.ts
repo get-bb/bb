@@ -29,6 +29,7 @@ function setup() {
   const read = () => tasks.get("t", "owner", item.id);
   const bot = { archivedAt: null, status: "idle", queuedMessageCount: 0 };
   const send = vi.fn(async () => {});
+  const mayWrite = vi.fn(async (_thread: string, _person: string) => true);
   let status = "green";
   const execute = vi.fn<RunProgram>(async (_, program) => ({
     store: { last: status },
@@ -45,6 +46,7 @@ function setup() {
       execute,
       threads: { send, events: { list: async () => [] } },
       actAs: async (_, fn) => fn(),
+      mayWrite,
       target: async () => ({ ownerId: "owner", thread: bot }),
       signal: new AbortController().signal,
       warn: vi.fn(),
@@ -58,6 +60,7 @@ function setup() {
     send,
     bot,
     execute,
+    mayWrite,
     fail: () => {
       status = "build 42 failed";
     },
@@ -128,6 +131,34 @@ test("an interrupted program blocks instead of repeating possible side effects",
   await mount().sweep(true);
   expect(read().status).toBe("blocked");
   expect(execute).not.toHaveBeenCalled();
+});
+
+test("a task stops once whoever set it up can no longer write, until someone else resumes it", async () => {
+  const { tasks, read, mount, execute, mayWrite, send } = setup();
+  const change = (action: "run" | "resume", by: string) => {
+    const { id, revision } = read();
+    tasks.change("t", "owner", { id, revision, action }, Date.now(), by);
+  };
+  change("run", "guest");
+  mayWrite.mockImplementation(async (_, person) => person !== "guest");
+  await mount().sweep(true);
+  expect(mayWrite).toHaveBeenCalledWith("t", "guest");
+  expect(execute).not.toHaveBeenCalled();
+  expect(read()).toMatchObject({ status: "blocked", run: null });
+  expect(read().history[0].text).toContain("can no longer write");
+  change("resume", "ann");
+  const { id } = tasks.claim("t", "owner", 0)!.run!;
+  tasks.commitProgram(
+    "t",
+    "owner",
+    id,
+    {},
+    { message: "new", complete: false },
+  );
+  mayWrite.mockResolvedValue(false);
+  await mount().sweep(true);
+  expect(send).not.toHaveBeenCalled();
+  expect(read().status).toBe("blocked");
 });
 
 test("a thrown program discards state and a resumed task can complete without waking", async () => {

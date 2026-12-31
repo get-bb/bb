@@ -104,7 +104,13 @@ export function taskStore(db: Database.Database) {
     return parse(found);
   }
   const change = db.transaction(
-    (thread: string, owner: string, input: Command, now = Date.now()) => {
+    (
+      thread: string,
+      owner: string,
+      input: Command,
+      now = Date.now(),
+      by?: string,
+    ) => {
       const op = command.parse(input);
       if ("at" in op && op.at !== undefined && op.at < now - 60000)
         throw new Error("Choose a future time or run now.");
@@ -114,6 +120,7 @@ export function taskStore(db: Database.Database) {
           owner,
           {
             id: crypto.randomUUID(),
+            by,
             revision: 0,
             title: op.title,
             description: op.description,
@@ -135,6 +142,7 @@ export function taskStore(db: Database.Database) {
       if (finished(t)) throw new Error("This task has ended.");
       if (t.run && op.action !== "pause" && op.action !== "cancel")
         throw new Error("Wait for the current check to finish.");
+      t.by = by;
       let text: string;
       switch (op.action) {
         case "pause":

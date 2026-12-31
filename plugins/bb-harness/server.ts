@@ -345,9 +345,6 @@ function apply(
           const thread = await ctx.threads.get(threadId);
           if (thread.providerId !== providerId || thread.archivedAt !== null)
             throw new Error("Not an active thread of this provider");
-          await ctx.people.actAs({ thread: threadId }, () =>
-            ctx.people.requireOwner(),
-          );
         },
       });
     },

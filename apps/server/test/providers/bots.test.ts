@@ -1,4 +1,5 @@
-import { setExperiments } from "@bb/db";
+import { deleteGrant, setExperiments } from "@bb/db";
+import { addPerson, give, type TestCaller } from "../helpers/people.js";
 import { requestOf } from "../helpers/steer.js";
 import { latestIdleReply } from "../../src/services/threads/thread-data.js";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
@@ -36,7 +37,7 @@ import {
   waitForStatus,
   waitForTimeline,
 } from "../helpers/server-placed.js";
-import { createTestAppHarness } from "../helpers/test-app.js";
+import { createTestAppHarness, startTestServer } from "../helpers/test-app.js";
 
 function callCode(name: string, args: object) {
   return "return await tools." + name + "(" + JSON.stringify(args) + ");";
@@ -64,7 +65,9 @@ it("runs Bot as a server-side harness agent in one ordinary bb thread", async ()
       echo: {
         answer(request) {
           if (
-            JSON.stringify(request.messages).includes("You are a personal bot")
+            JSON.stringify(request.messages).includes(
+              "You are a bot in a persistent bb thread",
+            )
           )
             requests.push(request);
           return undefined;
@@ -321,7 +324,9 @@ it("refreshes only the two working files on submission across corrections, compa
         tokensPerSecond: 5000,
         answer(request) {
           if (
-            !JSON.stringify(request.messages).includes("You are a personal bot")
+            !JSON.stringify(request.messages).includes(
+              "You are a bot in a persistent bb thread",
+            )
           )
             return;
           requests.push(request);
@@ -737,7 +742,7 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
             const previous = messages.filter((m) => m.role === "user").at(-1);
             if (
               JSON.stringify(previous?.content)?.includes(external) &&
-              body.includes("latest owner message")
+              body.includes("latest direct message")
             )
               return {
                 toolCall: {
@@ -749,7 +754,7 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
                   },
                 },
               };
-            if (body.includes("direct owner message"))
+            if (body.includes("person's direct message"))
               return {
                 toolCall: {
                   name: "codemode",
@@ -760,7 +765,11 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
                   },
                 },
               };
-            if (body.includes("Only the owner can request a settings change"))
+            if (
+              body.includes(
+                "Only a direct message from a person can request a settings change",
+              )
+            )
               return {
                 toolCall: {
                   name: "codemode",
@@ -777,7 +786,11 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
                   },
                 },
               };
-            if (body.includes("Only the owner can request a task change"))
+            if (
+              body.includes(
+                "Only a direct message from a person can request a task change",
+              )
+            )
               return { text: alert };
             return { text: body };
           }
@@ -902,7 +915,11 @@ it("tests and saves a requested task without an approval prompt and runs its too
         tokensPerSecond: 5000,
         answer({ messages }) {
           const last = messages.at(-1);
-          if (!JSON.stringify(messages).includes("You are a personal bot"))
+          if (
+            !JSON.stringify(messages).includes(
+              "You are a bot in a persistent bb thread",
+            )
+          )
             return;
           if (last?.role === "toolResult") return { text: "NO_UPDATE" };
           if (last?.role !== "user") return;
@@ -1137,3 +1154,146 @@ it("runs a scheduled program after restart without a new conversation turn and h
     await rm(dir, { recursive: true, force: true });
   }
 }, 85000);
+
+it("shares a Bot by thread role, and stops a removed person's task", async () => {
+  const harness = await startTestServer({ seedFirstPartyProviders: false });
+  harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
+  try {
+    setSeam({ echo: { tokensPerSecond: 5000 } });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const guest = addPerson(harness, "Guest");
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "Hello");
+    await waitForStatus(harness, id, "idle", 10000);
+    const hidden = await createServerPlacedThread(harness, "bb--bots", "Mine");
+    await waitForStatus(harness, hidden.id, "idle", 10000);
+    const call = (who: TestCaller, member: string, input?: object) =>
+      who.call("POST", "/plugins/services/call", {
+        service: "bb--bots",
+        member,
+        ...(member === "appearances" ? {} : { id }),
+        input,
+      });
+    const looks = async () =>
+      Object.keys((await call(guest, "appearances")).body.result);
+    const say = async (text: string) => {
+      const sent = await guest.call("POST", "/threads/" + id + "/send", {
+        mode: "auto",
+        input: [{ type: "text", text }],
+      });
+      expect(sent.status).toBe(200);
+      await waitFor("the guest's turn", () =>
+        storedRows(harness, id).some(
+          (row) =>
+            row.type === "client/turn/requested" &&
+            row.data.senderUserId === guest.id,
+        ),
+      );
+      await waitForStatus(harness, id, "idle", 12000);
+      return lastAnswer(harness, id);
+    };
+    for (const thread of [id, hidden.id])
+      await api(harness, "POST", "/plugins/services/call", {
+        service: "bb--bots",
+        member: "update",
+        id: thread,
+        input: { look: [1, 1, 1, 1] },
+      });
+
+    expect((await call(guest, "profile")).status).not.toBe(200);
+    expect(await looks()).toEqual([]);
+
+    give(harness.db, guest.id, "thread", id, "viewer");
+    expect((await call(guest, "profile")).body.result).toMatchObject({
+      look: [1, 1, 1, 1],
+    });
+    expect(await looks()).toEqual([id]);
+    expect((await call(guest, "mayEdit")).body.result).toBe(false);
+    expect((await call(guest, "update", { memory: "no" })).status).toBe(403);
+    const task = {
+      action: "create",
+      title: "Frost",
+      description: "Check for frost",
+      code: 'await tools.memory_bash({command:"echo ran >> runs.txt"});',
+      everyMinutes: 5,
+    };
+    expect((await call(guest, "task", task)).status).toBe(403);
+
+    give(harness.db, guest.id, "thread", id, "editor");
+    expect((await call(guest, "mayEdit")).body.result).toBe(true);
+    expect((await call(guest, "update", { persona: "Brief" })).status).toBe(
+      200,
+    );
+    expect(
+      await say(invoke("configure_bot", { change: { remember: "Plums" } })),
+    ).toContain("Saved.");
+    expect((await call(guest, "profile")).body.result).toMatchObject({
+      memory: "Plums",
+      persona: "Brief",
+    });
+    expect(
+      await say(
+        invoke("bb", { method: "threads.get", args: { threadId: hidden.id } }),
+      ),
+    ).toContain("not found");
+
+    const cli = await guest.call("POST", "/plugins/bb--bots/cli", {
+      argv: ["task", id, JSON.stringify(task)],
+    });
+    expect(cli.body).toMatchObject({ exitCode: 0 });
+    const activity = async () =>
+      (await call(guest, "activity")).body.result as {
+        id: string;
+        revision: number;
+        status: string;
+        history: { text: string; result?: boolean }[];
+      }[];
+    const [ran] = await waitFor(
+      "the guest's task",
+      async () => {
+        const tasks = await activity();
+        return tasks[0]?.history[0].result && tasks;
+      },
+      25000,
+    );
+    expect(ran).toMatchObject({ status: "active" });
+    expect(ran).not.toHaveProperty("by");
+    const again = await call(guest, "task", {
+      action: "run",
+      id: ran.id,
+      revision: ran.revision,
+    });
+    expect(again.status).toBe(200);
+    deleteGrant(harness.db, {
+      userId: guest.id,
+      target: { level: "thread", id },
+    });
+    await waitFor(
+      "the task to stop",
+      async () => {
+        const { result } = await api<{
+          result: Awaited<ReturnType<typeof activity>>;
+        }>(harness, "POST", "/plugins/services/call", {
+          service: "bb--bots",
+          member: "activity",
+          id,
+        });
+        return (
+          result[0].status === "blocked" &&
+          result[0].history[0].text.includes("can no longer write")
+        );
+      },
+      25000,
+    );
+    expect(
+      await api(harness, "POST", "/plugins/bb--bots/cli", {
+        argv: ["memory-bash", id, "cat runs.txt"],
+      }),
+    ).toMatchObject({ stdout: "ran\n" });
+  } finally {
+    setSeam({});
+    await harness.close();
+  }
+}, 90000);

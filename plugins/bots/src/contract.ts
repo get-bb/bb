@@ -94,10 +94,18 @@ export const Bots = defineService(
   "bb--bots",
   {
     appearances: state({
+      access: "everyone",
       output: z.record(z.string(), appearance),
-      description: "Saved bot appearances by thread.",
+      description: "Saved appearances of the bots you can see, by thread.",
+    }),
+    mayEdit: state({
+      access: { thread: "viewer" },
+      id,
+      output: z.boolean(),
+      description: "Whether you may change this bot.",
     }),
     memoryBash: method({
+      access: { thread: "editor" },
       id,
       input: memoryCommand,
       output: memoryResult,
@@ -105,11 +113,13 @@ export const Bots = defineService(
         "Run a command in this Bot’s virtual memory home, not on a host.",
     }),
     activity: state({
+      access: { thread: "viewer" },
       id,
       output: z.array(task),
       description: "Responsibilities and recent results for this Bot.",
     }),
     testTask: method({
+      access: { thread: "editor" },
       id,
       input: preview,
       output: previewResult,
@@ -117,22 +127,25 @@ export const Bots = defineService(
         "Test a program against simulated tool responses without saving anything.",
     }),
     task: method({
+      access: { thread: "editor" },
       id,
       input: command,
       output: task,
       description: "Create or manage one responsibility in this Bot thread.",
     }),
     profile: state({
+      access: { thread: "viewer" },
       id,
       output: profile,
       description: "Settings for a bot.",
     }),
     update: method({
+      access: { thread: "editor" },
       id,
       input: patch,
       output: profile,
       description: "Edit this bot’s look, instructions, memory or tools.",
     }),
   },
-  { version: "3.1" },
+  { version: "3.2" },
 );

@@ -60,6 +60,7 @@ export const task = key.extend({
 });
 export type Task = z.infer<typeof task>;
 export const storedTask = task.extend({
+  by: z.string().optional(),
   code: spec.shape.code,
   state: programState,
   run: z
@@ -84,6 +85,7 @@ function activityText(text: string) {
 export function publicTask({
   code: _code,
   state: _state,
+  by: _by,
   run,
   history,
   ...item

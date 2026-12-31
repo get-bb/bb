@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-bb--bots",
   "version": "0.1.0",
-  "description": "Personal bots with memory and scheduled programs in ordinary bb threads.",
+  "description": "Bots with memory and scheduled programs in ordinary bb threads.",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "bb": {
     "name": "Bots",
-    "description": "Personal bots with memory and scheduled programs in ordinary bb threads.",
+    "description": "Bots with memory and scheduled programs in ordinary bb threads.",
     "branding": {
       "icon": "Bot"
     },
