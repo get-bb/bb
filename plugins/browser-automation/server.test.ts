@@ -228,6 +228,96 @@ describe("server session ownership", () => {
     },
   );
 
+  it("routes approved Chrome to the selected machine without desktop access, preview or a persisted endpoint", async () => {
+    const h = await setup();
+    try {
+      const result = await h.harness.behavior.runCli(
+        [
+          "open",
+          "--backend",
+          "chrome",
+          "--machine",
+          "Lab workstation",
+          "--port",
+          "9222",
+          "--json",
+        ],
+        { threadId: "thread-test" },
+      );
+      expect(result.exitCode, result.stderr).toBe(0);
+      const session = sessionSchema.parse(JSON.parse(result.stdout));
+      expect(session).toMatchObject({
+        backend: "chrome",
+        hostId: "local-host",
+      });
+      expect(result.stdout).not.toMatch(/"port"|previewDirective|ws:\/\//);
+      expect(await listed(h, session.id)).toEqual(session);
+      expect(h.worker).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "open",
+          hostId: "local-host",
+          input: {
+            sessionId: session.id,
+            chromePort: 9222,
+            expiresAt: session.expiresAt,
+            idleTimeoutMs: expect.any(Number),
+          },
+        }),
+      );
+      expect(
+        h.harness.sdk.callsTo("experimental_desktopBrowsers.listInstances"),
+      ).toHaveLength(0);
+      await expect(
+        h.harness.behavior.callRpc("pages", {
+          threadId: "other",
+          sessionId: session.id,
+        }),
+      ).rejects.toThrow();
+      expect(
+        await h.harness.behavior.callRpc("preview", ownedBy(session.id)),
+      ).toMatchObject({ frame: null });
+      await h.harness.behavior.callRpc("pages", ownedBy(session.id));
+      await h.harness.behavior.callRpc("close", ownedBy(session.id));
+      expect(h.worker.mock.calls.map(([call]) => call.method)).toEqual([
+        "prepare",
+        "open",
+        "run",
+        "close",
+      ]);
+      expect(h.closedTabIds()).toEqual([]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+
+  it("requires machine admin for both opening Chrome and using an approved session", async () => {
+    const h = await setup();
+    const people = h.harness.experimental_people;
+    const editor = people.add("Editor", { bb: "editor" });
+    const open = () =>
+      h.harness.behavior.callRpc("open", {
+        threadId: "thread-test",
+        selection: { backend: "chrome", hostId: "local-host", port: 9222 },
+      });
+    try {
+      await expect(people.as(editor, open)).rejects.toThrow("admin");
+      expect(h.worker).not.toHaveBeenCalled();
+      const session = sessionSchema.parse(await open());
+      await expect(
+        people.as(editor, () =>
+          h.harness.behavior.callRpc("pages", ownedBy(session.id)),
+        ),
+      ).rejects.toThrow("admin");
+      expect(h.worker.mock.calls.map(([call]) => call.method)).toEqual([
+        "prepare",
+        "open",
+      ]);
+      expect((await listed(h, session.id))?.state).toBe("ready");
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+
   it("prefers an exact machine ID over a matching name", async () => {
     const h = await setup();
     h.harness.sdk.stub("hosts.list", async () => [

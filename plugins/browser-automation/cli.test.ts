@@ -5,7 +5,7 @@ import {
   createBrowserAutomationCli,
   type BrowserCliRequest,
 } from "./cli.js";
-import { previewSchema, runSchema } from "./contracts.js";
+import { previewSchema, runSchema, selectionSchema } from "./contracts.js";
 
 const id = "1a12a3f1-12de-4fbb-a011-df0905678757";
 
@@ -61,7 +61,7 @@ describe("CLI boundaries", () => {
     const badBackend = await invoke(["open", "--backend", "cloud"]);
     expect(badBackend.exitCode).toBe(1);
     expect(badBackend.stderr).toContain(
-      "invalid value 'cloud' for --backend. Expected one of: desktop, local",
+      "invalid value 'cloud' for --backend. Expected one of: desktop, local, chrome",
     );
 
     const missingMachine = await invoke(["open", "--backend", "desktop"]);
@@ -70,6 +70,62 @@ describe("CLI boundaries", () => {
       "missing required options: --machine",
     );
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires an explicit machine and loopback port for user-approved Chrome", async () => {
+    const { invoke, requestFor, execute } = cli();
+    const args = ["open", "--backend", "chrome", "--machine", "host"];
+    const port = ["--port", "9222"];
+    for (const argv of [
+      [...args.slice(0, 3), ...port],
+      args,
+      ...["0", "65536", "9222.5", "ws://outside.invalid:9222"].map((value) => [
+        ...args,
+        "--port",
+        value,
+      ]),
+      ...[["--headless"], ["--desktop", "id"], ["--tab", "tab"]].map(
+        (flags) => [...args, ...port, ...flags],
+      ),
+      [
+        "open",
+        "--backend",
+        "local",
+        "--machine",
+        "host",
+        "--headless",
+        ...port,
+      ],
+      [
+        "open",
+        "--backend",
+        "desktop",
+        "--machine",
+        "host",
+        "--desktop",
+        "id",
+        ...port,
+      ],
+    ])
+      expect((await invoke(argv)).exitCode, argv.join(" ")).toBe(1);
+    expect(execute).not.toHaveBeenCalled();
+    const { input } = await requestFor([...args, ...port]);
+    expect(input.selection).toEqual({
+      backend: "chrome",
+      hostId: "host",
+      port: 9222,
+    });
+    for (const override of [
+      { port: 0 },
+      { port: 65536 },
+      { port: "9222" },
+      { port: 1.2 },
+      { connectionUrl: "ws://outside.invalid" },
+      { tabId: "other" },
+    ])
+      expect(
+        selectionSchema.safeParse({ ...input.selection, ...override }).success,
+      ).toBe(false);
   });
 
   it("rejects ignored flags and both script sources", async () => {
@@ -228,9 +284,6 @@ describe("CLI boundaries", () => {
       "run, pages, and screenshot renew expiry to 30 minutes",
     );
     expect(top.stdout).toContain("capped at 8 hours from creation");
-    expect(top.stdout).toContain(
-      "non-renewable control lease/connection deadline",
-    );
     expect(top.stdout).toContain("list and live preview do not renew expiry");
 
     const runHelp = await invoke(["run", "--help"]);

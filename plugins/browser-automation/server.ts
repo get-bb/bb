@@ -69,7 +69,7 @@ type DesktopTarget = z.infer<typeof desktopSchema>;
 const idleTimeoutMs = 30 * 60_000;
 const maxLifetimeMs = 8 * 60 * 60_000;
 const hardDeadline = (session: Session) =>
-  session.backend === "desktop"
+  session.backend !== "local"
     ? Math.min(session.expiresAt, session.createdAt + maxLifetimeMs)
     : session.createdAt + maxLifetimeMs;
 const previewWaitMs = 5_000;
@@ -297,7 +297,7 @@ async function browserAutomation(
     signal.throwIfAborted();
     await ctx.threads.get(input.threadId);
     await ctx.people.require(
-      input.selection.backend === "desktop" ? "admin" : "editor",
+      input.selection.backend === "local" ? "editor" : "admin",
       { machine: input.selection.hostId },
     );
     if (active.size >= 64)
@@ -403,11 +403,16 @@ async function browserAutomation(
         session.hostId,
         {
           sessionId: session.id,
+          ...(input.selection.backend === "chrome"
+            ? { chromePort: input.selection.port }
+            : {}),
           ...(connectionUrl === undefined ? {} : { connectionUrl }),
           expiresAt: hardDeadline(session),
           idleTimeoutMs,
         },
-        { signal },
+        session.backend === "chrome"
+          ? { signal, timeoutMs: 100_000 }
+          : { signal },
       );
       signal.throwIfAborted();
       if (record.desktop) {
@@ -470,6 +475,8 @@ async function browserAutomation(
       (!busy.get(input.sessionId) && Date.now() >= record.session.expiresAt)
     )
       throw new Error("Session stopped or expired; open a new session");
+    if (record.session.backend === "chrome")
+      await ctx.people.require("admin", { machine: record.session.hostId });
     busy.set(input.sessionId, (busy.get(input.sessionId) ?? 0) + 1);
     try {
       await touch(record);
@@ -596,7 +603,8 @@ async function browserAutomation(
     tools: [],
     skills: ["browser-automation"],
     instructions:
-      "When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop sessions return no directive.",
+      "When the user asks to use their running, signed-in Chrome, use `bb browser-automation open --backend chrome --machine <host> --port <number> --json` for a new page without copying cookies. Confirm the machine and port from `chrome://inspect/#remote-debugging` with them first, then ask them to click Allow. Never scan ports or retry without permission.\n" +
+      "When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop and user-approved Chrome sessions return no directive.",
   }));
   async function executeCli(request: BrowserCliRequest, context: CliContext) {
     try {
