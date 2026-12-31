@@ -18,6 +18,7 @@ import {
   setPendingInteractionResolvedBy,
   setPendingInteractionResolving,
   type CreatePendingInteractionInput,
+  type PendingInteractionOriginKind,
   type PendingInteractionRow,
   type DbNotifier,
   type DbTransaction,
@@ -280,6 +281,7 @@ interface InterruptWithdrawnProviderRequestArgs {
 }
 
 interface InterruptPendingInteractionsForThreadIdsLifecycleArgs {
+  originKind?: PendingInteractionOriginKind;
   reason: string;
   threadIds: readonly string[];
 }
@@ -1000,6 +1002,9 @@ export class PendingInteractionLifecycle {
   ): PendingInteraction[] {
     return this.settleInterruptedRows(
       interruptPendingInteractionsForThreadIds(this.deps.db, {
+        ...(args.originKind !== undefined
+          ? { originKind: args.originKind }
+          : {}),
         threadIds: args.threadIds,
         statusReason: args.reason,
       }),
@@ -1013,6 +1018,9 @@ export class PendingInteractionLifecycle {
     return this.settleInterruptedRowsInTransaction(
       deps,
       interruptPendingInteractionsForThreadIds(deps.db, {
+        ...(args.originKind !== undefined
+          ? { originKind: args.originKind }
+          : {}),
         threadIds: args.threadIds,
         statusReason: args.reason,
       }),

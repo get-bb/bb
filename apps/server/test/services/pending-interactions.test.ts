@@ -6,11 +6,19 @@ import {
   pendingInteractions as pendingInteractionTable,
   setPendingInteractionResolving,
 } from "@bb/db";
-import { turnScope, type PendingInteractionCreate } from "@bb/domain";
 import {
+  threadScope,
+  turnScope,
+  type PendingInteractionCreate,
+} from "@bb/domain";
+import { groupHostDaemonEvents } from "@bb/host-daemon-contract";
+import {
+  disconnectImportedDaemonSessions,
   handleDaemonSocketClosed,
+  handleHostRemoved,
   handleHostSessionOpened,
 } from "../../src/internal/session-owner-side-effects.js";
+import { finishThreadLifecycle } from "../../src/services/threads/lifecycle/finish.js";
 import { onDaemonSocketOpen } from "../../src/ws/daemon-protocol.js";
 import { toPendingInteraction } from "../../src/services/interactions/pending-interaction-serialization.js";
 import { PendingInteractionLifecycle } from "../../src/services/interactions/pending-interactions.js";
@@ -40,6 +48,7 @@ import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { createMockHubSocket } from "../helpers/mock-hub-socket.js";
 import {
   forgetQueuedCommand,
+  internalAuthHeaders,
   registerTestHostRpcCapture,
   reportQueuedCommandError,
   reportQueuedCommandSuccess,
@@ -1231,6 +1240,467 @@ describe("pending interaction lifecycle", () => {
         });
 
         await waitForQueuedCommand(harness, isResolveFor(interaction.id));
+      });
+    });
+  });
+
+  describe("host daemon restart with a new instance", () => {
+    it("preserves server-side plugin interactions while interrupting provider interactions", async () => {
+      await withTestHarness(async (harness) => {
+        const { host, session } = seedHostSession(harness.deps, {
+          id: "host-daemon-restart-plugin-preserved",
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+        });
+        const environment = seedEnvironment(harness.deps, {
+          hostId: host.id,
+          projectId: project.id,
+        });
+        const providerThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const pluginThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const createdProvider = registerPendingInteraction(
+          harness.deps,
+          harness.deps.pendingInteractions,
+          {
+            threadId: providerThread.id,
+            turnId: "turn-daemon-restart",
+            providerId: "codex",
+            providerThreadId: "provider-thread-daemon-restart",
+            providerRequestId: "request-daemon-restart",
+            payload: createUserQuestionPayload(),
+          },
+        );
+        if (createdProvider.outcome === "rejected") {
+          throw new Error(
+            `Expected provider interaction to register: ${createdProvider.reason}`,
+          );
+        }
+
+        const controller = new AbortController();
+        let settled = false;
+        const pluginPromise = requestPluginInteraction(harness.deps, {
+          threadId: pluginThread.id,
+          signal: controller.signal,
+        }).then((result) => {
+          settled = true;
+          return result;
+        });
+
+        try {
+          const [pluginInteraction] =
+            harness.deps.pendingInteractions.listPendingThreadInteractions(
+              pluginThread.id,
+            );
+          expect(pluginInteraction).toBeDefined();
+
+          const nextSession = seedSession(harness.deps, host.id, {
+            instanceId: "daemon-instance-after-restart",
+          });
+          await handleHostSessionOpened(harness.deps, {
+            activeThreads: [],
+            openThreadWork: [],
+            turnCommandThreadIds: [],
+            undeliveredEventThreadIds: [],
+            hostId: host.id,
+            openedSession: nextSession,
+            previousSession: session,
+          });
+
+          const providerRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(
+              eq(pendingInteractionTable.id, createdProvider.interaction.id),
+            )
+            .get();
+          expect(providerRow?.status).toBe("interrupted");
+
+          const pluginRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(eq(pendingInteractionTable.id, pluginInteraction!.id))
+            .get();
+          expect(pluginRow?.status).toBe("pending");
+          expect(settled).toBe(false);
+
+          const submitted =
+            await harness.deps.pendingInteractions.respondToPluginInteraction({
+              threadId: pluginThread.id,
+              interactionId: pluginInteraction!.id,
+              value: { ok: true },
+            });
+          expect(submitted.status).toBe("resolved");
+          await expect(pluginPromise).resolves.toMatchObject({
+            outcome: "submitted",
+            value: { ok: true },
+          });
+        } finally {
+          controller.abort();
+        }
+      });
+    });
+
+    it("preserves a plugin interaction on an active thread when its host daemon restarts", async () => {
+      await withTestHarness(async (harness) => {
+        const { host, session } = seedHostSession(harness.deps, {
+          id: "host-daemon-restart-active-plugin-preserved",
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+        });
+        const environment = seedEnvironment(harness.deps, {
+          hostId: host.id,
+          projectId: project.id,
+        });
+        const activeThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+          status: "active",
+        });
+        const createdProvider = registerPendingInteraction(
+          harness.deps,
+          harness.deps.pendingInteractions,
+          {
+            threadId: activeThread.id,
+            turnId: "turn-active-daemon-restart",
+            providerId: "codex",
+            providerThreadId: "provider-thread-active-daemon-restart",
+            providerRequestId: "request-active-daemon-restart",
+            payload: createUserQuestionPayload(),
+          },
+        );
+        if (createdProvider.outcome === "rejected") {
+          throw new Error(
+            `Expected provider interaction to register: ${createdProvider.reason}`,
+          );
+        }
+
+        const controller = new AbortController();
+        const pluginPromise = requestPluginInteraction(harness.deps, {
+          threadId: activeThread.id,
+          signal: controller.signal,
+        });
+
+        try {
+          const pluginInteraction = harness.deps.pendingInteractions
+            .listPendingThreadInteractions(activeThread.id)
+            .find((item) => item.origin?.kind === "plugin");
+          expect(pluginInteraction).toBeDefined();
+
+          const nextSession = seedSession(harness.deps, host.id, {
+            instanceId: "daemon-instance-after-active-restart",
+          });
+          await handleHostSessionOpened(harness.deps, {
+            activeThreads: [],
+            openThreadWork: [],
+            turnCommandThreadIds: [],
+            undeliveredEventThreadIds: [],
+            hostId: host.id,
+            openedSession: nextSession,
+            previousSession: session,
+          });
+
+          const providerRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(
+              eq(pendingInteractionTable.id, createdProvider.interaction.id),
+            )
+            .get();
+          expect(providerRow?.status).toBe("interrupted");
+
+          const pluginRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(eq(pendingInteractionTable.id, pluginInteraction!.id))
+            .get();
+          expect(pluginRow?.status).toBe("pending");
+
+          const submitted =
+            await harness.deps.pendingInteractions.respondToPluginInteraction({
+              threadId: activeThread.id,
+              interactionId: pluginInteraction!.id,
+              value: { ok: true },
+            });
+          expect(submitted.status).toBe("resolved");
+          await expect(pluginPromise).resolves.toMatchObject({
+            outcome: "submitted",
+            value: { ok: true },
+          });
+        } finally {
+          controller.abort();
+        }
+      });
+    });
+
+    it("preserves plugin interactions when an imported daemon session disconnects while interrupting provider interactions", async () => {
+      await withTestHarness(async (harness) => {
+        const { host, session } = seedHostSession(harness.deps, {
+          id: "host-lost-connection-plugin-preserved",
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+        });
+        const environment = seedEnvironment(harness.deps, {
+          hostId: host.id,
+          projectId: project.id,
+        });
+        const providerThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const pluginThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const createdProvider = registerPendingInteraction(
+          harness.deps,
+          harness.deps.pendingInteractions,
+          {
+            threadId: providerThread.id,
+            turnId: "turn-lost-connection",
+            providerId: "codex",
+            providerThreadId: "provider-thread-lost-connection",
+            providerRequestId: "request-lost-connection",
+            payload: createUserQuestionPayload(),
+          },
+        );
+        if (createdProvider.outcome === "rejected") {
+          throw new Error(
+            `Expected provider interaction to register: ${createdProvider.reason}`,
+          );
+        }
+
+        const controller = new AbortController();
+        const pluginPromise = requestPluginInteraction(harness.deps, {
+          threadId: pluginThread.id,
+          signal: controller.signal,
+        });
+        try {
+          const [pluginInteraction] =
+            harness.deps.pendingInteractions.listPendingThreadInteractions(
+              pluginThread.id,
+            );
+          expect(pluginInteraction).toBeDefined();
+
+          disconnectImportedDaemonSessions(harness.deps, {
+            sessions: [{ hostId: host.id, id: session.id }],
+          });
+
+          const providerRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(
+              eq(pendingInteractionTable.id, createdProvider.interaction.id),
+            )
+            .get();
+          expect(providerRow?.status).toBe("interrupted");
+
+          const pluginRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(eq(pendingInteractionTable.id, pluginInteraction!.id))
+            .get();
+          expect(pluginRow?.status).toBe("pending");
+
+          const submitted =
+            await harness.deps.pendingInteractions.respondToPluginInteraction({
+              threadId: pluginThread.id,
+              interactionId: pluginInteraction!.id,
+              value: { ok: true },
+            });
+          expect(submitted.status).toBe("resolved");
+          await expect(pluginPromise).resolves.toMatchObject({
+            outcome: "submitted",
+            value: { ok: true },
+          });
+        } finally {
+          controller.abort();
+        }
+      });
+    });
+
+    it("preserves plugin interactions when a provider process exits on the thread", async () => {
+      await withTestHarness(async (harness) => {
+        const { host, session } = seedHostSession(harness.deps, {
+          id: "host-provider-exit-plugin-preserved",
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+        });
+        const environment = seedEnvironment(harness.deps, {
+          hostId: host.id,
+          projectId: project.id,
+        });
+        const thread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+          status: "active",
+        });
+        const createdProvider = registerPendingInteraction(
+          harness.deps,
+          harness.deps.pendingInteractions,
+          {
+            threadId: thread.id,
+            turnId: "turn-provider-exit",
+            providerId: "codex",
+            providerThreadId: "provider-thread-provider-exit",
+            providerRequestId: "request-provider-exit",
+            payload: createUserQuestionPayload(),
+          },
+        );
+        if (createdProvider.outcome === "rejected") {
+          throw new Error(
+            `Expected provider interaction to register: ${createdProvider.reason}`,
+          );
+        }
+
+        const controller = new AbortController();
+        const pluginPromise = requestPluginInteraction(harness.deps, {
+          threadId: thread.id,
+          signal: controller.signal,
+        });
+        try {
+          const pluginInteraction = harness.deps.pendingInteractions
+            .listPendingThreadInteractions(thread.id)
+            .find((item) => item.origin?.kind === "plugin");
+          expect(pluginInteraction).toBeDefined();
+
+          const response = await harness.app.request(
+            "/internal/session/events",
+            {
+              method: "POST",
+              headers: internalAuthHeaders(harness),
+              body: JSON.stringify({
+                sessionId: session.id,
+                eventGroups: groupHostDaemonEvents([
+                  {
+                    threadId: thread.id,
+                    event: {
+                      type: "system/error",
+                      threadId: thread.id,
+                      scope: threadScope(),
+                      code: "provider_process_exited",
+                      message: "Provider process exited",
+                    },
+                  },
+                ]),
+              }),
+            },
+          );
+          expect(response.status).toBe(200);
+
+          const providerRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(
+              eq(pendingInteractionTable.id, createdProvider.interaction.id),
+            )
+            .get();
+          expect(providerRow?.status).toBe("interrupted");
+
+          const pluginRow = harness.db
+            .select()
+            .from(pendingInteractionTable)
+            .where(eq(pendingInteractionTable.id, pluginInteraction!.id))
+            .get();
+          expect(pluginRow?.status).toBe("pending");
+
+          const submitted =
+            await harness.deps.pendingInteractions.respondToPluginInteraction({
+              threadId: thread.id,
+              interactionId: pluginInteraction!.id,
+              value: { ok: true },
+            });
+          expect(submitted.status).toBe("resolved");
+          await expect(pluginPromise).resolves.toMatchObject({
+            outcome: "submitted",
+            value: { ok: true },
+          });
+        } finally {
+          controller.abort();
+        }
+      });
+    });
+
+    it("still interrupts plugin interactions on host removal, manual stop, and server restart", async () => {
+      await withTestHarness(async (harness) => {
+        const { host, session } = seedHostSession(harness.deps, {
+          id: "host-full-interruption-check",
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+        });
+        const environment = seedEnvironment(harness.deps, {
+          hostId: host.id,
+          projectId: project.id,
+        });
+
+        const manualStopThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const manualStopPromise = requestPluginInteraction(harness.deps, {
+          threadId: manualStopThread.id,
+        });
+        await finishThreadLifecycle(harness.deps, {
+          threadId: manualStopThread.id,
+          thread: manualStopThread,
+          previousStatus: "active",
+          statusChanged: false,
+          refusal: null,
+          stopRoute: "none",
+          effects: [
+            { kind: "end-pending-interactions", reason: "manual-stop" },
+          ],
+        });
+        await expect(manualStopPromise).resolves.toMatchObject({
+          outcome: "cancelled",
+        });
+
+        const serverRestartThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const serverRestartPromise = requestPluginInteraction(harness.deps, {
+          threadId: serverRestartThread.id,
+        });
+        await finishThreadLifecycle(harness.deps, {
+          threadId: serverRestartThread.id,
+          thread: serverRestartThread,
+          previousStatus: "active",
+          statusChanged: false,
+          refusal: null,
+          stopRoute: "none",
+          effects: [
+            { kind: "end-pending-interactions", reason: "server-restarted" },
+          ],
+        });
+        await expect(serverRestartPromise).resolves.toMatchObject({
+          outcome: "cancelled",
+        });
+
+        const hostRemovedThread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+        });
+        const hostRemovedPromise = requestPluginInteraction(harness.deps, {
+          threadId: hostRemovedThread.id,
+        });
+        handleHostRemoved(harness.deps, {
+          hostId: host.id,
+          sessionId: session.id,
+        });
+        await expect(hostRemovedPromise).resolves.toMatchObject({
+          outcome: "cancelled",
+        });
       });
     });
   });

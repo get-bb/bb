@@ -345,4 +345,89 @@ describe("pending interactions", () => {
       new Set(listed),
     );
   });
+
+  it("can scope host-thread listing and interruption to provider interactions without touching plugin interactions", () => {
+    const db = createMigratedConnection();
+    const host = upsertHost(db, noopNotifier, { name: "provider-only-host" });
+    const { project } = createProject(db, noopNotifier, {
+      name: "provider-only-project",
+      source: {
+        type: "local_path",
+        hostId: host.id,
+        path: "/tmp/provider-only",
+      },
+    });
+    const environment = createEnvironment(db, noopNotifier, {
+      providerOwnsPath: false,
+      projectId: project.id,
+      hostId: host.id,
+      path: "/tmp/provider-only-host",
+      status: "ready",
+    });
+    const newThread = () =>
+      createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        projectId: project.id,
+        environmentId: environment.id,
+        providerId: "codex",
+      }).id;
+
+    const providerThread = newThread();
+    const providerRow = createPendingInteraction(db, {
+      threadId: providerThread,
+      turnId: "turn-1",
+      providerId: "codex",
+      providerThreadId: "provider-thread-1",
+      providerRequestId: "request-1",
+      payload: commandApprovalPayload("git push", "item-1"),
+    });
+    const pluginPendingThread = newThread();
+    const pluginPendingRow = createPendingInteraction(db, {
+      threadId: pluginPendingThread,
+      originKind: "plugin",
+      pluginId: "plugin-1",
+      rendererId: "renderer-1",
+      turnId: null,
+      payload: "{}",
+    });
+    const pluginResolvingThread = newThread();
+    const pluginResolvingRow = createPendingInteraction(db, {
+      threadId: pluginResolvingThread,
+      originKind: "plugin",
+      pluginId: "plugin-1",
+      rendererId: "renderer-1",
+      turnId: null,
+      payload: "{}",
+    });
+    setPendingInteractionResolving(db, {
+      id: pluginResolvingRow.id,
+      resolution: "{}",
+    });
+
+    const listed = listHostThreadIdsWithInterruptiblePendingInteractions(db, {
+      hostId: host.id,
+      originKind: "provider",
+    });
+    expect(listed).toEqual([providerThread]);
+
+    const interrupted = interruptPendingInteractionsForThreadIds(db, {
+      originKind: "provider",
+      statusReason: "Host daemon restarted",
+      threadIds: [providerThread, pluginPendingThread, pluginResolvingThread],
+    });
+    expect(interrupted.map((row) => row.id)).toEqual([providerRow.id]);
+
+    expect(
+      listPendingInteractionsByThread(db, {
+        threadId: pluginPendingThread,
+        statuses: ["pending"],
+      }).map((row) => row.id),
+    ).toEqual([pluginPendingRow.id]);
+    expect(
+      listPendingInteractionsByThread(db, {
+        threadId: pluginResolvingThread,
+        statuses: ["resolving"],
+      }).map((row) => row.id),
+    ).toEqual([pluginResolvingRow.id]);
+  });
 });

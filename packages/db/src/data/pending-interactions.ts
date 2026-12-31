@@ -61,7 +61,10 @@ export interface InterruptPendingInteractionsForThreadsArgs {
   threadIds: readonly string[];
 }
 
+export type PendingInteractionOriginKind = "provider" | "plugin";
+
 export interface InterruptPendingInteractionsForThreadIdsArgs {
+  originKind?: PendingInteractionOriginKind;
   statusReason: string;
   threadIds: readonly string[];
 }
@@ -352,7 +355,7 @@ const interruptiblePendingInteraction = or(
 
 export function listHostThreadIdsWithInterruptiblePendingInteractions(
   db: PendingInteractionReadConnection,
-  args: { hostId: string },
+  args: { hostId: string; originKind?: PendingInteractionOriginKind },
 ): string[] {
   return db
     .selectDistinct({ threadId: pendingInteractions.threadId })
@@ -360,7 +363,13 @@ export function listHostThreadIdsWithInterruptiblePendingInteractions(
     .innerJoin(threads, eq(pendingInteractions.threadId, threads.id))
     .innerJoin(environments, eq(threads.environmentId, environments.id))
     .where(
-      and(eq(environments.hostId, args.hostId), interruptiblePendingInteraction),
+      and(
+        eq(environments.hostId, args.hostId),
+        args.originKind === undefined
+          ? undefined
+          : eq(pendingInteractions.originKind, args.originKind),
+        interruptiblePendingInteraction,
+      ),
     )
     .all()
     .map((row) => row.threadId);
@@ -449,7 +458,10 @@ export function interruptPendingInteractionsForThreadIds(
   args: InterruptPendingInteractionsForThreadIdsArgs,
 ): PendingInteractionRow[] {
   return interruptPendingInteractionsBatched(db, {
-    extraConditions: [],
+    extraConditions:
+      args.originKind === undefined
+        ? []
+        : [eq(pendingInteractions.originKind, args.originKind)],
     statusReason: args.statusReason,
     threadIds: args.threadIds,
   });

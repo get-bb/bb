@@ -480,6 +480,7 @@ async function applyEventEffects(
             });
           }
           deps.pendingInteractions.interruptPendingInteractionsForThreadIds({
+            originKind: "provider",
             threadIds: [entry.threadId],
             reason:
               "Provider process exited while awaiting user interaction; retry the thread to continue",

@@ -4,6 +4,7 @@ import {
   listActiveHostThreads,
   listHostThreadIdsWithInterruptiblePendingInteractions,
   type HostDaemonSessionRow,
+  type PendingInteractionOriginKind,
 } from "@bb/db";
 import type {
   HostDaemonActiveThread,
@@ -126,6 +127,7 @@ export async function handleHostSessionOpened(
     });
     interruptPendingInteractionsForHostThreads(deps, {
       hostId: args.hostId,
+      originKind: "provider",
       reason: DAEMON_RESTARTED_PENDING_INTERACTION_REASON,
     });
     const interrupted = interruptActiveThreadsForHost(deps, {
@@ -323,6 +325,7 @@ function settleLostHostWork(
 ): void {
   interruptPendingInteractionsForHostThreads(deps, {
     hostId: args.hostId,
+    originKind: "provider",
     reason: DAEMON_DISCONNECTED_PENDING_INTERACTION_REASON,
   });
   settleDanglingBackgroundTasks(deps, {
@@ -358,11 +361,17 @@ function notifyHostThreadRuntimeStatusChanged(
 
 function interruptPendingInteractionsForHostThreads(
   deps: Pick<AppDeps, "db" | "pendingInteractions">,
-  args: { hostId: string; reason: string },
+  args: {
+    hostId: string;
+    originKind?: PendingInteractionOriginKind;
+    reason: string;
+  },
 ): void {
   deps.pendingInteractions.interruptPendingInteractionsForThreadIds({
+    ...(args.originKind !== undefined ? { originKind: args.originKind } : {}),
     threadIds: listHostThreadIdsWithInterruptiblePendingInteractions(deps.db, {
       hostId: args.hostId,
+      ...(args.originKind !== undefined ? { originKind: args.originKind } : {}),
     }),
     reason: args.reason,
   });

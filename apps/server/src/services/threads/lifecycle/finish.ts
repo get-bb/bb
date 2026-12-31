@@ -180,12 +180,17 @@ async function runEffect(
     case "drain-queue":
       requestQueuedMessageDispatch(deps, { kind: effect.wake, threadId });
       return;
-    case "end-pending-interactions":
+    case "end-pending-interactions": {
+      const providerOnly =
+        effect.reason === "host-daemon-restarted" ||
+        effect.reason === "host-connection-lost";
       deps.pendingInteractions.interruptPendingInteractionsForThreadIds({
+        ...(providerOnly ? { originKind: "provider" } : {}),
         threadIds: [threadId],
         reason: pendingInteractionStopReason(effect.reason),
       });
       return;
+    }
     case "notify-parent": {
       const thread = getThread(deps.db, threadId);
       if (
