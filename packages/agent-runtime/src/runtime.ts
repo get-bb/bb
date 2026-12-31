@@ -2986,10 +2986,12 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
 
     async reconfigureSkillRoots(args) {
       assertAbsoluteSkillRoots(args.skillRoots);
-      skillRoots = args.skillRoots;
       const result = await providerProcesses.reconfigureSkillRoots(
         args.skillRoots,
       );
+      if (result.unappliedProcessCount === 0) {
+        skillRoots = args.skillRoots;
+      }
       const nextProcessKeys = new Map(
         result.rekeyedProcesses.map((rekeyed) => [
           rekeyed.fromProcessKey,

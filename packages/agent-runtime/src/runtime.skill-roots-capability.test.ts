@@ -196,16 +196,17 @@ describe("skills/configure handshake capability", () => {
       },
     ];
     mkdirSync(currentRoots[0]!.path);
+    const env = {
+      ...record.env,
+      ...scriptedEchoProcessEnv({
+        identifyProcess: true,
+        reconfiguresSkills: args.reconfiguresSkills,
+      }),
+    };
     const runtime = withBridgeLaunch(
       createAgentRuntime({
         workspacePath,
-        env: {
-          ...record.env,
-          ...scriptedEchoProcessEnv({
-            identifyProcess: true,
-            reconfiguresSkills: args.reconfiguresSkills,
-          }),
-        },
+        env,
         skillRoots: originalRoots,
         onEvent: (event) => events.push(event),
         onToolCall: async () => ({ contentItems: [], success: true }),
@@ -247,6 +248,7 @@ describe("skills/configure handshake capability", () => {
     };
     return {
       configureRequests,
+      env,
       currentRoots,
       existing,
       originalRoots,
@@ -280,6 +282,49 @@ describe("skills/configure handshake capability", () => {
       harness.existing.providerThreadId.split("-")[1],
     );
     await harness.runExistingTurn("existing session kept its bridge");
+  });
+
+  it("keeps open sessions on their catalog when a sibling bridge cannot refresh", async () => {
+    const harness = await startReconfigurableRuntime({
+      reconfiguresSkills: true,
+    });
+    const { runtime, startArgs, originalRoots, currentRoots } = harness;
+    const originalEnv = { ...harness.env };
+    Object.assign(
+      harness.env,
+      scriptedEchoProcessEnv({ reconfiguresSkills: false }),
+    );
+    await runtime.startThread({
+      ...startArgs,
+      providerId: "static",
+      threadId: "sibling",
+    });
+    Object.assign(harness.env, originalEnv);
+
+    await expect(
+      runtime.reconfigureSkillRoots({ skillRoots: currentRoots }),
+    ).resolves.toEqual({ appliedToEveryProvider: false });
+    expect(harness.configureRequests()).toEqual([
+      { roots: originalRoots },
+      { roots: originalRoots },
+    ]);
+
+    const reused = await runtime.startThread({
+      ...startArgs,
+      threadId: "default",
+    });
+    expect(reused.providerThreadId.split("-")[1]).toBe(
+      harness.existing.providerThreadId.split("-")[1],
+    );
+    const added = await runtime.startThread({
+      ...startArgs,
+      skillRoots: currentRoots,
+      threadId: "added",
+    });
+    expect(added.providerThreadId.split("-")[1]).not.toBe(
+      harness.existing.providerThreadId.split("-")[1],
+    );
+    await harness.runExistingTurn("still on the original bridge");
   });
 
   it("leaves a bridge that cannot reconfigure skills on its catalog and reports it", async () => {

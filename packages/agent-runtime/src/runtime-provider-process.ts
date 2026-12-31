@@ -21,6 +21,7 @@ import {
   PROVIDER_BRIDGE_RECORD_DIR_ENV,
   readBoundedLines,
   type PendingJsonRpcRequest,
+  type ProviderRequestCommandPlan,
   sendJsonRpcRequest,
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import type { RuntimeProviderIdentityState } from "./runtime-thread-identity.js";
@@ -175,10 +176,9 @@ export class RuntimeProviderProcessManager {
   async reconfigureSkillRoots(
     skillRoots: readonly AgentRuntimeSkillRoot[],
   ): Promise<ReconfigureProviderSkillRootsResult> {
-    this.skillRoots = skillRoots;
-    const rekeyedProcesses: RekeyedProviderProcess[] = [];
+    const updates = [];
     let unappliedProcessCount = 0;
-    for (const [processKey, providerProcess] of [...this.processes]) {
+    for (const [processKey, providerProcess] of this.processes) {
       const nextProcessKey = providerProcessKey({
         bridgeLaunchKey: providerProcess.bridgeLaunchKey,
         providerId: providerProcess.providerId,
@@ -187,10 +187,27 @@ export class RuntimeProviderProcessManager {
       if (nextProcessKey === processKey) {
         continue;
       }
-      const applied = await this.reconfigureProcessSkillRoots({
-        providerProcess,
+      const plan = providerProcess.adapter.buildCommandPlan({
+        type: "skills/reconfigure",
         skillRoots,
       });
+      if (plan.kind !== "request") {
+        unappliedProcessCount += 1;
+        continue;
+      }
+      updates.push({ processKey, nextProcessKey, providerProcess, plan });
+    }
+    if (unappliedProcessCount > 0) {
+      return {
+        rekeyedProcesses: [],
+        unappliedProcessCount: unappliedProcessCount + updates.length,
+      };
+    }
+
+    const rekeyedProcesses: RekeyedProviderProcess[] = [];
+    for (const update of updates) {
+      const { processKey, nextProcessKey, providerProcess } = update;
+      const applied = await this.reconfigureProcessSkillRoots(update);
       if (!applied) {
         unappliedProcessCount += 1;
         continue;
@@ -218,27 +235,23 @@ export class RuntimeProviderProcessManager {
         toProcessKey: nextProcessKey,
       });
     }
+    if (unappliedProcessCount === 0) {
+      this.skillRoots = skillRoots;
+    }
     return { rekeyedProcesses, unappliedProcessCount };
   }
 
   private async reconfigureProcessSkillRoots(args: {
     providerProcess: RuntimeProviderProcess;
-    skillRoots: readonly AgentRuntimeSkillRoot[];
+    plan: ProviderRequestCommandPlan;
   }): Promise<boolean> {
-    const { providerProcess } = args;
+    const { providerProcess, plan } = args;
     const processKey = providerProcess.processKey;
     if (
       hasChildProcessExited(providerProcess.child) ||
       this.providerStarting.has(processKey) ||
       this.providerRetiring.has(processKey)
     ) {
-      return false;
-    }
-    const plan = providerProcess.adapter.buildCommandPlan({
-      type: "skills/reconfigure",
-      skillRoots: args.skillRoots,
-    });
-    if (plan.kind !== "request") {
       return false;
     }
     try {
