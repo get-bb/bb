@@ -24,7 +24,7 @@ import {
 } from "@bb/shared-ui/action-menu-items";
 import {
   bindThreadAction,
-  useDefaultRequestRename,
+  getDefaultRequestRename,
   useThreadActionEntries,
   useThreadBulkActionEntries,
 } from "@/lib/thread-actions/thread-action-registry";
@@ -64,15 +64,14 @@ export function useThreadActionMenuGroups({
   inline?: readonly PluginThreadActionsInlineItem[];
   requestRename?: (threadId: string) => void;
 }): ThreadActionMenuEntry[][] {
-  const defaultRequestRename = useDefaultRequestRename();
-  const rename = requestRename ?? defaultRequestRename;
-  const entries = useThreadActionEntries(thread, { requestRename: rename });
+  const entries = useThreadActionEntries(thread, { requestRename });
+  const getRequestRename = () => requestRename ?? getDefaultRequestRename();
   return groupThreadActionMenuEntries(
     entries,
     inline.map((item) => ({
       key: item.key,
       group: item.group,
-      action: bindThreadAction(item.key, item.action, rename),
+      action: bindThreadAction(item.key, item.action, getRequestRename),
     })),
   );
 }
@@ -84,14 +83,13 @@ export function useThreadBulkActionMenuGroups({
   threads: readonly { id: string }[];
   inline?: readonly PluginThreadActionsInlineItem[];
 }): ThreadActionMenuEntry[][] {
-  const rename = useDefaultRequestRename();
   const entries = useThreadBulkActionEntries(threads);
   return groupThreadActionMenuEntries(
     entries,
     inline.map((item) => ({
       key: item.key,
       group: item.group,
-      action: bindThreadAction(item.key, item.action, rename),
+      action: bindThreadAction(item.key, item.action),
     })),
   );
 }

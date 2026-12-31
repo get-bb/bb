@@ -22,6 +22,7 @@ import {
   type PluginThreadActionTarget,
 } from "@get-bb/plugin-sdk";
 import type { ThreadListEntry } from "@bb/domain";
+import { createDeferredPromise } from "@bb/test-helpers";
 import {
   makeEnvironment,
   makeThreadListEntry,
@@ -1763,6 +1764,149 @@ describe("thread action rows", () => {
         ),
     };
   }
+
+  it.each(["row", "default"])(
+    "keeps the %s editor from the start of a delayed rename when the row is rebound",
+    async (editor) => {
+      const gate = createDeferredPromise<void>();
+      const rename = vi.fn();
+      const client = sidebarThreadsWithIds(["thr_a", "thr_b"]);
+      setPluginSlotRegistrations(
+        "fixture",
+        makePluginRegistrationSet({
+          threadActions: [
+            {
+              ...pluginGroupAction,
+              item: ({ thread }) => ({
+                label: "Rename",
+                icon: "Notification",
+                run: async ({ requestRename }) => {
+                  await gate.promise;
+                  requestRename(thread.id);
+                },
+              }),
+            },
+          ],
+        }),
+      );
+
+      let entries: readonly PluginThreadActionEntry[] = [];
+      function Row({ id }: { id: string }) {
+        entries = useThreadActionEntries(
+          { id },
+          editor === "row"
+            ? { requestRename: (target) => rename(id, target) }
+            : undefined,
+        );
+        return null;
+      }
+      const tree = (id: string) => (
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <ThreadActionCollectors
+              coreRegistrations={[]}
+              requestRename={
+                editor === "default"
+                  ? (target) => rename(id, target)
+                  : defaultRequestRename
+              }
+            />
+            <Row id={id} />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      const view = render(tree("thr_a"));
+      const run = entries[0]?.action.run;
+      if (!run) throw new Error("missing rename action");
+      const pending = run();
+      view.rerender(tree("thr_b"));
+      expect(entries[0]?.action.run).toBe(run);
+      gate.resolve();
+      await pending;
+      await run();
+      expect(rename.mock.calls).toEqual([
+        ["thr_a", "thr_a"],
+        ["thr_b", "thr_b"],
+      ]);
+    },
+  );
+
+  it("reuses menu evaluations across editor changes and unrelated publications", async () => {
+    const client = sidebarQueryClient([baseThread]);
+    const header = createValueStore(1);
+    const other = createValueStore(1);
+    const selected = createValueStore(1);
+    const rename = vi.fn();
+    const item = vi.fn<PluginThreadActionRegistration["item"]>(
+      ({ thread }) => ({
+        label: "Edit title",
+        icon: "Notification",
+        run: ({ requestRename }) => requestRename(thread.id),
+      }),
+    );
+    setPluginSlotRegistrations(
+      "fixture",
+      makePluginRegistrationSet({
+        threadActions: [
+          { ...pluginGroupAction, item, useData: selected.use },
+          { ...pluginGroupAction, id: "other", useData: other.use },
+          { ...headerAction, useData: header.use },
+        ],
+      }),
+    );
+    function Menu({ version }: { version?: number }) {
+      const [entry] = useThreadActionEntries(baseThread, {
+        keys: ["fixture/notify"],
+        requestRename:
+          version === undefined ? undefined : (id) => rename(version, id),
+      });
+      return (
+        <button onClick={() => void entry?.action.run()}>
+          {entry?.action.label}
+        </button>
+      );
+    }
+    const tree = (version?: number, fallback = defaultRequestRename) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ThreadActionCollectors
+            coreRegistrations={[]}
+            requestRename={fallback}
+          />
+          <Menu version={version} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const view = render(tree(1));
+    const button = await screen.findByText("Edit title");
+    item.mockClear();
+    const stringify = vi.spyOn(JSON, "stringify");
+    const work = () => ({
+      evaluations: item.mock.calls.length,
+      signatures: stringify.mock.calls.filter(
+        ([value]) => Array.isArray(value) && value[0]?.key === "fixture/notify",
+      ).length,
+    });
+
+    view.rerender(tree(2));
+    fireEvent.click(button);
+    expect(rename).toHaveBeenCalledWith(2, baseThread.id);
+    view.rerender(tree());
+    fireEvent.click(button);
+    expect(defaultRequestRename).toHaveBeenCalledWith(baseThread.id);
+    const nextDefault = vi.fn();
+    view.rerender(tree(undefined, nextDefault));
+    fireEvent.click(button);
+    expect(nextDefault).toHaveBeenCalledWith(baseThread.id);
+
+    act(() => header.set(2));
+    act(() => other.set(2));
+    expect(work()).toEqual({ evaluations: 0, signatures: 0 });
+
+    act(() => selected.set(2));
+    expect(work()).toEqual({ evaluations: 1, signatures: 1 });
+    stringify.mockRestore();
+  });
 
   it("redraws only the rows whose actions change and runs with the latest data", async () => {
     const focus = createValueStore({ threadId: "thr_a", version: 1 });
