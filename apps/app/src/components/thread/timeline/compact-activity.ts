@@ -62,6 +62,31 @@ function isRoutineActivity(
   }
 }
 
+function staysInConversation(
+  row: Exclude<TimelineRow, { kind: "conversation" }>,
+) {
+  if (row.kind !== "work") return !isRoutineActivity(row);
+  if ("approvalStatus" in row && row.approvalStatus === "waiting_for_approval")
+    return true;
+  switch (row.workKind) {
+    case "approval":
+    case "form":
+    case "question":
+      return true;
+    case "command":
+      return parseSentThreadMessage(row) !== null;
+    case "workflow":
+      return row.stoppable || row.status === "pending";
+    case "delegation":
+      return (
+        (row.background && row.status === "pending") ||
+        row.backgroundScript?.status === "pending"
+      );
+    default:
+      return false;
+  }
+}
+
 export function hiddenTimeline(rows: TimelineRow[]) {
   const reveal = new Set<string>();
   function visible(items: TimelineRow[], nested: boolean) {
@@ -78,7 +103,7 @@ export function hiddenTimeline(rows: TimelineRow[]) {
       }
       const kept = children && visible(children, nested || row.kind === "work");
       if (kept?.length) reveal.add(row.id);
-      else if (row.kind !== "turn" && isRoutineActivity(row)) continue;
+      else if (row.kind !== "turn" && !staysInConversation(row)) continue;
       result.push(kept ? withTimelineRowChildren(row, kept) : row);
     }
     return result;

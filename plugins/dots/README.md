@@ -145,10 +145,10 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   for typing progress and refreshes. This announces foreground presence; bb
   does not mark messages read or send typing events. Only events matching
   watched rooms are used. A three-dot bubble replaces native working and tool
-  rows during delivery and while waiting for a reply. Failures and requests
-  for input remain visible. After a send, bb can show the bubble for up to
-  90 seconds without a heartbeat. ChatGPT typing signals take over from
-  there. After a stop signal, the bubble stays up until the reply arrives
+  rows, including failed calls, during delivery and while waiting for a reply.
+  Failed turns and requests for input remain visible. After a send, bb can
+  show the bubble for up to 90 seconds without a heartbeat. ChatGPT typing
+  signals take over from there. After a stop signal, the bubble stays up until the reply arrives
   or eight seconds pass.
 - No token streaming, attachment uploads, sending reactions, edits, threaded
   reply views, or guaranteed catch-up after remote deletions, a crash or API changes.

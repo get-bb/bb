@@ -108,10 +108,11 @@ authored prompts to the renderer. For transient content like a typing
 indicator, `timelineFooter` receives the thread ID after the messages.
 
 With `@get-bb/plugin` 1.0.0-rc.17 and SDK 0.6.361, `activity: "hidden"`
-omits routine reasoning, tools and the native working indicator. Use
-`completedTurnDisplay: "flat"` so the app can distinguish individual rows.
-Messages, failures, notices and requests for input stay visible. This changes
-presentation, not stored history or permissions. The footer receives
+omits reasoning, tools (including failed and interrupted calls) and the native
+working indicator. Use `completedTurnDisplay: "flat"` so the app can distinguish
+individual rows. Messages, turn failures, notices, running background jobs and
+requests for input stay visible. This changes presentation, not stored history
+or permissions. The footer receives
 `{ threadId, working }`: use `working` for bb's normal in-progress state and
 the provider's own state for remote typing or quiet background turns.
 
