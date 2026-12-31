@@ -99,7 +99,7 @@ it("does not provide a service with the experiment off", async () => {
     await bb.stop();
   }
 });
-it("accepts setup only from the owner and rechecks room membership before delivery", async () => {
+it("accepts owner setup, rechecks room membership before registration and never messages the Dot", async () => {
   const host = createFakeHost({ pluginId: "bb--dots", experiments: ["dots"] });
   try {
     writeFileSync(
@@ -118,6 +118,29 @@ it("accepts setup only from the owner and rechecks room membership before delive
       if (path === "tbo/leaf") return profile;
       if (path.endsWith("/" + room))
         return changed ? { ...membership, members: [] } : membership;
+      if (path === "ps/plugins/list?scope=USER&limit=200")
+        return { plugins: [], pagination: {} };
+      if (path === "aip/connectors/mcp/oauth_config")
+        return {
+          oauth_config: {
+            type: "OAUTH",
+            authorization_url: "https://getbb.app/oauth/authorize",
+            token_url: "https://getbb.app/oauth/token",
+            authorization_server_base: "https://getbb.app",
+            resource: url + "/mcp",
+            pkce_required: true,
+            pkce_methods: ["S256"],
+            client_id_metadata_document_supported: true,
+            scopes_supported: ["bb"],
+            default_scopes: ["bb"],
+          },
+        };
+      if (path === "aip/connectors/mcp") {
+        posted.push(body.mcp_url);
+        return { connector: { id: "bb" } };
+      }
+      if (path === "aip/connectors/links/oauth")
+        return new Response(null, { status: 403 });
       if (path.endsWith("/messages") && body) {
         posted.push(body.content.text);
         return { ...msg("ack", "me"), request_id: body.request_id };
@@ -169,9 +192,12 @@ it("accepts setup only from the owner and rechecks room membership before delive
       expect(await dots.setupBb(id)).toEqual({
         status: "pending",
         url: url + "/mcp",
+        step: "review",
       });
-      expect(posted).toEqual([expect.stringContaining(url + "/mcp")]);
-      expect(posted[0]).not.toContain("mock");
+      expect(posted).toEqual([url + "/mcp"]);
+      expect(
+        send.mock.calls.some(([u]) => String(u).endsWith("/messages")),
+      ).toBe(false);
     } finally {
       await started.stop();
     }

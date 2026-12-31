@@ -83,9 +83,18 @@ const voiceRequest = z.discriminatedUnion("action", [
 export type VoiceRequest = z.infer<typeof voiceRequest>;
 const bbConnection = z.discriminatedUnion("status", [
   z.object({ status: z.literal("disconnected") }),
-  z.object({ status: z.literal("pending"), url: z.url() }),
+  z.object({
+    status: z.literal("pending"),
+    url: z.url(),
+    step: z.enum(["approve", "manual", "review"]),
+  }),
   z.object({ status: z.literal("connected") }),
 ]);
+const bbSetup = z.union([
+  bbConnection,
+  z.object({ status: z.literal("authorize"), authorizationUrl: z.url() }),
+]);
+export type BbSetup = z.infer<typeof bbSetup>;
 export type BbConnection = z.infer<typeof bbConnection>;
 
 export const Dots = defineService(
@@ -97,7 +106,7 @@ export const Dots = defineService(
     }),
     disconnect: method({ output: z.boolean() }),
     bbConnection: state({ id, output: bbConnection.nullable() }),
-    setupBb: method({ id, output: bbConnection }),
+    setupBb: method({ id, output: bbSetup }),
     links: state({ output: z.record(z.string(), link) }),
     add: method({ id, output: z.object({ threadId: id }) }),
     list: state({ output: z.array(dot) }),

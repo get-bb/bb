@@ -41,20 +41,22 @@ The header portrait reacts locally to hover and click; it sends no message. Trea
 ## Give your Dot access to bb
 
 `bb dots bb-connection <thread>` or `Dots.bbConnection(threadId)` checks
-ChatGPT's MCP grant on this bb. It is shared across Dots, not proof of
-tool use by one Dot. A sent message is only pending, not authorization.
+the ChatGPT grant on this bb and the active link for the signed-in account.
+This isn't proof that a particular Dot has used a tool.
 
 Only the owner uses **Info → Connect to bb**, `bb dots setup-bb <thread>`
 from their terminal or the interactive `Dots.setupBb(threadId)` action.
-This turns on remote access and MCP and posts a fixed message to a private
-personal Dot. Use **Copy URL & open ChatGPT** in Info. In Plugins, choose
-**+ → Add custom MCP server**, paste the URL and choose OAuth. Approval grants full
-control of bb and its machines. Never request or enter credentials in chat.
-See the mcp skill to revoke access.
+This turns on remote access and MCP and registers a custom bb plugin directly
+with ChatGPT. It doesn't send messages. Approval gives ChatGPT full control
+of bb and its machines. Only the owner opens the private `authorizationUrl`
+or approves on the bb account page. Never put the URL or credentials in chat.
+For manual setup, check ChatGPT Plugins for the matching server first; if
+missing, choose **+ → Add custom MCP server**, name it bb, paste the server
+URL from Info and choose OAuth. See the mcp skill to revoke access.
 
 ## Pause or resume
 
-Only direct owner text and the explicit setup request are sent. Keep the thread private: sharing
+Only direct owner text is sent. Keep the thread private: sharing
 exposes imported history even though sync stops. Archive to pause, restore to
 resume, or turn the experiment off for all Dots. Disconnect removes the login,
 not the history. Deleting a thread does not delete a ChatGPT conversation.

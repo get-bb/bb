@@ -1,4 +1,5 @@
 import { audioSdp, emoji } from "../contract";
+import { connector } from "./connector";
 import { encodeAppearance } from "./appearance";
 import { z } from "zod";
 import type { Session } from "./auth";
@@ -573,6 +574,7 @@ export function client(session: Session, signal: AbortSignal, request = fetch) {
     });
   }
   return {
+    connector: connector(raw),
     verify,
     list,
     open,

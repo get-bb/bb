@@ -164,6 +164,7 @@ export default definePlugin({
     ctx.effect(() => () => live.stop());
     const auth = createAuth(ctx.storage.directory(), () => {
       catalog = undefined;
+      setup.reset();
       void calls.end();
       live.stop();
       provided.refresh("status");
@@ -375,7 +376,8 @@ export default definePlugin({
     async function bbConnection(thread: string) {
       const dot = await profile(thread);
       if (!dot || dot.shared || dot.paused) return null;
-      return setup.status(thread);
+      const session = await auth.read();
+      return setup.status(client(session, ctx.signal).connector.linked);
     }
     async function setupBb(thread: string) {
       try {
@@ -385,30 +387,17 @@ export default definePlugin({
         const { b, session } = link;
         const remote = client(session, ctx.signal);
         async function verify() {
-          const current = await target(thread);
-          if (
-            current.status !== "idle" ||
-            rooms.get(thread, await owner())?.syncing !== false
-          )
-            throw new DotsError(
-              "Wait for the Dot to finish syncing and try again.",
-            );
+          await remote.personal(b);
+          await remote.check(b);
+          await target(thread);
           remote.active.throwIfAborted();
         }
         await remote.verify();
-        await remote.personal(b);
-        await remote.check(b);
         await verify();
         const result = await setup.start(
-          thread,
           remote.active,
-          async (text) => {
-            await remote.personal(b);
-            await remote.check(b);
-            await verify();
-            await remote.send(b, text, randomUUID());
-            runner?.wake(thread, true);
-          },
+          remote.connector.linked,
+          (url) => remote.connector.start(url, verify),
         );
         provided.refresh("bbConnection", thread);
         return result;
@@ -705,7 +694,6 @@ export default definePlugin({
       live.forget(thread.id);
       void calls.end(thread.id);
       issues.delete(thread.id);
-      setup.forget(thread.id);
       rooms.remove(thread.id);
       refresh(thread.id);
     });
@@ -798,7 +786,7 @@ export default definePlugin({
           }),
           "setup-bb": cliCommand({
             summary:
-              "Enable bb connect and MCP and ask your Dot to set up access. Approving gives ChatGPT control of bb and its machines.",
+              "Enable bb connect and MCP, then register bb directly in ChatGPT. Open the private approval URL yourself. Approval gives ChatGPT full control of bb and its machines.",
             positionals: [
               {
                 name: "thread",

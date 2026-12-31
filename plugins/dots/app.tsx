@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Device,
   Navigate,
@@ -256,14 +256,20 @@ function LinkedFace({ threadId, phone }: FaceProps) {
 }
 export function BbAccess({ threadId }: { threadId: string }) {
   const service = useService(Dots);
+  const navigate = useService(Navigate);
   const source = service.bbConnection(threadId);
   const { data, status } = useObserve(source);
   const { refresh, refreshing } = useRefresh(source);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const approval = useRef<{ thread: string; url: string } | null>(null);
   const pending = data?.status === "pending";
   const unavailable = data === null;
+  useEffect(() => {
+    if (data?.status !== "pending" || data.step !== "approve")
+      approval.current = null;
+  }, [data]);
   useEffect(() => {
     if (unavailable) return;
     function check() {
@@ -292,7 +298,11 @@ export function BbAccess({ threadId }: { threadId: string }) {
     setBusy(true);
     setCopied(false);
     try {
-      await service.setupBb(threadId);
+      const next = await service.setupBb(threadId);
+      if (next.status === "authorize") {
+        approval.current = { thread: threadId, url: next.authorizationUrl };
+        navigate.openUrl(next.authorizationUrl);
+      }
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start setup.");
@@ -322,28 +332,54 @@ export function BbAccess({ threadId }: { threadId: string }) {
           </>
         ) : data?.status === "pending" ? (
           <>
-            <span role="status">Request sent. Finish setup in ChatGPT.</span>
-            <a
-              href="https://chatgpt.com/plugins"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => void copy(data.url)}
-            >
-              Copy URL &amp; open ChatGPT ↗
-            </a>
-            <span className="dots-dim">
-              In Plugins, choose + → Add custom MCP server. Name it bb, paste
-              the URL and select OAuth.
-            </span>
-            <div className="dots-endpoint">
-              <code>{data.url}</code>
-              <button
-                className="dots-action"
-                onClick={() => void copy(data.url)}
-              >
-                {copied ? "Copied" : "Copy"}
-              </button>
-            </div>
+            {data.step === "approve" ? (
+              <>
+                <span role="status">
+                  Finish approving ChatGPT access on your bb account page.
+                </span>
+                <button
+                  className="dots-action"
+                  disabled={busy}
+                  onClick={() => {
+                    if (approval.current?.thread === threadId)
+                      navigate.openUrl(approval.current.url);
+                    else void start();
+                  }}
+                >
+                  Open approval page
+                </button>
+              </>
+            ) : (
+              <>
+                <span role="status">
+                  {data.step === "manual"
+                    ? "Automatic setup isn’t available for this account."
+                    : "Check for an existing bb plugin in ChatGPT before adding one."}
+                </span>
+                <a
+                  href="https://chatgpt.com/plugins"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => void copy(data.url)}
+                >
+                  Copy URL &amp; open ChatGPT ↗
+                </a>
+                <span className="dots-dim">
+                  Check the plugin’s address before connecting. If it’s missing,
+                  choose + → Add custom MCP server, name it bb, paste the URL
+                  and select OAuth.
+                </span>
+                <div className="dots-endpoint">
+                  <code>{data.url}</code>
+                  <button
+                    className="dots-action"
+                    onClick={() => void copy(data.url)}
+                  >
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+              </>
+            )}
             <span className="dots-dim">
               Approving gives ChatGPT full control of bb and its machines.
             </span>
@@ -358,9 +394,9 @@ export function BbAccess({ threadId }: { threadId: string }) {
         ) : (
           <>
             <span className="dots-dim">
-              Turn on bb connect and the MCP server, then ask your Dot to
-              connect. Approving in ChatGPT gives it full control of bb and its
-              machines.
+              This turns on bb connect and the MCP server, then adds bb to your
+              ChatGPT plugins. Approving gives ChatGPT full control of bb,
+              including terminals on all your machines.
             </span>
             <div className="dots-buttons">
               <button disabled={busy} onClick={() => void start()}>

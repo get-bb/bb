@@ -536,15 +536,62 @@ it("delegates user messages to bb and changes only the body of the matching call
   expect(screen.getAllByRole("button", { name: "Menu" })).toHaveLength(2);
 });
 
-it("asks once, shows manual OAuth setup and hides access after authorization", async () => {
+it("opens approval on demand and never exposes the private link in Info", async () => {
+  const authorizationUrl = "https://getbb.app/oauth/authorize?state=private";
+  let connection: BbConnection = { status: "disconnected" };
+  const setupBb = vi.fn(() => {
+    connection = {
+      status: "pending",
+      step: "approve",
+      url: "https://example.getbb.app/mcp",
+    };
+    return { status: "authorize" as const, authorizationUrl };
+  });
   const app = await loadPluginApp(() => import("./app"), {
     pluginId: "bb--dots",
   });
+  const services = [
+    fakeService(Dots, { bbConnection: () => connection, setupBb }),
+  ];
+  const options = { appContext: app, services, experiments: ["dots"] };
+  const slot = renderSlot(
+    { component: BbAccess },
+    { threadId: "dot" },
+    options,
+  );
+  const button = await screen.findByRole("button", { name: "Connect to bb" });
+  expect(slot.navigateCalls).toEqual([]);
+  fireEvent.click(button);
+  expect(await screen.findByText("Open approval page")).toBeTruthy();
+  expect(slot.navigateCalls).toEqual([
+    { method: "openUrl", url: authorizationUrl },
+  ]);
+  expect(document.body.innerHTML).not.toContain("state=private");
+  expect(screen.queryByText(/Copy URL/)).toBeNull();
+  fireEvent.click(screen.getByText("Open approval page"));
+  expect(slot.navigateCalls).toHaveLength(2);
+  connection = { status: "connected" };
+  fireEvent.click(screen.getByText("Check connection"));
+  await waitFor(() =>
+    expect(screen.queryByText("Open approval page")).toBeNull(),
+  );
+  expect(setupBb).toHaveBeenCalledOnce();
+});
+
+it("offers manual OAuth setup when registration is unavailable and hides access after authorization", async () => {
   const url = "https://example.getbb.app/mcp";
   let connection: BbConnection = { status: "disconnected" };
   const setupBb = vi.fn(
-    () => (connection = { status: "pending" as const, url }),
+    () =>
+      (connection = {
+        status: "pending" as const,
+        step: "manual" as const,
+        url,
+      }),
   );
+  const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
   const services = [
     fakeService(Dots, { bbConnection: () => connection, setupBb }),
   ];

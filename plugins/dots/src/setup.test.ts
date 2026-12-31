@@ -37,9 +37,13 @@ function fixture() {
     mcp: () => (mcp ? { connection } : undefined),
     enable,
   });
-  const send = vi.fn(async (_: string) => {});
+  const register = vi.fn(async (_: string) => ({
+    step: "approve" as const,
+    authorizationUrl: "https://getbb.app/oauth/authorize?state=private",
+  }));
+  const linked = vi.fn(async () => true);
   const controller = new AbortController();
-  const start = () => setup.start("leaf", controller.signal, send);
+  const start = () => setup.start(controller.signal, linked, register);
   return {
     setup,
     grant,
@@ -48,7 +52,8 @@ function fixture() {
     state,
     setRemoteAccess,
     start,
-    send,
+    register,
+    linked,
     controller,
   };
 }
@@ -57,38 +62,46 @@ vi.mock("node:timers/promises", () => ({ setTimeout: async () => undefined }));
 
 it("turns on only the missing services and waits for a real grant before hiding setup", async () => {
   const f = fixture();
-  expect(await f.setup.status("leaf")).toEqual({ status: "disconnected" });
+  expect(await f.setup.status(f.linked)).toEqual({ status: "disconnected" });
   expect(f.enable).not.toHaveBeenCalled();
   const first = f.start();
   await expect(f.start()).rejects.toThrow(/already in progress/);
-  const pending = { status: "pending", url: f.grant.remoteUrl };
+  const pending = {
+    status: "authorize",
+    authorizationUrl: "https://getbb.app/oauth/authorize?state=private",
+  };
   expect(await first).toEqual(pending);
   expect(f.enable.mock.calls).toEqual([["connect"], ["bb--mcp"]]);
   expect(f.setRemoteAccess).toHaveBeenCalledWith({ enabled: true });
   expect(f.connection).toHaveBeenCalledWith(
     "https://chatgpt.com/oauth/client.json",
   );
-  expect(f.send.mock.calls[0][0]).toContain(f.grant.remoteUrl);
-  expect(await f.setup.status("different")).toEqual({ status: "disconnected" });
+  expect(f.register).toHaveBeenCalledWith(f.grant.remoteUrl);
+  expect(await f.setup.status(f.linked)).toEqual({
+    status: "pending",
+    step: "approve",
+    url: f.grant.remoteUrl,
+  });
+  expect(f.linked).not.toHaveBeenCalled();
   expect(await f.start()).toEqual(pending);
-  expect(f.send).toHaveBeenCalledOnce();
+  expect(f.register).toHaveBeenCalledOnce();
   f.grant.authorized = true;
-  expect(await f.setup.status("leaf")).toEqual({ status: "connected" });
+  expect(await f.setup.status(f.linked)).toEqual({ status: "connected" });
   expect(await f.start()).toEqual({ status: "connected" });
   expect(f.enable).toHaveBeenCalledTimes(2);
-  expect(f.send).toHaveBeenCalledOnce();
+  expect(f.register).toHaveBeenCalledOnce();
   f.grant.authorized = false;
-  expect(await f.setup.status("leaf")).toEqual({ status: "disconnected" });
+  expect(await f.setup.status(f.linked)).toEqual({ status: "disconnected" });
 });
 
 it("restores services without messaging an already authorized client", async () => {
   const f = fixture();
   f.grant.authorized = true;
   expect(await f.start()).toEqual({ status: "connected" });
-  expect(f.send).not.toHaveBeenCalled();
+  expect(f.register).not.toHaveBeenCalled();
 });
 
-it("does not send when not paired, offline or disconnected while checking", async () => {
+it("does not register when not paired, offline or disconnected while checking", async () => {
   const f = fixture();
   f.state.paired = false;
   await expect(f.start()).rejects.toThrow(/Sign in/);
@@ -103,7 +116,7 @@ it("does not send when not paired, offline or disconnected while checking", asyn
     return f.grant;
   });
   await expect(f.start()).rejects.toThrow();
-  expect(f.send).not.toHaveBeenCalled();
+  expect(f.register).not.toHaveBeenCalled();
 });
 
 it("never forwards private URLs or guesses when grant lookup fails", async () => {
@@ -122,5 +135,34 @@ it("never forwards private URLs or guesses when grant lookup fails", async () =>
   await expect(f.start()).rejects.toThrow(/address/);
   f.connection.mockRejectedValueOnce(Error("secret"));
   await expect(f.start()).rejects.toThrow(/Could not check/);
-  expect(f.send).not.toHaveBeenCalled();
+  expect(f.register).not.toHaveBeenCalled();
+});
+
+it("does not mistake another ChatGPT account's grant for this account's active link", async () => {
+  const f = fixture();
+  f.grant.authorized = true;
+  f.linked.mockResolvedValue(false);
+  expect(await f.start()).toMatchObject({ status: "authorize" });
+  expect(f.register).toHaveBeenCalledOnce();
+  f.setup.reset();
+  expect(await f.setup.status(f.linked)).toEqual({ status: "disconnected" });
+  f.linked.mockRejectedValue(new Error("private"));
+  await expect(f.start()).rejects.toThrow(/Could not check/);
+  expect(f.register).toHaveBeenCalledOnce();
+});
+
+it("expires the short-lived handoff and drops it immediately on logout", async () => {
+  const f = fixture();
+  const now = vi.spyOn(Date, "now").mockReturnValue(100);
+  try {
+    await f.start();
+    now.mockReturnValue(301000);
+    expect(await f.setup.status(f.linked)).toEqual({ status: "disconnected" });
+    await f.start();
+    f.setup.reset();
+    expect(await f.setup.status(f.linked)).toEqual({ status: "disconnected" });
+    expect(f.register).toHaveBeenCalledTimes(2);
+  } finally {
+    now.mockRestore();
+  }
 });
