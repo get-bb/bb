@@ -38,8 +38,8 @@ instructions.
   control of bb. Give them the approval URL to open; never open or approve it.
 - `bb grok-bot remove-bb`: remove bb from Grok Bot.
 
-Grok Bot asks the person before a bot reads or runs anything in bb. They answer
-in Grok Bot, not in the thread.
+Grok Bot is set to ask the person first, but may not ask before every command.
+They answer in Grok Bot, not in the thread.
 
 ## Share or pause
 
