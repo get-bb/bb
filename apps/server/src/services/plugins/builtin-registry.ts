@@ -150,6 +150,12 @@ export const BUILTIN_PLUGINS = [
     buildsFromSource: true,
   },
   {
+    name: "grok-bot",
+    pluginId: "bb--grok-bot",
+    defaultEnabled: true,
+    buildsFromSource: true,
+  },
+  {
     name: "provider-usage",
     pluginId: "bb--provider-usage",
     defaultEnabled: true,

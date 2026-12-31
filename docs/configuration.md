@@ -1268,7 +1268,7 @@ The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
 (currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
-`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, `bots`, `dots`,
+`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, `bots`, `dots`, `grokBot`,
 `sidebarPagination`, and `storedTimeline`) turn on, and the rest stay off.
 An experiment you set yourself keeps your value either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
@@ -1353,6 +1353,9 @@ An experiment you set yourself keeps your value either way.
 - `dots` (on for early adopters) lets the owner link ChatGPT Dots in
   Settings → Plugins → Dots. Turning it off stops synchronization and keeps
   stored threads.
+- `grokBot` (on for early adopters) lets the owner link Grok Bot conversations
+  in Settings → Plugins → Grok Bot. Turning it off stops synchronization and
+  keeps stored threads.
 - `bots` (on for early adopters) adds Bot to the model picker. Share a
   Bot like any other thread. It requires `bbHarness`. Turning either experiment off stops
   new check-ins and leaves existing Bot threads readable. Profiles and schedules

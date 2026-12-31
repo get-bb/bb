@@ -270,6 +270,9 @@ continued.
 `bb settings experiment dots true` enables the built-in Dots plugin. Connect
 ChatGPT and add individual conversations in Settings → Plugins → Dots. Turning
 it off stops sync without deleting imported threads.
+`bb settings experiment grokBot true` enables the built-in Grok Bot plugin. Sign
+in and add individual bots in Settings → Plugins → Grok Bot, or with
+`bb grok-bot add`. Turning it off stops sync without deleting imported threads.
 
 `bots` adds Bot to the model picker for threads with memory, goals and scheduled
 check-ins. Share a Bot like any other thread. It requires `bbHarness`. Enable it
@@ -285,7 +288,7 @@ rebuilding and removes the kept rows.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
-`replyToThreads`, `bbHarness`, `bots`, `dots`, `sidebarPagination`, and
+`replyToThreads`, `bbHarness`, `bots`, `dots`, `grokBot`, `sidebarPagination`, and
 `storedTimeline`. An experiment you set yourself keeps your value.
 
 Launcher settings
