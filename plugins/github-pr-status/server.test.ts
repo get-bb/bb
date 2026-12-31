@@ -481,6 +481,119 @@ describe("GitHub PR Status server", () => {
     });
   });
 
+  describe("oversized turn history", () => {
+    const tooLarge = new HttpError({
+      status: 413,
+      code: "event_data_too_large",
+      message: "Event page too large",
+      body: null,
+    });
+    type Page = Parameters<BbPluginApi["sdk"]["threads"]["events"]["list"]>[0];
+    const thread = makeThreadResponse({ environmentId: "env-1" });
+
+    it("retries smaller pages and finds gh in an older completion on idle", async () => {
+      const { harness } = await setup({});
+      harness.sdk.stub(
+        "threads.events.list",
+        async ({ limit, beforeSeq, types }: Page) => {
+          if (!types?.includes("item/completed")) return [];
+          if (beforeSeq === undefined && Number(limit) > 1) throw tooLarge;
+          const seq = beforeSeq === undefined ? 3 : Number(beforeSeq) - 1;
+          if (seq < 2) return [];
+          const command = seq === 2 ? "gh pr view" : "pwd";
+          return [
+            {
+              seq,
+              type: "item/completed",
+              data: { item: { type: "commandExecution", command } },
+            },
+          ];
+        },
+      );
+      const { errors } = await harness.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: null,
+      });
+      expect(errors).toEqual([]);
+      await vi.waitFor(() =>
+        expect(harness.experimental_hostRpcCalls).toHaveLength(1),
+      );
+      await harness.dispose();
+    });
+
+    it.each(["gh pr view", "pwd"])(
+      "checks only the current turn after an oversized completion: %s",
+      async (command) => {
+        const { harness } = await setup({});
+        vi.useFakeTimers();
+        harness.sdk.stub(
+          "threads.events.list",
+          async ({ types, limit }: Page) => {
+            if (types?.includes("item/completed")) throw tooLarge;
+            expect(types).toContain("client/turn/requested");
+            expect(Number(limit)).toBe(100);
+            const start = (seq: number, cmd: string) => ({
+              seq,
+              type: "item/started",
+              data: { item: { type: "toolCall", arguments: { cmd } } },
+            });
+            return [
+              start(4, command),
+              { seq: 3, type: "client/turn/requested", data: {} },
+              start(2, "gh pr list"),
+            ];
+          },
+        );
+        const { errors } = await harness.emitThreadEvent("thread.failed", {
+          thread,
+          error: "stopped",
+        });
+        expect(errors).toEqual([]);
+        await vi.runOnlyPendingTimersAsync();
+        expect(harness.experimental_hostRpcCalls).toHaveLength(
+          command === "pwd" ? 0 : 1,
+        );
+        await harness.dispose();
+      },
+    );
+
+    it("still checks when even one start cannot be read", async () => {
+      const { harness } = await setup({});
+      harness.sdk.stub("threads.events.list", async () => {
+        throw tooLarge;
+      });
+      const { errors } = await harness.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: null,
+      });
+      expect(errors).toEqual([]);
+      await vi.waitFor(() =>
+        expect(harness.experimental_hostRpcCalls).toHaveLength(1),
+      );
+      await harness.dispose();
+    });
+
+    it.each([413, 500])("propagates an unrelated HTTP %i", async (status) => {
+      const { harness } = await setup({});
+      const failure = new HttpError({
+        status,
+        code: "other",
+        message: "Unexpected failure",
+        body: null,
+      });
+      harness.sdk.stub("threads.events.list", async () => {
+        throw failure;
+      });
+      const { errors } = await harness.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: null,
+      });
+      expect(errors).toEqual([failure]);
+      expect(harness.sdk.callsTo("threads.events.list")).toHaveLength(1);
+      await harness.dispose();
+    });
+  });
+
   it("leaves unwatched environments alone after a turn that did not run gh", async () => {
     const fake = await setup({
       subscribe: () => () => {},

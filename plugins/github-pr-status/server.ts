@@ -622,14 +622,39 @@ function githubPrStatusPlugin(
   });
 
   async function turnRanGh(threadId: string): Promise<boolean> {
+    const maxPageSize = 100;
+    let pageSize = maxPageSize;
+    let includeCompletions = true;
     let beforeSeq: string | undefined;
     for (;;) {
-      const events = await ctx.threads.events.list(threadId, {
-        beforeSeq,
-        order: "desc",
-        limit: "100",
-        types: ["item/started", "item/completed", "client/turn/requested"],
-      });
+      let events;
+      try {
+        events = await ctx.threads.events.list(threadId, {
+          beforeSeq,
+          order: "desc",
+          limit: pageSize,
+          types: includeCompletions
+            ? ["item/started", "item/completed", "client/turn/requested"]
+            : ["item/started", "client/turn/requested"],
+        });
+      } catch (error) {
+        if (
+          !(error instanceof HttpError) ||
+          error.status !== 413 ||
+          error.code !== "event_data_too_large"
+        ) {
+          throw error;
+        }
+        if (pageSize > 1) {
+          pageSize = Math.floor(pageSize / 2);
+        } else if (includeCompletions) {
+          includeCompletions = false;
+          pageSize = maxPageSize;
+        } else {
+          return true;
+        }
+        continue;
+      }
       if (events.length === 0) return false;
       for (const event of events) {
         if (event.type === "client/turn/requested") return false;
