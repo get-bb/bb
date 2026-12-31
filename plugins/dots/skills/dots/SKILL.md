@@ -47,8 +47,8 @@ tool use by one Dot. A sent message is only pending, not authorization.
 Only the owner uses **Info → Connect to bb**, `bb dots setup-bb <thread>`
 from their terminal or the interactive `Dots.setupBb(threadId)` action.
 This turns on remote access and MCP and posts a fixed message to a private
-personal Dot. If the Dot can't install it, use ChatGPT Plugins → + → Add
-custom MCP server with OAuth and the URL shown in Info. Approval grants full
+personal Dot. Use **Copy URL & open ChatGPT** in Info. In Plugins, choose
+**+ → Add custom MCP server**, paste the URL and choose OAuth. Approval grants full
 control of bb and its machines. Never request or enter credentials in chat.
 See the mcp skill to revoke access.
 

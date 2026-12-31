@@ -554,9 +554,22 @@ it("asks once, shows manual OAuth setup and hides access after authorization", a
   expect(setupBb).not.toHaveBeenCalled();
   fireEvent.click(button);
   expect(await screen.findByText(url)).toBeTruthy();
-  expect(screen.getByRole("link").getAttribute("href")).toBe(
-    "https://chatgpt.com/plugins",
-  );
+  const link = screen.getByRole("link", { name: /Copy URL & open ChatGPT/ });
+  expect(link.getAttribute("href")).toBe("https://chatgpt.com/plugins");
+  expect(link.getAttribute("rel")).toContain("noreferrer");
+  const writeText = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("denied"));
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  link.addEventListener("click", (event) => event.preventDefault());
+  expect(writeText).not.toHaveBeenCalled();
+  fireEvent.click(link);
+  expect(writeText).toHaveBeenCalledWith(url);
+  expect(await screen.findByText("Copied")).toBeTruthy();
+  fireEvent.click(link);
+  expect((await screen.findByRole("alert")).textContent).toContain("manually");
+  expect(screen.getByText(url)).toBeTruthy();
   expect(screen.queryByText("Connect to bb")).toBeNull();
   connection = { status: "connected" };
   fireEvent.click(screen.getByText("Check connection"));

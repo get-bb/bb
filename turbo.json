@@ -1567,6 +1567,7 @@
     "bb-plugin-bb--dots#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
@@ -1579,6 +1580,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin#build",
+        "@get-bb/plugins#build",
         "@get-bb/plugin-sdk#build",
         "topo"
       ],

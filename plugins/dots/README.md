@@ -36,9 +36,10 @@ turns on bb connect and the inbound MCP server, waits for the tunnel, then
 sends one setup request with the remote HTTPS address. If bb isn't paired,
 sign in to your bb account first. This is separate from signing in to Dots.
 
-If the Dot can't add a custom server, copy the address shown in Info and open
-[ChatGPT Plugins](https://chatgpt.com/plugins). Choose **+ → Add custom MCP
-server** and use OAuth. Availability depends on your ChatGPT account. Approval
+Use **Copy URL & open ChatGPT** in Info. In [ChatGPT Plugins](https://chatgpt.com/plugins)
+choose **+ → Add custom MCP server**, name it **bb**, paste the URL and select
+OAuth. If the browser blocks clipboard access, select the address in Info to
+copy it manually. Availability depends on your ChatGPT account. Approval
 gives ChatGPT full control of bb, including terminals on its machines. Only
 approve on the bb account page. Don't paste credentials into the chat.
 

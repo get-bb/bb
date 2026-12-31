@@ -283,6 +283,7 @@ export function BbAccess({ threadId }: { threadId: string }) {
       setCopied(true);
       setError("");
     } catch {
+      setCopied(false);
       setError("Select the address to copy it manually.");
     }
   }
@@ -322,16 +323,17 @@ export function BbAccess({ threadId }: { threadId: string }) {
         ) : data?.status === "pending" ? (
           <>
             <span role="status">Request sent. Finish setup in ChatGPT.</span>
+            <a
+              href="https://chatgpt.com/plugins"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => void copy(data.url)}
+            >
+              Copy URL &amp; open ChatGPT ↗
+            </a>
             <span className="dots-dim">
-              If your Dot can’t add the server, open{" "}
-              <a
-                href="https://chatgpt.com/plugins"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                ChatGPT Plugins ↗
-              </a>
-              , choose + → Add custom MCP server and use OAuth with this URL:
+              In Plugins, choose + → Add custom MCP server. Name it bb, paste
+              the URL and select OAuth.
             </span>
             <div className="dots-endpoint">
               <code>{data.url}</code>
