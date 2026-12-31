@@ -8,6 +8,7 @@ import plugin from "./server";
 import { createStore } from "./api";
 import { createTasksAccess } from "./access";
 import type { TasksStore } from "./db";
+import { withServices } from "./test-services";
 
 type Harness = ReturnType<typeof createFakePluginHost>["harness"];
 let dispose = async () => {};
@@ -65,6 +66,7 @@ async function setup() {
   const loose = make("loose", null);
   const { experimental_people: people } = harness;
   return {
+    bb,
     harness,
     store,
     shared,
@@ -253,6 +255,21 @@ describe("tasks for several people", () => {
       }>;
     expect((await threads()).taskThreads).toHaveLength(1);
     expect((await people.as(editor, threads)).taskThreads).toEqual([]);
+  });
+
+  it("only lets bb admins list non-terminal task threads across projects", async () => {
+    const { bb, store, people, boss, editor, viewer } = on;
+    const access = createTasksAccess(await withServices(bb), store);
+    const list = () =>
+      access.within(() => access.store.tasks.listNonTerminalTaskThreads());
+
+    await expect(people.as(boss, list)).resolves.toHaveLength(3);
+    const projectAdmin = people.add("Pat", { proj_shared: "admin" });
+    for (const person of [projectAdmin, editor, viewer]) {
+      await expect(people.as(person, list)).rejects.toMatchObject({
+        code: "forbidden",
+      });
+    }
   });
 
   it("has a rule for everything the store can do", () => {

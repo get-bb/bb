@@ -1671,6 +1671,15 @@ export function createTasksStore(db: PluginDatabase) {
     return row ? taskThreadFromRow(row) : undefined;
   }
 
+  function listNonTerminalTaskThreads(): TaskThread[] {
+    return db
+      .prepare<[], TaskThreadRow>(
+        "SELECT * FROM task_threads WHERE live_status <> 'completed'",
+      )
+      .all()
+      .map(taskThreadFromRow);
+  }
+
   function listTaskThreadsByThreadId(threadId: string): TaskThread[] {
     return db
       .prepare<[string], TaskThreadRow>(
@@ -1985,6 +1994,7 @@ export function createTasksStore(db: PluginDatabase) {
     upsertTaskThread,
     getTaskThread,
     getTaskThreadByThreadId,
+    listNonTerminalTaskThreads,
     listTaskThreadsByThreadId,
     listTaskThreads,
     listTaskCardMeta,

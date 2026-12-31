@@ -47,12 +47,17 @@ function recordStatements(
 
 function fixture(taskCount: number, mappingCount: number) {
   const queries: ExecutedStatement[] = [];
+  const batches: string[][] = [];
   const host = createFakePluginHost({
     pluginId: "tasks",
     sdk: {
       threads: {
-        get: async ({ threadId }) =>
-          makeThreadResponse({ id: threadId, status: "active" }),
+        list: async ({ threadIds = [] }) => {
+          batches.push([...threadIds]);
+          return threadIds.map((id) =>
+            makeThreadResponse({ id, status: "active" }),
+          );
+        },
       },
     },
   });
@@ -85,6 +90,7 @@ function fixture(taskCount: number, mappingCount: number) {
     store,
     tasks,
     mappings,
+    batches,
     queries,
     async dispose() {
       await host.harness.dispose();
@@ -105,6 +111,91 @@ async function emitAllEvents(f: ReturnType<typeof fixture>, threadId: string) {
 }
 
 describe("lifecycle SQL scope", () => {
+  it("bounds startup reads by distinct worker count", async () => {
+    const f = fixture(512, 202);
+    try {
+      f.store.tasks.updateTaskThreadStatus(f.mappings[201]!.id, "completed");
+      for (const task of f.tasks.slice(202, 211)) {
+        f.store.tasks.upsertTaskThread({
+          taskId: task.id,
+          threadId: f.mappings[0]!.threadId,
+          liveStatus: "working",
+          title: "Second attachment",
+          presetName: "Shared",
+        });
+      }
+      f.queries.length = 0;
+      await startPlugin(plugin, { bb: f.bb });
+
+      const reads = f.queries.filter(({ sql }) =>
+        /FROM (task_threads|tasks|task_list_revision)\b/u.test(sql),
+      );
+      expect({
+        queries: reads.length,
+        gets: f.harness.sdk.callsTo("threads.get").length,
+        lists: f.harness.sdk.callsTo("threads.list").length,
+      }).toEqual({ queries: 1, gets: 0, lists: 2 });
+      expect(f.batches.map((ids) => ids.length)).toEqual([200, 1]);
+      expect(f.batches.flat().sort()).toEqual(
+        f.mappings
+          .slice(0, 201)
+          .map((row) => row.threadId)
+          .sort(),
+      );
+    } finally {
+      await f.dispose();
+    }
+  });
+
+  it("matches startup results by ID and completes only missing workers", async () => {
+    const f = fixture(3, 2);
+    try {
+      const missing = f.mappings[0]!;
+      const worker = f.mappings[1]!;
+      f.store.tasks.updateTaskThreadStatus(worker.id, "failed");
+      const shared = f.store.tasks.upsertTaskThread({
+        taskId: f.tasks[2]!.id,
+        threadId: worker.threadId,
+        liveStatus: "idle",
+        title: "Shared worker",
+        presetName: "Shared",
+      });
+      f.harness.sdk.stub("threads.list", async () => [
+        makeThreadResponse({ id: worker.threadId, status: "active" }),
+      ]);
+      await startPlugin(plugin, { bb: f.bb });
+      expect(f.store.tasks.getTaskThread(missing.id)?.liveStatus).toBe(
+        "completed",
+      );
+      expect(f.store.tasks.listComments(missing.taskId)).toHaveLength(1);
+      for (const row of [worker, shared]) {
+        expect(f.store.tasks.getTaskThread(row.id)?.liveStatus).toBe("working");
+        expect(f.store.tasks.listComments(row.taskId)).toHaveLength(0);
+      }
+    } finally {
+      await f.dispose();
+    }
+  });
+
+  it("leaves an unavailable batch alone and continues reconciliation", async () => {
+    const f = fixture(201, 201);
+    try {
+      let calls = 0;
+      f.harness.sdk.stub("threads.list", async () => {
+        if (++calls === 1) throw new Error("Temporary outage");
+        return [];
+      });
+      await startPlugin(plugin, { bb: f.bb });
+      const statuses = f.mappings.map(
+        (row) => f.store.tasks.getTaskThread(row.id)?.liveStatus,
+      );
+      expect(statuses.filter((s) => s === "working")).toHaveLength(200);
+      expect(statuses.filter((s) => s === "completed")).toHaveLength(1);
+    } finally {
+      await f.dispose();
+    }
+  });
+
   it.each([
     [0, 0],
     [1, 0],
