@@ -1,8 +1,3 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { delimiter, isAbsolute, join, resolve } from "node:path";
-import { execPortableFile, hostToolchain } from "@bb/process-utils";
-import { toOptionalString } from "@bb/config/strings";
 import { z } from "zod";
 import type {
   AppUpdateBlockReason,
@@ -17,6 +12,10 @@ const UPSTREAM_REF = `${SOURCE_REMOTE}/${SOURCE_BRANCH}`;
 const FETCH_TIMEOUT_MS = 2 * 60 * 1000;
 const INCOMING_SUBJECT_LIMIT = 20;
 const BB_APP_PACKAGE_JSON_PATH = "packages/bb-app/package.json";
+
+const rootManifestSchema = z.object({
+  packageManager: z.string().regex(/\S/u).optional(),
+});
 
 const packageJsonSchema = z
   .object({ version: z.string().min(1) })
@@ -107,6 +106,37 @@ export async function readSourceRevision(
 
 function blocked(reason: AppUpdateBlockReason, message: string) {
   return { message, reason };
+}
+
+async function readRootManifest(args: SourceGitArgs, commit: string) {
+  const raw = await readSourceFileAt({ ...args, commit, path: "package.json" });
+  if (raw === null) return null;
+  try {
+    return rootManifestSchema.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+async function readPackageManagerBlock(
+  args: SourceGitArgs & { running: string },
+  upstream: string,
+): Promise<SourceUpdateCheck["blocked"]> {
+  const [running, incoming] = await Promise.all([
+    readRootManifest(args, args.running),
+    readRootManifest(args, upstream),
+  ]);
+  if (running === null || incoming === null) {
+    return blocked(
+      "package-manager",
+      "Could not verify the packageManager pin in the root package.json. Check both revisions and update the checkout manually.",
+    );
+  }
+  if (running.packageManager === incoming.packageManager) return null;
+  return blocked(
+    "package-manager",
+    "The packageManager pin in the root package.json changed. Update the checkout manually with Git, reinstall dependencies, then restart bb.",
+  );
 }
 
 async function readLocalBlock(
@@ -217,7 +247,7 @@ export async function inspectSourceCheckout(
             "diverged",
             `Local ${SOURCE_BRANCH} has ${String(ahead)} commit${ahead === 1 ? "" : "s"} that ${UPSTREAM_REF} does not. Push or reset them to update from the app.`,
           )
-        : null),
+        : await readPackageManagerBlock(args, upstream)),
     current,
     incoming: {
       behindSince: new Date(
@@ -229,101 +259,6 @@ export async function inspectSourceCheckout(
       version: await readVersionAt({ ...args, commit: upstream }),
     },
   };
-}
-
-export function resolveSourcePackageManager(repoRoot: string) {
-  const env = hostToolchain.environment(process.env);
-  delete env.NODE_ENV;
-  if (process.platform === "win32") {
-    for (const key of Object.keys(env)) {
-      if (key.toUpperCase() === "NODE_ENV") delete env[key];
-      if (key !== "npm_execpath" && key.toLowerCase() === "npm_execpath") {
-        env.npm_execpath ??= env[key];
-        delete env[key];
-      }
-    }
-  }
-  if (env.PATH) {
-    env.PATH = env.PATH.split(delimiter)
-      .map((entry) => {
-        const dir =
-          process.platform === "win32"
-            ? entry.replace(/^"(.*)"$/u, "$1")
-            : entry;
-        return isAbsolute(dir) ? dir : resolve(repoRoot, dir);
-      })
-      .join(delimiter);
-  }
-  const execPath = toOptionalString(env.npm_execpath);
-  const pnpm = execPath?.toLowerCase().includes("pnpm") ? execPath : "pnpm";
-  const script = /\.[cm]?js$/iu.test(pnpm);
-  const file = script
-    ? resolve(repoRoot, pnpm)
-    : hostToolchain.resolve(pnpm, { cwd: repoRoot, env });
-  if (file === null) throw new Error(`Could not find ${pnpm} on PATH.`);
-  if (execPath === pnpm) env.npm_execpath = file;
-  return script
-    ? { args: [file], command: process.execPath, env }
-    : { args: [], command: file, env };
-}
-
-const manifestSchema = z.object({ packageManager: z.string().optional() });
-
-async function readPackageManager(args: SourceGitArgs, commit: string) {
-  const raw = await git(args, ["show", `${commit}:package.json`]);
-  return manifestSchema.parse(JSON.parse(raw)).packageManager;
-}
-
-export async function checkSourcePackageManager(
-  args: SourceGitArgs & { from: string; to: string },
-): Promise<void> {
-  const pin = await readPackageManager(args, args.to);
-  if (
-    pin === undefined ||
-    pin === (await readPackageManager(args, args.from))
-  ) {
-    return;
-  }
-
-  const version =
-    /^pnpm@(\d+\.\d+\.\d+(?:-[\w.-]+)?)(?:\+sha\d+\.[a-f\d]+)?$/u.exec(
-      pin,
-    )?.[1];
-  if (version === undefined) {
-    throw new Error(
-      "Cannot verify the new package manager. Update this checkout manually.",
-    );
-  }
-
-  const cwd = await mkdtemp(join(tmpdir(), "bb-pnpm-check-"));
-  try {
-    await writeFile(
-      join(cwd, "package.json"),
-      JSON.stringify({ packageManager: pin }),
-    );
-    const manager = resolveSourcePackageManager(args.repoRoot);
-    const { stdout } = await execPortableFile(
-      manager.command,
-      [...manager.args, "--version"],
-      {
-        cwd,
-        env: manager.env,
-        maxBuffer: 64 * 1024,
-        timeout: 60_000,
-        signal: args.signal,
-      },
-    );
-    if (stdout.trim() !== version) {
-      throw new Error("The launcher did not switch to the requested version.");
-    }
-  } catch (error) {
-    throw new Error(
-      `This update requires ${pin}. Install it and restart bb before retrying. ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
-  } finally {
-    await rm(cwd, { recursive: true, force: true });
-  }
 }
 
 export async function fastForwardSource(

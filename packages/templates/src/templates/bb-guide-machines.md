@@ -247,8 +247,10 @@ update itself. Connected daemons follow the server version automatically.
 Targeting machines
 
 For source installs, `bb updates` shows the checkout commit and explains manual
-Git updates when no update shim is running. It does not compare that checkout
-with npm releases. Failed or unavailable release checks show “Latest unknown”;
+Git updates when no update shim is running. If the root `packageManager` pin
+changes, bb stays running. Update the checkout manually with Git, reinstall
+dependencies, then restart bb. Source checkouts are not compared with npm
+releases. Failed or unavailable release checks show “Latest unknown”;
 “Up to date” requires a successful check.
 
 Machine selectors accept either an exact machine ID or an unambiguous machine

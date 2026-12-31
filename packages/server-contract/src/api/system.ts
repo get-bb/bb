@@ -665,6 +665,7 @@ export const systemAppUpdateBlockedSchema = z.object({
     "not-on-main",
     "uncommitted-changes",
     "diverged",
+    "package-manager",
     "fetch-failed",
   ]),
 });

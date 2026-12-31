@@ -72,6 +72,7 @@ export async function createGitCheckout(
     await git(root, "init", "-q", "--bare", "-b", "main", origin);
     await git(root, "init", "-q", "-b", "main", upstream);
     await git(upstream, "remote", "add", "origin", origin);
+    writeRepoFile(upstream, "package.json", '{"packageManager":"pnpm@1.0.0"}');
     await commitVersion(upstream, "1.0.0", "Initial commit");
     await git(upstream, "push", "-q", "origin", "main");
     await git(root, "clone", "-q", origin, checkout);
