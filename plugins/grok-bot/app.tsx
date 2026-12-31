@@ -263,10 +263,10 @@ export function BbAccess() {
       ) : (
         <p>
           {waiting
-            ? "Finish approving on your bb account page. Approval gives Grok Bot full control of bb, including terminals on all your machines."
+            ? "Finish approving on your bb account page. Every bot on your account can then run anything in bb without asking, including terminals on all your machines."
             : data === "on"
-              ? "This covers every bot on your account. bb set Grok Bot to ask you first, but it may not ask before every command. You can change that in Grok Bot."
-              : "Turns on bb connect and the MCP server, then adds bb to Grok Bot. This covers every bot on your account and gives full control of bb, including terminals on all your machines. Grok Bot is set to ask you first, but it may not ask before every command."}
+              ? "Every bot on your account can run anything here, including terminals on all your machines. bb was added as Always allow, so they don’t ask first. You can change that in Grok Bot."
+              : "Turns on bb connect and the MCP server, then adds bb to Grok Bot. This covers every bot on your account and gives full control of bb, including terminals on all your machines. bb is set to Always allow, so your bots won’t ask first. You can change that in Grok Bot."}
         </p>
       )}
       <div className="grok-bot-buttons">

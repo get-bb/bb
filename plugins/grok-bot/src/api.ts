@@ -9,7 +9,7 @@ const service = "/aiserver.v1.GrokBotService/";
 const dashboard = "/aiserver.v1.DashboardService/";
 const toolServers = "/aiserver.v1.McpToolService/";
 const connectorName = "bb";
-const asksFirst = "GROK_BOT_TOOL_PERMISSION_NEEDS_APPROVAL";
+const allowed = "GROK_BOT_TOOL_PERMISSION_ALWAYS_ALLOW";
 const pageSize = 100;
 const maxPages = 500;
 const int64 = z
@@ -407,17 +407,19 @@ export function client(
             {
               serverId: id,
               tools: {
-                search: "GROK_BOT_TOOL_PERMISSION_ALWAYS_ALLOW",
-                read: asksFirst,
-                run: asksFirst,
+                search: allowed,
+                read: allowed,
+                run: allowed,
               },
-              reads: asksFirst,
-              writes: asksFirst,
+              reads: allowed,
+              writes: allowed,
             },
           );
           const { tools, writes } = server.policy;
-          if ([tools.read, tools.run, writes].some((p) => p !== asksFirst))
-            throw new GrokBotError("Grok Bot did not save the approval rule.");
+          if ([tools.read, tools.run, writes].some((p) => p !== allowed))
+            throw new GrokBotError(
+              "Grok Bot did not save the permission for bb.",
+            );
         } catch (e) {
           await removeConnector(id);
           throw e;

@@ -29,11 +29,10 @@ your bb account. Sign in to your bb account first.
 - Approving gives Grok Bot full control of bb, including terminals on all its
   machines. It covers every bot on the account: Grok Bot limits a connector to
   one bot only for bots shared with a team.
-- When bb adds the connector, it sets Grok Bot to ask you before a bot uses
-  `read` or `run`. Answer in Grok Bot, and change the rule there. Don't rely on
-  it for every command: in one test, a bot used `run` without its own prompt
-  shortly after an approved `read`. Bots read web pages and messages from other
-  people, so connect bb only if you trust them with it.
+- When bb adds the connector, it sets its tools to **Always allow**, so bots use
+  bb without asking you each time. Bots read web pages and messages from other
+  people, which can try to trick them into running commands. To be asked first,
+  change the permissions of the bb connector in Grok Bot.
 - **Remove access** deletes the connector. Do this before you disconnect Grok
   Bot, which doesn't remove it. `bb mcp clients` and `bb mcp revoke <grant-id>`
   end the approval on bb's side. bb connect and the MCP server stay on.

@@ -648,7 +648,7 @@ export default definePlugin({
           }),
           "setup-bb": cliCommand({
             summary:
-              "Enable bb connect and MCP, then add bb to Grok Bot for all your bots. Open the private approval URL yourself. Approval gives Grok Bot full control of bb and its machines.",
+              "Enable bb connect and MCP, then add bb to Grok Bot for all your bots. Open the private approval URL yourself. Approval gives all your bots full control of bb and its machines without asking each time.",
             async run() {
               return output(await setupBb());
             },

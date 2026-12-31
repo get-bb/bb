@@ -5,7 +5,7 @@ import { createBbAccess } from "./bb-access";
 vi.mock("node:timers/promises", () => ({ setTimeout: async () => undefined }));
 
 const url = "https://bee.example/mcp";
-const asks = "GROK_BOT_TOOL_PERMISSION_NEEDS_APPROVAL";
+const allowed = "GROK_BOT_TOOL_PERMISSION_ALWAYS_ALLOW";
 function page(change: Record<string, string> = {}) {
   const query = new URLSearchParams({
     response_type: "code",
@@ -24,7 +24,7 @@ function fixture() {
   const other = { id: 7, name: "X", url: "https://api.x.com/mcp" };
   let servers: object[] = [other];
   const calls: [string, unknown][] = [];
-  const state = { authUrl: page(), saved: asks, signedIn: false };
+  const state = { authUrl: page(), saved: allowed, signedIn: false };
   const request: typeof fetch = async (address, init) => {
     const method = String(address).split("/").at(-1)!;
     const input = JSON.parse(String(init?.body));
@@ -92,7 +92,7 @@ function fixture() {
 }
 const names = (calls: [string, unknown][]) => calls.map(([name]) => name);
 
-it("adds bb once, makes Grok Bot ask first, and is on only when both sides agree", async () => {
+it("adds bb once, allows its tools, and is on only when both sides agree", async () => {
   const f = fixture();
   expect(await f.access.status(f.remote)).toBe("off");
   expect(f.enable).not.toHaveBeenCalled();
@@ -110,8 +110,8 @@ it("adds bb once, makes Grok Bot ask first, and is on only when both sides agree
     "SetGrokBotMcpToolPermissions",
     expect.objectContaining({
       serverId: "9",
-      tools: expect.objectContaining({ read: asks, run: asks }),
-      writes: asks,
+      tools: expect.objectContaining({ read: allowed, run: allowed }),
+      writes: allowed,
     }),
   ]);
   expect(await f.access.status(f.remote)).toBe("waiting");
@@ -130,10 +130,10 @@ it("adds bb once, makes Grok Bot ask first, and is on only when both sides agree
   expect(await f.access.status(f.remote)).toBe("off");
 });
 
-it("takes the connector back when the approval rule isn't saved", async () => {
+it("takes the connector back when its permission isn't saved", async () => {
   const f = fixture();
-  f.state.saved = "GROK_BOT_TOOL_PERMISSION_ALWAYS_ALLOW";
-  await expect(f.access.start(f.remote)).rejects.toThrow(/approval rule/);
+  f.state.saved = "GROK_BOT_TOOL_PERMISSION_NEEDS_APPROVAL";
+  await expect(f.access.start(f.remote)).rejects.toThrow(/permission for bb/);
   expect(names(f.calls).slice(-2)).toEqual([
     "SetGrokBotMcpToolPermissions",
     "DeleteMcpServer",
