@@ -54,9 +54,16 @@ For manual setup, check ChatGPT Plugins for the matching server first; if
 missing, choose **+ → Add custom MCP server**, name it bb, paste the server
 URL from Info and choose OAuth. See the mcp skill to revoke access.
 
+## Message a linked Dot
+
+Use `bb dots links` to find the thread ID, then message it like any other
+thread: `bb thread tell <thread> 'message'`. ChatGPT receives the visible
+text under the owner's account with the sending thread ID. Replies appear
+in the Dot thread, not automatically in yours.
+
 ## Pause or resume
 
-Only direct owner text is sent. Keep the thread private: sharing
-exposes imported history even though sync stops. Archive to pause, restore to
+Keep the thread private: sharing exposes imported history even though sync
+stops. Archive to pause, restore to
 resume, or turn the experiment off for all Dots. Disconnect removes the login,
 not the history. Deleting a thread does not delete a ChatGPT conversation.

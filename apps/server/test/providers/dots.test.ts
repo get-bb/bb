@@ -1,3 +1,5 @@
+import { sendMessageResponseSchema } from "@bb/server-contract";
+import { seedThreadFixture } from "../helpers/seed.js";
 import { listen } from "../helpers/bb-harness.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -36,7 +38,10 @@ it("links a Dot only through the experiment and syncs both sides without sending
     created_at: "2026-01-01T12:00:00Z",
     content: { text },
     reactions:
-      text === "oldQuestion" || text === "otherDevice" || text === "local"
+      text === "oldQuestion" ||
+      text === "otherDevice" ||
+      text === "local" ||
+      text === "fromAgent"
         ? { member: "😎" }
         : text === "nextReply"
           ? { me: "❤️" }
@@ -92,7 +97,7 @@ it("links a Dot only through the experiment and syncs both sides without sending
         if (attempts.length === 1) return new Response(null, { status: 503 });
         posts.push(body.content.text);
         return Response.json({
-          ...message("local", true),
+          ...message(posts.length === 1 ? "local" : "fromAgent", true),
           request_id: body.request_id,
         });
       }
@@ -121,6 +126,15 @@ it("links a Dot only through the experiment and syncs both sides without sending
             },
           ],
         });
+      if (url.searchParams.get("after") === "whileAway")
+        return Response.json({
+          items:
+            posts.length === 2
+              ? [message("fromAgent", true), message("agentReply")]
+              : [],
+        });
+      if (url.searchParams.get("after") === "agentReply")
+        return Response.json({ items: [] });
       if (url.searchParams.get("after") === "laterReply")
         return Response.json({ items: resumed ? [message("whileAway")] : [] });
       if (url.searchParams.has("after"))
@@ -356,6 +370,41 @@ it("links a Dot only through the experiment and syncs both sides without sending
       harness.pluginService.list().find((p) => p.id === "connect")?.enabled,
     ).toBe(true);
     expect(posts).toEqual(["fromBB"]);
+
+    const { thread: agent } = seedThreadFixture(harness);
+    const response = await harness.app.request(
+      `/api/v1/threads/${threadId}/send`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-bb-cli": "1",
+          "x-bb-caller-thread": agent.id,
+          "x-bb-caller-thread-token": harness.deps.threadTokens.issue(agent.id),
+        },
+        body: JSON.stringify({
+          mode: "steer-if-supported",
+          senderThreadId: agent.id,
+          input: [
+            { type: "text", text: "Build passed" },
+            { type: "text", text: "private context", visibility: "agent-only" },
+          ],
+        }),
+      },
+    );
+    expect(response.status).toBe(200);
+    const sent = sendMessageResponseSchema.parse(await response.json());
+    if (sent.delivery !== "sent" || sent.messageSequence === null)
+      throw new Error("Expected an agent message in the Dot thread");
+    await waitForStatus(harness, threadId, "idle");
+    expect(posts).toEqual([
+      "fromBB",
+      `[bb message from thread:${agent.id}]\n\nBuild passed`,
+    ]);
+    await waitForTimeline(harness, threadId, "agentReply", 9000);
+    expect(await call("reactions", threadId)).toMatchObject({
+      [sent.messageSequence]: ["😎"],
+    });
   } finally {
     vi.restoreAllMocks();
     await stop();

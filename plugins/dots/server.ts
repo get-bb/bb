@@ -430,9 +430,10 @@ export default definePlugin({
               const original = requests.get(e.data.retryOfRequestId);
               if (original) requests.set(e.data.requestId, original);
             } else if (
-              e.data.initiator === "user" &&
-              !e.data.originPluginId &&
-              !e.data.senderThreadId
+              e.data.input.some(
+                (part) =>
+                  part.type === "text" && part.visibility !== "agent-only",
+              )
             )
               requests.set(e.data.requestId, e.seq);
           } else if (
@@ -525,7 +526,7 @@ export default definePlugin({
       recent,
       activity,
     });
-    async function original(p: ServerBridgeTurnStartParams, owner: string) {
+    async function original(p: ServerBridgeTurnStartParams) {
       const events = await ctx.threads.events.list(p.threadId, {
         types: ["client/turn/requested", "turn/input/accepted"],
         order: "desc",
@@ -548,10 +549,7 @@ export default definePlugin({
         );
         if (
           first?.type !== "client/turn/requested" ||
-          first.data.retryOfRequestId ||
-          input.senderUserId !== owner ||
-          input.senderThreadId ||
-          input.originPluginId
+          first.data.retryOfRequestId
         )
           throw new DotsError(
             "Cannot verify the original message. Send a new message.",
@@ -595,17 +593,6 @@ export default definePlugin({
         input.input[0].visibility === "agent-only"
       )
         return null;
-      if (
-        input.source !== "tell" ||
-        input.initiator !== "user" ||
-        input.senderUserId !== owner ||
-        input.senderThreadId ||
-        input.originPluginId ||
-        (input.systemMessageKind && input.systemMessageKind !== "unlabeled")
-      )
-        throw new DotsError(
-          "Only direct messages from the owner can be sent to a Dot.",
-        );
       const text = input.input
         .map((part) => {
           if (part.type !== "text")

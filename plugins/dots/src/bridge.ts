@@ -13,7 +13,6 @@ export type Dependencies = {
   access: (thread: string) => Promise<Access>;
   original: (
     p: ServerBridgeTurnStartParams,
-    owner: string,
   ) => Promise<{ text: string; request: string } | null>;
   api: (signal: AbortSignal) => Promise<Api>;
   claim: (thread: string, owner: string) => Promise<void>;
@@ -208,7 +207,7 @@ export function createBridge(host: ServerBridgeHost, deps: Dependencies) {
           const b = saved?.binding;
           if (!b) throw new DotsError("No Dot is linked.");
           match(b, p.options.model, p.providerThreadId);
-          const source = await deps.original(p, owner);
+          const source = await deps.original(p);
           function accepted() {
             host.emit(thread, [
               { kind: "input.accepted", clientRequestId: p.clientRequestId },

@@ -104,10 +104,12 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   (**not encrypted**, 0600 on POSIX; on Windows, protect the data directory with account permissions). Disconnect cancels the local
   sign-in, stops requests, and removes this file. It does not revoke a grant at
   OpenAI, clear backups, or erase messages already saved in bb threads.
-- Text sync: only direct owner messages are forwarded, not instructions,
-  hidden prompts, tool calls or agent messages. Input acceptance means the
-  service acknowledged delivery. Replies arrive as independent turns. Stopping
-  a request cannot recall a delivered message or cancel a Dot's remote work.
+- Text sync: bb forwards visible text from the private thread to ChatGPT
+  under the owner's account. Agents can use `bb thread tell <thread> 'message'`
+  as usual. The Dot sees the `[bb message from thread:…]` label and replies
+  in the Dot thread, not in the sending agent's thread. Input acceptance means
+  the service acknowledged delivery. Stopping a request cannot recall a
+  delivered message or cancel a Dot's remote work.
 - On first link, bb pages back through all available room messages and
   imports both participants' text chronologically. Native timestamps reflect
   import time. Info shows the latest 20 messages with their original times.
