@@ -391,6 +391,10 @@ const DEFAULT_SERVICE_RESTART_BASE_MS = 1_000;
 const SERVICE_RESTART_MAX_MS = 60_000;
 const SERVICE_HEALTHY_RESET_MS = 5 * 60_000;
 
+const STARTUP_PREPARATION_LIMIT = 4;
+
+type PreparedPlugin = (attempt: PluginLoadAttempt) => Promise<string | null>;
+
 interface PluginLoadAttempt {
   readonly signal: AbortSignal;
   prepare<T>(work: () => Promise<T>): Promise<T>;
@@ -1810,7 +1814,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     work.then(settle, settle);
   }
 
-  function startLoadAttempt(pluginId: string): PluginLoadAttempt {
+  function startLoadAttempt(
+    pluginId: string,
+    budgetMs: number,
+  ): PluginLoadAttempt {
     const controller = new AbortController();
     loadAttempts.set(pluginId, controller);
     if ((abandonedLoadWork.get(pluginId)?.size ?? 0) > 0) {
@@ -1822,7 +1829,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           `load timed out after ${preparationTimeoutMs}ms reading or building the plugin's files`,
         ),
       );
-    }, preparationTimeoutMs);
+    }, budgetMs);
     deadline.unref();
     return {
       signal: controller.signal,
@@ -1863,7 +1870,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   async function populateIdentity(
     row: InstalledPluginRow,
     attempt: PluginLoadAttempt,
-  ): Promise<void> {
+  ) {
     try {
       const manifest = await attempt.prepare(() =>
         readPluginManifest(row.rootDir),
@@ -1871,9 +1878,12 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       const assets = await attempt.prepare(() =>
         loadPluginBrandingAssets(row.id, manifest),
       );
-      identities.set(row.id, { manifest, brandingAssets: assets });
+      const identity = { manifest, brandingAssets: assets };
+      identities.set(row.id, identity);
+      return identity;
     } catch {
       if (!attempt.signal.aborted) identities.delete(row.id);
+      return null;
     }
   }
 
@@ -2172,9 +2182,20 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   }
 
   async function loadOne(row: InstalledPluginRow): Promise<string | null> {
-    const attempt = startLoadAttempt(row.id);
+    return withLoadAttempt(row, async (attempt) => {
+      const prepared = await prepareOne(row, attempt);
+      return typeof prepared === "function" ? prepared(attempt) : prepared;
+    });
+  }
+
+  async function withLoadAttempt<T>(
+    row: InstalledPluginRow,
+    work: (attempt: PluginLoadAttempt) => Promise<T>,
+    budgetMs = preparationTimeoutMs,
+  ): Promise<T | string> {
+    const attempt = startLoadAttempt(row.id, budgetMs);
     try {
-      return await loadOneAttempt(row, attempt);
+      return await work(attempt);
     } catch (error) {
       if (!attempt.signal.aborted || error !== attempt.signal.reason) {
         throw error;
@@ -2443,10 +2464,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     return plugin;
   }
 
-  async function loadOneAttempt(
+  async function prepareOne(
     row: InstalledPluginRow,
     attempt: PluginLoadAttempt,
-  ): Promise<string | null> {
+  ): Promise<PreparedPlugin | string | null> {
     const held = await heldDetail(row);
     if (held !== null) {
       await disposeOne(row.id);
@@ -2464,7 +2485,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       return null;
     }
     if (row.enabled && !loaded.has(row.id)) setStatus(row.id, "starting");
-    await populateIdentity(row, attempt);
+    const identity = await populateIdentity(row, attempt);
     if (!row.enabled) {
       setStatus(row.id, "disabled");
       return null;
@@ -2495,7 +2516,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     }
     let manifest: PluginManifest;
     try {
-      manifest = await attempt.prepare(() => readPluginManifest(row.rootDir));
+      manifest =
+        identity?.manifest ??
+        (await attempt.prepare(() => readPluginManifest(row.rootDir)));
     } catch (error) {
       return failPreparation(
         "error",
@@ -2532,9 +2555,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         return failPreparation("error", hostArtifactProblem);
       }
     }
-    const brandingAssetCandidate = await attempt.prepare(() =>
-      loadPluginBrandingAssets(row.id, manifest),
-    );
+    const brandingAssetCandidate =
+      identity?.brandingAssets ??
+      (await attempt.prepare(() => loadPluginBrandingAssets(row.id, manifest)));
     const rollbackGenerations: Array<() => void> = [];
     const candidateModuleRootUrls = new Set<string>();
     function create(preview = true) {
@@ -2547,67 +2570,75 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         preview,
       );
     }
-    let entry: unknown;
+    let serverEntry: ResolvedServerEntry;
     try {
-      const serverEntry = await attempt.prepare(() =>
+      serverEntry = await attempt.prepare(() =>
         resolveServerEntry(row, manifest),
       );
-      if (row.sourceKind === "path" || row.sourceKind === "builtin") {
-        const mutation = setMutableRootVersion(
-          row.rootDir,
-          serverEntry.loader === "esm"
-            ? `esm:${serverEntry.digest}`
-            : `${serverEntry.loader}:${serverEntry.digest}:${nextMutableRootEpoch}`,
-        );
-        rollbackGenerations.push(mutation.rollback);
-        candidateModuleRootUrls.add(mutation.rootUrl);
-      }
-      if (usesServerZodRuntime(row.sourceKind, serverEntry.path)) {
-        builtinZodParentUrls.add(pathToFileURL(serverEntry.path).href);
-      }
-      let mod: { default?: unknown };
-      if (serverEntry.loader === "cjs") {
-        const filename = runtimeRequire.resolve(serverEntry.path);
-        pluginCodeLocations.set(filename, row.id);
-        try {
-          const exported: unknown = pluginCodeContext.run(row.id, () =>
-            runtimeRequire(filename),
-          );
-          mod =
-            typeof exported === "function"
-              ? { default: exported }
-              : (exported as { default?: unknown });
-        } finally {
-          const entry = runtimeRequire.cache[filename];
-          if (entry !== undefined) detachCommonJsModule(entry);
-          delete runtimeRequire.cache[filename];
-        }
-      } else {
-        const mutation = setMutableRootVersion(
-          dirname(serverEntry.path),
-          `esm:${serverEntry.digest}`,
-        );
-        rollbackGenerations.push(mutation.rollback);
-        candidateModuleRootUrls.add(mutation.rootUrl);
-        pluginCodeLocations.set(mutation.rootUrl, row.id);
-        mod = (await attempt.prepare(() =>
-          pluginCodeContext.run(
-            row.id,
-            () => import(pathToFileURL(serverEntry.path).href),
-          ),
-        )) as {
-          default?: unknown;
-        };
-      }
-      attempt.endPreparation();
-      entry = mod.default;
     } catch (error) {
       return rejectCandidate(error);
     }
-    if (typeof entry !== "function" || contexts.has(row.id)) {
-      return contexts.transition(() => activate(entry));
-    }
-    return activate(entry);
+
+    return async (importAttempt) => {
+      let entry: unknown;
+      try {
+        if (row.sourceKind === "path" || row.sourceKind === "builtin") {
+          const mutation = setMutableRootVersion(
+            row.rootDir,
+            serverEntry.loader === "esm"
+              ? `esm:${serverEntry.digest}`
+              : `${serverEntry.loader}:${serverEntry.digest}:${nextMutableRootEpoch}`,
+          );
+          rollbackGenerations.push(mutation.rollback);
+          candidateModuleRootUrls.add(mutation.rootUrl);
+        }
+        if (usesServerZodRuntime(row.sourceKind, serverEntry.path)) {
+          builtinZodParentUrls.add(pathToFileURL(serverEntry.path).href);
+        }
+        let mod: { default?: unknown };
+        if (serverEntry.loader === "cjs") {
+          const filename = runtimeRequire.resolve(serverEntry.path);
+          pluginCodeLocations.set(filename, row.id);
+          try {
+            const exported: unknown = pluginCodeContext.run(row.id, () =>
+              runtimeRequire(filename),
+            );
+            mod =
+              typeof exported === "function"
+                ? { default: exported }
+                : (exported as { default?: unknown });
+          } finally {
+            const entry = runtimeRequire.cache[filename];
+            if (entry !== undefined) detachCommonJsModule(entry);
+            delete runtimeRequire.cache[filename];
+          }
+        } else {
+          const mutation = setMutableRootVersion(
+            dirname(serverEntry.path),
+            `esm:${serverEntry.digest}`,
+          );
+          rollbackGenerations.push(mutation.rollback);
+          candidateModuleRootUrls.add(mutation.rootUrl);
+          pluginCodeLocations.set(mutation.rootUrl, row.id);
+          mod = (await importAttempt.prepare(() =>
+            pluginCodeContext.run(
+              row.id,
+              () => import(pathToFileURL(serverEntry.path).href),
+            ),
+          )) as {
+            default?: unknown;
+          };
+        }
+        importAttempt.endPreparation();
+        entry = mod.default;
+      } catch (error) {
+        return rejectCandidate(error);
+      }
+      if (typeof entry !== "function" || contexts.has(row.id)) {
+        return contexts.transition(() => activate(entry));
+      }
+      return activate(entry);
+    };
 
     async function rejectCandidate(error: unknown) {
       for (const rollback of rollbackGenerations.reverse()) rollback();
@@ -2992,6 +3023,44 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     }
   }
 
+  async function prepareStartup(id: string) {
+    return withLifecycleLock(id, async () => {
+      const row = getInstalledPlugin(deps.db, id);
+      if (!row || loaded.has(id)) return;
+      const started = performance.now();
+      const prepared = await withLoadAttempt(row, (attempt) =>
+        prepareOne(row, attempt),
+      );
+      if (typeof prepared !== "function") return;
+      const remaining = Math.max(
+        1,
+        preparationTimeoutMs - (performance.now() - started),
+      );
+      const identity = identities.get(id);
+
+      return () =>
+        withLifecycleLock(id, async () => {
+          const current = getInstalledPlugin(deps.db, id);
+          if (
+            !current?.enabled ||
+            loaded.has(id) ||
+            shuttingDown ||
+            isSuppressedBySafeMode(current) ||
+            identities.get(id) !== identity
+          )
+            return;
+          if (
+            current.updatedAt !== row.updatedAt ||
+            current.rootDir !== row.rootDir
+          ) {
+            await loadOne(current);
+            return;
+          }
+          await withLoadAttempt(current, prepared, remaining);
+        });
+    });
+  }
+
   async function loadAll(): Promise<void> {
     shuttingDown = false;
     const ids = listInstalledPlugins(deps.db)
@@ -2999,12 +3068,24 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       .sort((a, b) => a.localeCompare(b));
     await withServerBridgesHeld(async () => {
       await contexts.start(async () => {
-        for (const id of ids) {
-          if (loaded.has(id)) continue;
-          await withLifecycleLock(id, async () => {
-            const row = getInstalledPlugin(deps.db, id);
-            if (row && !loaded.has(id)) await loadOne(row);
-          });
+        const pending: ReturnType<typeof prepareStartup>[] = [];
+        async function activateNext() {
+          const finish = await pending.shift();
+          await finish?.();
+        }
+        try {
+          for (const id of ids) {
+            if (pending.length === STARTUP_PREPARATION_LIMIT)
+              await activateNext();
+            pending.push(
+              prepareStartup(id).catch(
+                (error: unknown) => () => Promise.reject(error),
+              ),
+            );
+          }
+          while (pending.length) await activateNext();
+        } finally {
+          await Promise.allSettled(pending);
         }
       });
       while (waking.size) await Promise.all(waking.values());
