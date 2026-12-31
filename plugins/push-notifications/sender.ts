@@ -1,4 +1,4 @@
-import type { Client, Server, Storage, Threads } from "@get-bb/plugin";
+import type { Client, Server, Threads } from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
 import { randomUUID } from "node:crypto";
 import { EnvHttpProxyAgent, fetch as undiciFetch } from "undici";
@@ -21,6 +21,7 @@ import {
   type PushNotificationKind,
 } from "./preferences.js";
 import type { Presence } from "./presence.js";
+import type { KeyValues } from "./scoped.js";
 import type { PushSubscriptionStore } from "./subscriptions.js";
 
 type ThreadsClient = Client<typeof Threads>;
@@ -236,8 +237,10 @@ export interface PushSender {
 export interface CreatePushSenderArgs {
   notify(message: ClientNotification): Promise<void>;
   dismiss(message: ClientNotificationDismissal): Promise<void>;
-  threads: ThreadsClient;
-  storage: Client<typeof Storage>;
+  threads: Pick<ThreadsClient, "get"> & {
+    interactions: Pick<ThreadsClient["interactions"], "list">;
+  };
+  storage: KeyValues;
   logger: ServerContext["log"];
   server: Client<typeof Server>;
   subscriptions: PushSubscriptionStore;

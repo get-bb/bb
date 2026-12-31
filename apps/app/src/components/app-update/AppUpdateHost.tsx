@@ -3,6 +3,7 @@ import type { SystemAppUpdateResult } from "@bb/server-contract";
 import { appToast } from "@/components/ui/app-toast";
 import { useAcknowledgeAppUpdate } from "@/hooks/mutations/app-update-mutations";
 import { useAppUpdateStatus } from "@/hooks/queries/app-update-queries";
+import { useIsMember } from "@/lib/membership";
 import { defineSplit } from "@/lib/define-split";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import {
@@ -77,7 +78,8 @@ export function AppUpdateHost({
     subscribeAppUpdateResultDetails,
     getAppUpdateResultDetailsSnapshot,
   );
-  const pendingResult = pendingAppUpdateResult(status.data);
+  const isMember = useIsMember();
+  const pendingResult = isMember ? null : pendingAppUpdateResult(status.data);
   const restart = restartingActivity(status.data);
   const revision =
     status.data === undefined ? null : appUpdateRevisionKey(status.data);

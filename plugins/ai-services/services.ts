@@ -6,8 +6,7 @@ import {
   type AiTextTask,
 } from "@bb/domain";
 import { renderTemplate } from "@bb/templates";
-import type { Client } from "@get-bb/plugin";
-import type { AiServices } from "@get-bb/plugin/experimental";
+import type { Client, AiServices } from "@get-bb/plugin";
 import { HttpError } from "@get-bb/plugin/server";
 import {
   aiServiceKey,

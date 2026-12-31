@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
-import { Navigate } from "@get-bb/plugin";
+import { Ui, Navigate } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -271,7 +270,7 @@ export function SignInRow({
                       : signIn === null
                         ? `Sign in to ${connection.name}`
                         : "Sign in again"}
-                  <Icon name="ExternalLink" className="size-3.5" />
+                  <Ui.Icon name="ExternalLink" className="size-3.5" />
                 </Button>
               ) : null}
               {canChange && choice === null ? (
@@ -356,7 +355,7 @@ export function SignInRow({
                 : signIn === null
                   ? `Sign in to ${connection.name}`
                   : "Sign in again"}
-              <Icon name="ExternalLink" className="size-3.5" />
+              <Ui.Icon name="ExternalLink" className="size-3.5" />
             </Button>
             <Button
               type="button"
@@ -432,7 +431,7 @@ export function SignInRow({
           className="mt-2 pl-[9.75rem]"
         >
           <CollapsibleTrigger className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Icon
+            <Ui.Icon
               name={ownApp ? "ChevronDown" : "ChevronRight"}
               className="size-3.5"
             />

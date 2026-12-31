@@ -7,7 +7,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
+import { installTestPluginRuntime } from "@get-bb/plugin/bb-only/testing/app";
 import { CompactViewportOverrideProvider } from "@/components/ui/hooks/use-compact-viewport";
 import {
   SidebarMore,

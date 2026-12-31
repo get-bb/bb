@@ -6,12 +6,16 @@ import {
   type ThreadEventTurnStatus,
   type ChildThreadOutcome,
 } from "@bb/domain";
-import { getThread, listActiveBackgroundTaskCountsByThreadIds } from "@bb/db";
+import {
+  afterCommit,
+  getThread,
+  listActiveBackgroundTaskCountsByThreadIds,
+} from "@bb/db";
 import { renderTemplate } from "@bb/templates";
 import { z } from "zod";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { requestQueuedMessageDispatchAt } from "./queued-message-dispatch.js";
-import { buildExecutionOptions } from "./thread-commands.js";
+import { resolveExistingThreadExecutionPlanSync } from "./thread-execution-plan.js";
 import { postCoalescedSystemNotice } from "./coalesced-system-notices.js";
 import {
   buildParentSystemInputFromTemplateSlot,
@@ -470,10 +474,10 @@ function mergeChildThreadTurnNotificationItem(
   );
 }
 
-async function queueChildThreadTurnNotificationBatchItem(
+export function queueChildThreadTurnNotificationBatchItem(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: QueueChildThreadTurnNotificationArgs,
-): Promise<void> {
+): void {
   const parentThread = getThread(deps.db, args.parentThreadId);
   if (
     !parentThread ||
@@ -492,11 +496,12 @@ async function queueChildThreadTurnNotificationBatchItem(
     ...(failureReason === null ? {} : { failureReason }),
     ...(args.interruption ? { interruption: args.interruption } : {}),
   };
-  const execution = await buildExecutionOptions(
-    deps,
-    {},
-    { threadId: parentThread.id },
-  );
+  const { resolvedExecution: execution } =
+    resolveExistingThreadExecutionPlanSync(deps, {
+      executionSource: "client/turn/requested",
+      input: {},
+      threadId: parentThread.id,
+    });
   const row = postCoalescedSystemNotice<ChildThreadTurnNotificationBatchItem[]>(
     deps,
     {
@@ -524,7 +529,8 @@ async function queueChildThreadTurnNotificationBatchItem(
     },
   );
   if (row !== null && row.state === "scheduled" && row.sendAt !== null) {
-    requestQueuedMessageDispatchAt(deps, row.sendAt);
+    const { sendAt } = row;
+    afterCommit(deps.db, () => requestQueuedMessageDispatchAt(deps, sendAt));
   }
 }
 
@@ -533,7 +539,7 @@ export async function queueChildThreadTurnNotificationBestEffort(
   args: QueueChildThreadTurnNotificationArgs,
 ): Promise<void> {
   try {
-    await queueChildThreadTurnNotificationBatchItem(deps, args);
+    queueChildThreadTurnNotificationBatchItem(deps, args);
   } catch (error) {
     deps.logger.error(
       {

@@ -1,9 +1,9 @@
+import { PluginEnabledSwitch } from "@/components/plugin/PluginEnabledSwitch";
 import {
   RESOURCE_GRID_PAGE_SIZE,
   ResourceInfiniteScrollSentinel,
   useResourceInfiniteItems,
 } from "@bb/shared-ui/resource-pagination";
-import { Switch } from "@bb/shared-ui/switch";
 import { usePluginEnabledMutation } from "@/components/plugin/usePluginEnabledMutation";
 import { PluginCatalogInstallControl } from "./PluginCatalogInstallControl";
 import type { PluginCatalogSearchEntry } from "@/hooks/queries/plugin-catalog-queries";
@@ -75,11 +75,12 @@ function PluginCatalogEnabledSwitch({
 }) {
   const { toggle, enabled } = usePluginEnabledMutation(plugin);
   return (
-    <Switch
-      checked={enabled}
-      disabled={toggle.isPending}
-      onCheckedChange={(next) => toggle.mutate(next)}
-      aria-label={`${enabled ? "Disable" : "Enable"} ${displayName}`}
+    <PluginEnabledSwitch
+      plugin={plugin}
+      enabled={enabled}
+      pending={toggle.isPending}
+      onChange={(next) => toggle.mutate(next)}
+      label={displayName}
     />
   );
 }

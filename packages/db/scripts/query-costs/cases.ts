@@ -3,6 +3,7 @@ import { registerCostGroup, type RegisteredCostGroup } from "./case.js";
 import { CREDENTIALS_ATTACHMENTS_COST_GROUP } from "./credentials-attachments-cases.js";
 import { EVENTS_COST_CASES } from "./events-cases.js";
 import { HOSTS_ENVIRONMENTS_COST_GROUP } from "./hosts-environments-cases.js";
+import { PEOPLE_COST_GROUP } from "./people-cases.js";
 import { PLUGINS_COST_GROUP } from "./plugins-cases.js";
 import {
   ACCOUNT_POOL_COST_GROUP,
@@ -35,6 +36,7 @@ const ALL_GROUPS: readonly RegisteredCostGroup[] = [
   CREDENTIALS_ATTACHMENTS_COST_GROUP,
   THREAD_FILES_COST_GROUP,
   ACCESS_CREDENTIALS_COST_GROUP,
+  PEOPLE_COST_GROUP,
 ];
 
 function selectedGroupNames(): ReadonlySet<string> | null {

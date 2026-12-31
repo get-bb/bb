@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -22,7 +22,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   tool: vi.fn((_name, _desc, _schema, handler) => handler),
 }));
 
-import { handleLine } from "../bridge.js";
+import { handleLine, providerBridge } from "../bridge.js";
 
 const deltaSchema = z.record(z.string(), z.unknown());
 
@@ -90,12 +90,29 @@ function createControlledQuery(): ControlledQuery {
 }
 
 let workspaceDir: string;
+let dataDir: string;
 let harness: ReturnType<typeof createBridgeJsonRpcTestHarness>;
 let activeQuery: ControlledQuery;
-const THREAD_ID = "thr_claude_mcp_sign_in_notice";
+let nextRequestId: number;
+let startedThreadIds: string[];
+
+const fullOptions = {
+  permissionMode: "full",
+  permissionScope: "full",
+  approvalReviewer: null,
+  permissionEscalation: null,
+};
 
 beforeEach(() => {
   workspaceDir = mkdtempSync(join(tmpdir(), "bb-claude-mcp-sign-in-notice-"));
+  dataDir = mkdtempSync(join(tmpdir(), "bb-claude-mcp-sign-in-data-"));
+  nextRequestId = 1;
+  startedThreadIds = [];
+  providerBridge.start?.({
+    pluginId: "provider-claude-code",
+    dataDir,
+    tempDir: workspaceDir,
+  });
   queryMock.mockReset();
   contextQueryMock.mockReset();
   contextQueryMock.mockImplementation(() => createControlledQuery());
@@ -116,16 +133,64 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  harness.sendRequest(999, "thread/stop", {
-    threadId: THREAD_ID,
-    providerThreadId: "claude-session-1",
-    intent: "release",
-    activeTurnId: null,
-  });
-  await harness.waitForResponse(999).catch(() => undefined);
+  for (const threadId of startedThreadIds) {
+    await request("thread/stop", {
+      threadId,
+      providerThreadId: "claude-session-1",
+      intent: "release",
+      activeTurnId: null,
+    }).catch(() => undefined);
+  }
   harness.restore();
   rmSync(workspaceDir, { recursive: true, force: true });
+  rmSync(dataDir, { recursive: true, force: true });
 });
+
+async function request(
+  method: string,
+  params: Parameters<typeof harness.sendRequest>[2],
+) {
+  const id = nextRequestId++;
+  harness.sendRequest(id, method, params);
+  return harness.waitForResponse(id);
+}
+
+async function startThread(
+  threadId: string,
+  mcpServers: { name: string; status: string; source: string }[],
+): Promise<string> {
+  if (startedThreadIds.length === 0) {
+    await request("initialize", {
+      protocolVersion: 1,
+      client: { name: "test", version: "1.0.0" },
+    });
+  }
+  startedThreadIds.push(threadId);
+  activeQuery = createControlledQuery();
+  const started = await request("thread/start", {
+    threadId,
+    cwd: workspaceDir,
+    instructionMode: "append",
+    options: fullOptions,
+  });
+  const { providerThreadId } = z
+    .object({ providerThreadId: z.string() })
+    .parse(started.result);
+  await request("turn/start", {
+    threadId,
+    providerThreadId,
+    clientRequestId: `creq_23456789a${"bcdefgh"[startedThreadIds.length]}`,
+    input: [{ type: "text", text: "hi" }],
+    options: fullOptions,
+  });
+  activeQuery.emit({
+    type: "system",
+    subtype: "init",
+    session_id: providerThreadId,
+    mcp_servers: mcpServers,
+  } as unknown as SDKMessage);
+  return providerThreadId;
+}
 
 function deltasSent() {
   return harness.messages.flatMap((message) =>
@@ -166,54 +231,18 @@ function mcpSignInWarnings() {
 }
 
 describe("Claude Code bridge MCP sign-in notice", () => {
-  it("warns once per non-claude.ai server that needs sign-in, including servers still pending at init", async () => {
-    harness.sendRequest(1, "initialize", {
-      protocolVersion: 1,
-      client: { name: "test", version: "1.0.0" },
-    });
-    await harness.waitForResponse(1);
-
-    harness.sendRequest(2, "thread/start", {
-      threadId: THREAD_ID,
-      cwd: workspaceDir,
-      instructionMode: "append",
-      options: {
-        permissionMode: "full",
-        permissionScope: "full",
-        approvalReviewer: null,
-        permissionEscalation: null,
-      },
-    });
-    const started = await harness.waitForResponse(2);
-    const { providerThreadId } = z
-      .object({ providerThreadId: z.string() })
-      .parse(started.result);
-
-    harness.sendRequest(3, "turn/start", {
-      threadId: THREAD_ID,
-      providerThreadId,
-      clientRequestId: "creq_23456789ab",
-      input: [{ type: "text", text: "hi" }],
-      options: {
-        permissionMode: "full",
-        permissionScope: "full",
-        approvalReviewer: null,
-        permissionEscalation: null,
-      },
-    });
-    await harness.waitForResponse(3);
-
-    activeQuery.emit({
-      type: "system",
-      subtype: "init",
-      session_id: providerThreadId,
-      mcp_servers: [
-        { name: "linear", status: "needs-auth", source: "user" },
-        { name: "notion", status: "pending", source: "project" },
-        { name: "claude-web", status: "needs-auth", source: "claudeai" },
-        { name: "broken", status: "failed", source: "user" },
-      ],
-    } as unknown as SDKMessage);
+  it("warns once per non-claude.ai server that connected in an earlier thread and needs sign-in, including servers still pending at init", async () => {
+    await startThread("thr_claude_mcp_signed_in", [
+      { name: "linear", status: "connected", source: "user" },
+      { name: "notion", status: "connected", source: "project" },
+      { name: "claude-web", status: "connected", source: "claudeai" },
+    ]);
+    const providerThreadId = await startThread("thr_claude_mcp_ended", [
+      { name: "linear", status: "needs-auth", source: "user" },
+      { name: "notion", status: "pending", source: "project" },
+      { name: "claude-web", status: "needs-auth", source: "claudeai" },
+      { name: "broken", status: "failed", source: "user" },
+    ]);
 
     await vi.waitFor(() => {
       expect(mcpSignInWarnings()).toEqual([
@@ -237,5 +266,23 @@ describe("Claude Code bridge MCP sign-in notice", () => {
       ]);
     });
     expect(activeQuery.mcpServerStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not warn about servers nobody signed in to", async () => {
+    await startThread("thr_claude_mcp_signed_in", [
+      { name: "linear", status: "connected", source: "user" },
+      { name: "plugin:design:slack", status: "needs-auth", source: "plugin" },
+    ]);
+    await startThread("thr_claude_mcp_ended", [
+      { name: "plugin:design:slack", status: "needs-auth", source: "plugin" },
+      { name: "plugin:design:figma", status: "needs-auth", source: "plugin" },
+      { name: "linear", status: "needs-auth", source: "user" },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(mcpSignInWarnings().map((delta) => delta.mcpSignIn)).toEqual([
+        { server: "linear" },
+      ]);
+    });
   });
 });

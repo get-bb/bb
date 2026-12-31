@@ -1,4 +1,4 @@
-import { experimental_selectedSkillMentions as selectedSkillMentions } from "@get-bb/plugin-sdk/provider-bridge";
+import { selectedSkillMentions } from "@get-bb/plugin/provider-bridge";
 import {
   jsonValueSchema,
   type BridgeMcpServer,
@@ -7,12 +7,13 @@ import {
   type ReasoningLevel,
   type RuntimePermissionPolicy,
   type ServiceTier,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import fs from "node:fs";
 import path from "node:path";
 import type { ReasoningEffort as CodexReasoningEffort } from "./generated/codex-app-server/schema/ReasoningEffort.js";
 import type { JsonValue } from "./generated/codex-app-server/schema/serde_json/JsonValue.js";
 import type { SandboxPolicy } from "./generated/codex-app-server/schema/v2/SandboxPolicy.js";
+import type { DynamicToolNamespaceTool } from "./generated/codex-app-server/schema/v2/DynamicToolNamespaceTool.js";
 import type { DynamicToolSpec } from "./generated/codex-app-server/schema/v2/DynamicToolSpec.js";
 import type { SandboxMode as CodexSandboxMode } from "./generated/codex-app-server/schema/v2/SandboxMode.js";
 import type { ThreadStartParams } from "./generated/codex-app-server/schema/v2/ThreadStartParams.js";
@@ -737,15 +738,51 @@ interface CodexDynamicToolInput {
   name: string;
   description: string;
   inputSchema: unknown;
+  alwaysListed?: true;
+}
+
+const DEFERRED_TOOLS_NAMESPACE = "bb_plugins";
+const CODEX_NAMESPACE_HINT_MAX_CHARS = 250;
+
+function deferredToolsDescription(names: readonly string[]): string {
+  for (let shown = names.length; shown > 0; shown -= 1) {
+    const rest = names.length - shown;
+    const description = `Tools that bb's plugins add: ${names.slice(0, shown).join(", ")}${rest === 0 ? "" : ` and ${rest} more`}.`;
+    if (description.length <= CODEX_NAMESPACE_HINT_MAX_CHARS) {
+      return description;
+    }
+  }
+  return "Tools that bb's plugins add.";
 }
 
 export function toCodexDynamicTools(
   dynamicTools: readonly CodexDynamicToolInput[] | undefined,
+  defer: boolean,
 ): DynamicToolSpec[] | undefined {
-  return dynamicTools?.map((tool) => ({
-    type: "function",
-    name: tool.name,
-    description: tool.description,
-    inputSchema: jsonValueSchema.parse(tool.inputSchema),
-  }));
+  if (dynamicTools === undefined) return undefined;
+  const listed: DynamicToolSpec[] = [];
+  const deferred: DynamicToolNamespaceTool[] = [];
+  for (const tool of dynamicTools) {
+    const spec = {
+      type: "function" as const,
+      name: tool.name,
+      description: tool.description,
+      inputSchema: jsonValueSchema.parse(tool.inputSchema),
+    };
+    if (defer && tool.alwaysListed !== true) {
+      deferred.push({ ...spec, deferLoading: true });
+    } else {
+      listed.push(spec);
+    }
+  }
+  if (deferred.length === 0) return listed;
+  return [
+    ...listed,
+    {
+      type: "namespace",
+      name: DEFERRED_TOOLS_NAMESPACE,
+      description: deferredToolsDescription(deferred.map((tool) => tool.name)),
+      tools: deferred,
+    },
+  ];
 }

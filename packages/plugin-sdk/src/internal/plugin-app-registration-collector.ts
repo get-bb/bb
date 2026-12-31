@@ -5,9 +5,11 @@ import {
 } from "./app-slots.js";
 import type { ClientBinding } from "../client.js";
 import { applyGraphApp, parseGraphAppEntry } from "./graph-app.js";
+import type { AgentMessageProps } from "./graph-types.js";
+import type { GraphService } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 import type { Transport } from "../service.js";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { z } from "zod";
 import type {
   ExperimentalTabRegistration,
@@ -46,6 +48,7 @@ import type {
   PluginSettingsSectionRegistration,
   PluginSidebarFooterActionRegistration,
   PluginSourceCodeRendererRegistration,
+  ExperimentalTerminalRendererRegistration,
   ExperimentalThreadContextCardProps,
   ExperimentalThreadContextItemBanner,
   ExperimentalThreadContextItemCard,
@@ -299,6 +302,9 @@ export type CollectedPluginProviderIconRegistration = Omit<
   "providerKind"
 > & {
   providerKind: PluginProviderIconRegistration["providerKind"] | "all";
+  activity?: "compact" | "hidden";
+  message?: ComponentType<AgentMessageProps>;
+  timelineFooter?: ComponentType<{ threadId: string; working: boolean }>;
 };
 
 const BARE_KEY_SHORTCUT_MESSAGE =
@@ -651,6 +657,7 @@ export interface CollectedPluginAppRegistrations {
   browserToolbarActions: ExperimentalPluginBrowserToolbarActionRegistration[];
   fileOpeners: CollectedFileOpenerRegistration[];
   sourceCodeRenderers: PluginSourceCodeRendererRegistration[];
+  terminalRenderers: ExperimentalTerminalRendererRegistration[];
   diffRenderers: PluginDiffRendererRegistration[];
   composers: ExperimentalComposerRegistration[];
   messageDirectives: PluginMessageDirectiveRegistration[];
@@ -754,40 +761,26 @@ function collectPanelAction<C, Run>(
   };
 }
 
-function directClient(client: ClientBinding): ClientBinding {
-  const products = Object.fromEntries(
-    Object.entries(client.products ?? {}).map(([key, product]) => {
-      if (!("byId" in product)) return [key, product];
-      const { byId: _, ...methods } = product;
-      return [key, methods];
-    }),
-  );
-  return {
-    products,
-    get threads() {
-      const threads = client.threads;
-      return { observe: (id: string) => threads.observe(id) };
-    },
-    bindPlugin: client.bindPlugin,
-    events: client.events,
-    service: client.service,
-    provide: client.provide,
-    observe: client.observe,
-  };
-}
-
 export function collectPluginAppRegistrations(
   definition: PluginAppDefinition,
   onWarning: (message: string) => void = (message) => console.warn(message),
   createOutlet: CreateAppOutlet = () =>
-    ({ children }) =>
-      children ?? null,
+    Object.assign(
+      ({ children }: { children?: ReactNode }) => children ?? null,
+      { useEntries: () => [] },
+    ),
   transport?: Transport,
   client?: ClientBinding,
   scope?: {
     pluginId: string;
     capture(context: object): void;
     realtime?(pluginId: string): AppRealtime;
+    available?(service: GraphService): boolean;
+    serves?(service: GraphService): boolean;
+    published?: boolean;
+    added?: (slot: string, entry: object) => void;
+    faked?: (service: string) => object | undefined;
+    share?: (service: GraphService, name: string, value: unknown) => unknown;
   },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
@@ -833,6 +826,7 @@ export function collectPluginAppRegistrations(
     browserToolbarActions: [],
     fileOpeners: [],
     sourceCodeRenderers: [],
+    terminalRenderers: [],
     diffRenderers: [],
     composers: [],
     messageDirectives: [],
@@ -879,6 +873,7 @@ export function collectPluginAppRegistrations(
     browserToolbarAction: new Set<string>(),
     fileOpener: new Set<string>(),
     sourceCodeRenderer: new Set<string>(),
+    terminalRenderer: new Set<string>(),
     diffRenderer: new Set<string>(),
     composer: new Set<string>(),
     messageDirective: new Set<string>(),
@@ -904,13 +899,33 @@ export function collectPluginAppRegistrations(
     const kind = "slots.experimental_tab";
     const id = requireSlotId(kind, registration?.id);
     const context = registration.context;
-    if (context?.kind !== "thread" && context?.kind !== "nav-panel") {
-      throw new Error(`${kind}: context must be thread or nav-panel`);
+    if (
+      context?.kind !== "thread" &&
+      context?.kind !== "nav-panel" &&
+      context?.kind !== "panel"
+    ) {
+      throw new Error(`${kind}: context must be thread, nav-panel or panel`);
     }
     if (context.kind === "nav-panel") requireSlotId(kind, context.panelId);
     const availability = registration.availability;
     if (availability !== "fixed" && availability !== "action") {
       throw new Error(`${kind}: availability must be fixed or action`);
+    }
+    if (context.kind === "panel" && availability !== "action") {
+      throw new Error(`${kind}: a panel tab requires action availability`);
+    }
+    if (
+      availability === "action" &&
+      (collected.tabs.some(
+        (tab) =>
+          tab.id === id &&
+          tab.availability === "action" &&
+          (tab.context.kind === "panel") !== (context.kind === "panel"),
+      ) ||
+        (context.kind === "panel" &&
+          collected.newThreadPanelActions.some((action) => action.id === id)))
+    ) {
+      throw new Error(sharedPanelTabId(kind, id));
     }
     requireUniqueId(
       kind,
@@ -928,6 +943,24 @@ export function collectPluginAppRegistrations(
       (registration.run !== undefined || registration.params !== undefined)
     ) {
       throw new Error(`${kind}: run and params require action availability`);
+    }
+    if (registration.launcher !== undefined) {
+      if (availability !== "action") {
+        throw new Error(`${kind}: launcher requires action availability`);
+      }
+      const { command, trailing } = registration.launcher;
+      if (command !== undefined) requireSlotId(kind, command);
+      if (trailing !== undefined) requireComponent(kind, trailing);
+    }
+    for (const name of ["usePresentation", "onClose"] as const) {
+      const member: unknown = registration[name];
+      if (member === undefined) continue;
+      if (availability !== "action") {
+        throw new Error(`${kind}: ${name} requires action availability`);
+      }
+      if (typeof member !== "function") {
+        throw new Error(`${kind}: ${name} must be a function`);
+      }
     }
     const target = registration.experimental_target;
     if (
@@ -1132,11 +1165,18 @@ export function collectPluginAppRegistrations(
           registration.description,
         );
         const page = registration.experimental_page;
-        if (page !== undefined && page !== "mobile") {
-          throw new Error(`${kind}: experimental_page must be "mobile"`);
+        if (page !== undefined && page !== "mobile" && page !== "people") {
+          throw new Error(
+            `${kind}: experimental_page must be "mobile" or "people"`,
+          );
+        }
+        const access = registration.experimental_access;
+        if (access !== undefined && access !== "everyone") {
+          throw new Error(`${kind}: experimental_access must be "everyone"`);
         }
         collected.settingsSections.push({
           ...(page !== undefined ? { experimental_page: page } : {}),
+          ...(access !== undefined ? { experimental_access: access } : {}),
           id,
           ...(title !== undefined ? { title } : {}),
           ...(description !== undefined ? { description } : {}),
@@ -1300,13 +1340,20 @@ export function collectPluginAppRegistrations(
         collectTab(registration);
       },
       experimental_newThreadPanelAction(registration) {
-        collected.newThreadPanelActions.push(
-          collectPanelAction(
-            "slots.experimental_newThreadPanelAction",
-            seenIds.newThreadPanelAction,
-            registration,
-          ),
+        const kind = "slots.experimental_newThreadPanelAction";
+        const action = collectPanelAction(
+          kind,
+          seenIds.newThreadPanelAction,
+          registration,
         );
+        if (
+          collected.tabs.some(
+            (tab) => tab.id === action.id && tab.context.kind === "panel",
+          )
+        ) {
+          throw new Error(sharedPanelTabId(kind, action.id));
+        }
+        collected.newThreadPanelActions.push(action);
       },
       pendingInteraction(registration) {
         const kind = "slots.pendingInteraction";
@@ -1658,6 +1705,21 @@ export function collectPluginAppRegistrations(
           component: requireComponent(kind, registration.component),
         });
       },
+      experimental_terminalRenderer(registration) {
+        const kind = "slots.experimental_terminalRenderer";
+        const { preload } = registration;
+        if (preload !== undefined && typeof preload !== "function") {
+          throw new Error(`${kind}: "preload" must be a function`);
+        }
+        collected.terminalRenderers.push({
+          ...collectTitledComponent(
+            kind,
+            seenIds.terminalRenderer,
+            registration,
+          ),
+          ...(preload === undefined ? {} : { preload }),
+        });
+      },
       experimental_sourceCodeRenderer(registration) {
         collected.sourceCodeRenderers.push(
           collectTitledComponent(
@@ -1768,10 +1830,55 @@ export function collectPluginAppRegistrations(
           seenIds.providerIcon,
           `${providerKind}:${providerId}`,
         );
+        const modelLabel = optionalFunction(
+          kind,
+          "modelLabel",
+          registration.modelLabel,
+        );
+        const activity =
+          "apiVersion" in definition && "activity" in registration
+            ? registration.activity
+            : undefined;
+        if (
+          activity !== undefined &&
+          (providerKind !== "agent" ||
+            (activity !== "compact" && activity !== "hidden"))
+        )
+          throw new Error('Agent activity must be "compact" or "hidden"');
+        const message =
+          "apiVersion" in definition && "message" in registration
+            ? registration.message
+            : undefined;
+        if (message !== undefined && providerKind !== "agent")
+          throw new Error("Only agent providers support a message renderer");
+        const footer =
+          "apiVersion" in definition && "timelineFooter" in registration
+            ? registration.timelineFooter
+            : undefined;
+        if (footer !== undefined && providerKind !== "agent")
+          throw new Error("Only agent providers support a timeline footer");
         collected.providerIcons.push({
+          ...(footer !== undefined && {
+            timelineFooter: requireComponent<
+              ComponentType<{ threadId: string; working: boolean }>
+            >(kind, footer),
+          }),
+          ...(message !== undefined && {
+            message: requireComponent<ComponentType<AgentMessageProps>>(
+              kind,
+              message,
+            ),
+          }),
+          ...(activity !== undefined && { activity }),
           providerKind,
           providerId,
           icon: requireComponent(kind, registration.icon),
+          ...(registration.threadHeader === undefined
+            ? {}
+            : {
+                threadHeader: requireComponent(kind, registration.threadHeader),
+              }),
+          ...(modelLabel === undefined ? {} : { modelLabel }),
         });
       },
       experimental_timelineRenderer(registration) {
@@ -1875,32 +1982,7 @@ export function collectPluginAppRegistrations(
       },
     },
   };
-  if (
-    "apiVersion" in definition &&
-    definition.apiVersion === "context-preview.1"
-  ) {
-    const setup: (
-      builder: PluginAppBuilder,
-      slots: ReturnType<typeof collectAppSlots>,
-      transport?: Transport,
-      client?: ClientBinding,
-      capture?: (context: object) => void,
-    ) => void = definition.setup;
-    setup(
-      builder,
-      collectAppSlots(
-        collected.appSlots,
-        createOutlet,
-        builder,
-        scope?.pluginId,
-      ),
-      transport,
-      client && "direct" in definition && definition.direct === true
-        ? directClient(client)
-        : client,
-      scope?.capture,
-    );
-  } else if ("apiVersion" in definition) {
+  if ("apiVersion" in definition) {
     const entry = parseGraphAppEntry(definition);
     if (!scope?.realtime || !transport || !client)
       throw new Error("This plugin needs a newer version of bb");
@@ -1915,8 +1997,14 @@ export function collectPluginAppRegistrations(
           scope.pluginId,
         ),
         transport,
-        client: directClient(client),
+        client,
         realtime: (id) => scope.realtime!(id),
+        available: (service) => scope.available?.(service) ?? true,
+        published: scope.published ?? false,
+        ...(scope.added && { added: scope.added }),
+        ...(scope.faked && { faked: scope.faked }),
+        ...(scope.share && { share: scope.share }),
+        serves: (service) => scope.serves?.(service) ?? true,
       }),
     );
   } else {
@@ -1962,4 +2050,8 @@ function attachLegacySidebarHeaders(
       `${kind}: ignored because the plugin registers no navigation without a "headerComponent"`,
     );
   }
+}
+
+function sharedPanelTabId(kind: string, id: string): string {
+  return `${kind}: "${id}" is already the id of an action tab that shares its side panel`;
 }

@@ -4,7 +4,7 @@ import { HttpError } from "@get-bb/plugin/server";
 import {
   ProviderRetry,
   type RetryDiagnostic,
-} from "bb-plugin-provider-retry/contract";
+} from "@get-bb/plugins/provider-retry";
 import { z } from "zod";
 
 export const RETRY_DECISION_WAIT_MS = 60_000;

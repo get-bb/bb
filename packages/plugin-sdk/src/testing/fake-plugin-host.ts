@@ -1,8 +1,5 @@
-import { createContextRuntime } from "../internal/context-runtime.js";
-import { readTags } from "../internal/read-tags.js";
-import { createWatch } from "../internal/stream-owner.js";
-import type { definePlugin } from "../next.js";
-import { testApply, testGraph, testProducts } from "../injection.js";
+import { testGraph } from "../internal/test-graph.js";
+import { createFakePeople, type FakePeople } from "./people.js";
 import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
 import {
@@ -416,6 +413,8 @@ export interface FakePluginBehaviorDrivers {
     signal: string,
     payload: unknown,
   ): Promise<void>;
+  /** The other people who use this bb, for a plugin that serves them too. */
+  readonly experimental_people: FakePeople;
   submitInteraction(id: string, value: JsonValue): void;
   cancelInteraction(id: string): void;
   /**
@@ -1222,6 +1221,10 @@ function createFakePluginHostInternal(
       assertLive();
       return { header: "x-bb-tunnel-marker", value: "fake-tunnel-marker" };
     },
+    experimental_tunnelAccounts() {
+      assertLive();
+      return fakePeople.harness.tunnelAccounts;
+    },
     get experimental_dataDir(): string {
       assertLive();
       return dataDir;
@@ -1637,6 +1640,7 @@ function createFakePluginHostInternal(
     },
   };
 
+  const fakePeople = createFakePeople();
   const bb: BbPluginApi = {
     experimental_experiment(key) {
       assertLive();
@@ -1644,6 +1648,18 @@ function createFakePluginHostInternal(
     },
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
+    },
+    get internal_DO_NOT_USE_database(): never {
+      throw new Error(
+        "Pass testDatabase(pluginId).service from @get-bb/plugin/testing/tables in services",
+      );
+    },
+    internal_DO_NOT_USE_onThreadWrite(): never {
+      throw new Error("Pass fakeService(ThreadWrites) in services");
+    },
+    internal_DO_NOT_USE_people: fakePeople.service,
+    get internal_DO_NOT_USE_terminalShells(): never {
+      throw new Error("Pass fakeService(TerminalShells, ...) in services");
     },
     pluginId,
     log,
@@ -1674,6 +1690,15 @@ function createFakePluginHostInternal(
       recheck() {
         assertLive();
         requestedDrains += 1;
+      },
+      listenOn(addresses) {
+        assertLive();
+        return {
+          permission: "allowed",
+          port: 38886,
+          addresses: [...addresses],
+          error: null,
+        };
       },
     },
     status,
@@ -1713,113 +1738,13 @@ function createFakePluginHostInternal(
       server,
     },
   );
-  Object.defineProperty(bb, testProducts, {
-    value: hostProducts.bind(hostLifetime.signal, () => true),
-  });
   Object.defineProperty(bb, testGraph, {
     value: {
       products: (signal: AbortSignal, live: () => boolean) =>
-        hostProducts.bind(signal, live, true),
+        hostProducts.bind(signal, live),
       hooks: { api: hooks.api, contributions, records: hooks.records },
     },
   });
-  Object.defineProperty(bb, testApply, {
-    value: async (
-      entry: ReturnType<typeof definePlugin>,
-      services: Readonly<Record<string, object | undefined>>,
-    ) => {
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      bb.onDispose(abort);
-      let initializing = true;
-      const current = () => !initializing && !controller.signal.aborted;
-      const products = hostProducts.bind(
-        controller.signal,
-        current,
-        entry.direct,
-      );
-      const optional = new Set<() => void>();
-      const provided = new Map<string, object>();
-      function check(key: string) {
-        if (provided.has(key)) throw new Error("Duplicate service: " + key);
-      }
-      const binding: Parameters<typeof entry.apply>[1] = {
-        runtime: createContextRuntime(
-          bb,
-          controller.signal,
-          products,
-          entry.inject,
-          {
-            api: hooks.api,
-            contributions,
-            records: hooks.records,
-            registering: () => initializing,
-            current,
-          },
-        ),
-        products,
-        readTags,
-        watch: createWatch(bb.rpc, controller.signal),
-        signal: controller.signal,
-        observe(keys, run) {
-          const scope = new AbortController();
-          const lifetime = AbortSignal.any([controller.signal, scope.signal]);
-          const start = () => {
-            if (!lifetime.aborted && keys.every((key) => services[key])) {
-              try {
-                run(
-                  lifetime,
-                  (key) => services[key],
-                  () => {
-                    throw Error("Missing service event source");
-                  },
-                );
-              } catch (error) {
-                scope.abort();
-                throw error;
-              }
-            }
-          };
-          if (initializing) optional.add(start);
-          else start();
-          return () => {
-            optional.delete(start);
-            scope.abort();
-          };
-        },
-        get: (key) => provided.get(key) ?? services[key],
-        publish(key, methods, { contract, handlers, options }) {
-          if (key.split(":")[0] !== bb.pluginId)
-            throw new Error("Service of another plugin: " + key);
-          check(key);
-          const local = Object.fromEntries(
-            Object.entries(methods).map(([name, fn]) => [
-              name,
-              fn.bind(undefined, controller.signal),
-            ]),
-          );
-          if (Object.keys(contract).length)
-            bb.rpc.register(contract, handlers, options);
-          provided.set(key, Object.freeze(local));
-        },
-        provide: (key, value) => {
-          check(key);
-          provided.set(key, value);
-        },
-      };
-      try {
-        await entry.apply(bb, binding);
-        initializing = false;
-        for (const start of optional) start();
-        optional.clear();
-      } catch (error) {
-        abort();
-        throw error;
-      }
-      if (!controller.signal.aborted) bb.onDispose(abort);
-    },
-  });
-
   async function disposeHost(cleanupStorage: boolean): Promise<void> {
     if (disposed) return;
     disposed = true;
@@ -2093,7 +2018,12 @@ function createFakePluginHostInternal(
       if (!pending) throw new Error(`no pending interaction "${id}"`);
       clearTimeout(pending.timer);
       pendingInteractions.delete(id);
-      pending.resolve({ outcome: "submitted", value });
+      const person = fakePeople.asking();
+      pending.resolve({
+        outcome: "submitted",
+        value,
+        ...(person === undefined ? {} : { experimental_personId: person.id }),
+      });
     },
     cancelInteraction(id) {
       const pending = pendingInteractions.get(id);
@@ -2106,6 +2036,8 @@ function createFakePluginHostInternal(
     async setSettings(values) {
       await setSettingsValues(values);
     },
+
+    experimental_people: fakePeople.harness,
 
     experimental_watchRpc(method, read) {
       const producer = watchProducers.get(method);

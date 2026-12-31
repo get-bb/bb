@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Markdown, UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
 import {
-  Diff,
-  FileLink,
-  copyToClipboard,
+  type NavPanelProps,
   type ThreadActionTabProps,
-} from "@get-bb/plugin/experimental-ui";
-import { Navigate, Shell, Workspace, type Client } from "@get-bb/plugin";
+} from "@get-bb/plugin/ui";
+import {
+  Device,
+  Ui,
+  Navigate,
+  Shell,
+  Workspace,
+  type Client,
+} from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import {
   buildSuggestions,
@@ -534,6 +538,7 @@ function StatusCell({ item }: { item: Item }) {
 }
 
 function RowMenu({ item }: { item: Item }) {
+  const device = useService(Device);
   const navigate = useService(Navigate);
   const viewer = useViewer();
   const { setIssueState, setAssignees } = useIssueMutations();
@@ -596,7 +601,7 @@ function RowMenu({ item }: { item: Item }) {
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {
-            void copyToClipboard({ text: item.url }).then((copied) => {
+            void device.copyToClipboard({ text: item.url }).then((copied) => {
               if (copied) toast.success("Link copied");
               else toast.error("Could not copy the link");
             });
@@ -1043,9 +1048,12 @@ function IssueDetailView({
           {repo} · #{number}
         </span>
         <span className="flex-1" />
-        <UrlLink href={detail.url} className="underline hover:text-foreground">
+        <Ui.UrlLink
+          href={detail.url}
+          className="underline hover:text-foreground"
+        >
           Open on GitHub ↗
-        </UrlLink>
+        </Ui.UrlLink>
       </div>
 
       <div className="flex items-start gap-3">
@@ -1076,7 +1084,7 @@ function IssueDetailView({
             </div>
             <div className="p-4">
               {detail.body.length > 0 ? (
-                <Markdown content={detail.body} className="text-sm" />
+                <Ui.Markdown content={detail.body} className="text-sm" />
               ) : (
                 <p className="text-sm text-muted-foreground">
                   (no description)
@@ -1102,7 +1110,7 @@ function IssueDetailView({
                     </span>{" "}
                     · {relativeTime(entry.createdAt)}
                   </p>
-                  <Markdown content={entry.body} className="text-sm" />
+                  <Ui.Markdown content={entry.body} className="text-sm" />
                 </div>
               ))}
             </div>
@@ -1311,12 +1319,12 @@ function ChecksSection({ checks }: { checks: PullCheck[] }) {
                 {check.name}
               </span>
               {check.url.length > 0 ? (
-                <UrlLink
+                <Ui.UrlLink
                   href={check.url}
                   className="shrink-0 text-muted-foreground underline hover:text-foreground"
                 >
                   details ↗
-                </UrlLink>
+                </Ui.UrlLink>
               ) : null}
             </div>
           ))}
@@ -1353,7 +1361,7 @@ function FileDiffCard({
             {file.path}
           </span>
         ) : (
-          <FileLink
+          <Ui.FileLink
             className="relative min-w-0 flex-1 truncate font-mono text-xs text-foreground hover:underline"
             target={{
               kind: "workspace",
@@ -1362,7 +1370,7 @@ function FileDiffCard({
             }}
           >
             {file.path}
-          </FileLink>
+          </Ui.FileLink>
         )}
         {file.status !== "modified" ? (
           <Badge
@@ -1382,14 +1390,14 @@ function FileDiffCard({
       {open ? (
         file.patch !== null ? (
           <div className="border-t border-border">
-            <Diff patch={file.patch} path={file.path} />
+            <Ui.Diff patch={file.patch} path={file.path} />
           </div>
         ) : (
           <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
             Diff too large to inline —{" "}
-            <UrlLink href={`${url}/files`} className="underline">
+            <Ui.UrlLink href={`${url}/files`} className="underline">
               view on GitHub ↗
-            </UrlLink>
+            </Ui.UrlLink>
           </p>
         )
       ) : null}
@@ -1408,7 +1416,7 @@ function ReviewThreadCard({ thread }: { thread: ReviewThread }) {
       </p>
       {thread.diffHunk.length > 0 ? (
         <div className="border-b border-border">
-          <Diff patch={thread.diffHunk} path={thread.path} />
+          <Ui.Diff patch={thread.diffHunk} path={thread.path} />
         </div>
       ) : null}
       <div className="flex flex-col gap-3 p-3">
@@ -1421,7 +1429,7 @@ function ReviewThreadCard({ thread }: { thread: ReviewThread }) {
               </span>{" "}
               · {relativeTime(entry.createdAt)}
             </p>
-            <Markdown content={entry.body} className="text-sm" />
+            <Ui.Markdown content={entry.body} className="text-sm" />
           </div>
         ))}
       </div>
@@ -1476,7 +1484,7 @@ function PullTimeline({ pull }: { pull: PullDetail }) {
             · {relativeTime(entry.createdAt)}
           </p>
           {entry.body.length > 0 ? (
-            <Markdown content={entry.body} className="text-sm" />
+            <Ui.Markdown content={entry.body} className="text-sm" />
           ) : null}
         </div>
       ))}
@@ -1623,7 +1631,7 @@ function PullDetailView({
         </div>
         <div className="p-4">
           {pull.body.length > 0 ? (
-            <Markdown content={pull.body} className="text-sm" />
+            <Ui.Markdown content={pull.body} className="text-sm" />
           ) : (
             <p className="text-sm text-muted-foreground">(no description)</p>
           )}
@@ -1677,12 +1685,12 @@ function PullDetailView({
           {repo} · #{number}
         </span>
         <span className="flex-1" />
-        <UrlLink
+        <Ui.UrlLink
           href={pull.url}
           className="shrink-0 underline hover:text-foreground"
         >
           Open on GitHub ↗
-        </UrlLink>
+        </Ui.UrlLink>
       </div>
 
       <div className="flex items-start gap-3">
@@ -2304,7 +2312,7 @@ function GithubPanelBody({
 }
 
 export default definePlugin({
-  inject: [GitHub, Navigate, Shell, Workspace],
+  inject: [Device, Ui, GitHub, Navigate, Shell, Workspace],
   apply(ctx) {
     ctx.shell.navPanel.add({
       id: "github",

@@ -17,7 +17,7 @@ export const providerDeclaration = {
   capabilities: {
     supportsServiceTier: false,
     supportsNativeUserQuestion: false,
-    fork: "none",
+    fork: "checkpoint",
     supportsManualCompaction: true,
     supportsThreadArchive: false,
     supportsThreadRename: false,

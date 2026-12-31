@@ -75,7 +75,7 @@ Returns: `{ revoked: true; }`
 }
 ```
 
-Returns: `{ authenticated: boolean; via: "local" | "plugin" | "connect" | "credential" | "machine" | "open" | null; credentialId: string | null; problem: "credential_requires_https" | "access_token_expired" | "invalid_dpop_proof" | null; requireSignIn: boolean; }`
+Returns: `{ authenticated: boolean; via: "local" | "plugin" | "connect" | "credential" | "machine" | "open" | null; credentialId: string | null; problem: "person_removed" | "credential_requires_https" | "access_token_expired" | "invalid_dpop_proof" | null; requireSignIn: boolean; }`
 
 ## experimental_access.setRequireSignIn
 

@@ -7,12 +7,17 @@ import {
   Server,
   Storage,
   Threads,
+  Plugins,
 } from "@get-bb/plugin";
-import { Plugins, Sdk } from "@get-bb/plugin/experimental";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { AccountPool } from "./contract.js";
 import { PoolUsage } from "./usage-contract.js";
-import { PoolRetry, type RetryAvailability } from "./retry-contract.js";
+import { PoolRetry } from "./retry-contract.js";
+import { UsageSources } from "bb-plugin-bb--provider-usage/contract";
+import {
+  ProviderRetry,
+  type RetryAvailability,
+} from "bb-plugin-provider-retry/contract";
 import { modelFamily } from "./quota.js";
 import { modelFamilySchema } from "./contracts.js";
 import { createUsageSource } from "./usage-source.js";
@@ -41,7 +46,8 @@ import {
   type ParentPool,
 } from "./parent-pool.js";
 import { createHub } from "./hub.js";
-import { createPluginRouteHandler, PoolRoute } from "./plugin-route.js";
+import { PoolRoute } from "../contract.js";
+import { createPluginRouteHandler } from "./plugin-route.js";
 import { PoolOperations } from "./operations.js";
 import { createRpcHandlers } from "./rpc.js";
 import { ClaudeOAuthLogin } from "./oauth-login.js";
@@ -112,18 +118,27 @@ const inject = [
   Http,
   Plugins,
   Providers,
-  Sdk,
   Server,
   Storage,
   Threads,
 ] as const;
+const optional = [ProviderRetry, UsageSources] as const;
 const provides = [AccountPool, PoolUsage, PoolRetry, PoolRoute] as const;
-type PoolContext = ServerContext<typeof inject, typeof provides>;
+type PoolContext = ServerContext<
+  typeof inject,
+  typeof provides,
+  typeof optional
+>;
 
 export function createAccountPoolPlugin(
   options: AccountPoolPluginOptions = {},
 ) {
-  return definePlugin({ inject, provides, apply: accountPoolPlugin });
+  return definePlugin({
+    inject,
+    optional,
+    provides,
+    apply: accountPoolPlugin,
+  });
   async function accountPoolPlugin(ctx: PoolContext): Promise<void> {
     const { pluginId } = ctx;
     const storedConfig = z
@@ -241,12 +256,13 @@ export function createAccountPoolPlugin(
       hub,
       hubTokens,
       routing,
-      () => ctx.sdk.hosts.list(),
-      async (hostId) =>
-        (await ctx.sdk.system.providerStates({ hostId })).providers,
+      () => ctx.hosts.list(),
+      async (hostId) => (await ctx.providers.states({ hostId })).providers,
       now,
       () => void pool.emit("accountsChanged", {}),
-      (accountId) => hub.refreshUsage(accountId, true),
+      async (accountId) => {
+        await hub.refreshUsageForAccount(accountId, true);
+      },
       parentStatus,
     );
     const login = new ClaudeOAuthLogin({
@@ -306,7 +322,15 @@ export function createAccountPoolPlugin(
       );
     };
     ctx.provide(PoolRetry, { availability: retryAvailability });
-    ctx.provide(PoolUsage, createUsageSource(hub, now));
+    ctx.inject([ProviderRetry], (child) => {
+      child.on("provider-retry/availability", retryAvailability);
+    });
+    const usage = createUsageSource(hub, now);
+    ctx.provide(PoolUsage, usage);
+    ctx.inject([UsageSources], (child) => {
+      child.on("bb--provider-usage/list", usage.listResources);
+      child.on("bb--provider-usage/read", usage.getResource);
+    });
     const pool = ctx.provide(
       AccountPool,
       createRpcHandlers(operations, login, codexLogin, config),
@@ -576,7 +600,7 @@ async function inspectDisableState(
   ctx: PoolContext,
   operations: PoolOperations,
 ): Promise<string | null> {
-  const installed = await ctx.sdk.plugins.list();
+  const installed = await ctx.plugins.list();
   const disabled =
     installed.plugins.find((plugin) => plugin.id === ctx.pluginId)?.enabled ===
     false;

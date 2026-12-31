@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import type {
   ThreadContextSegmentInput,
   ThreadContextSegmentProps,
-} from "@get-bb/plugin/experimental-ui";
+} from "@get-bb/plugin/ui";
 import { BranchPicker } from "@bb/shared-ui/branch-picker";
 import { Icon } from "@bb/shared-ui/icon";
 import { getMergeBaseBranchCandidateGroups } from "../merge-base-branch-candidates";

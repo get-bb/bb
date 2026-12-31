@@ -10,11 +10,11 @@ import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   BRIDGE_INBOUND_REQUEST_METHODS,
   BRIDGE_NOTIFICATION_METHODS,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import {
-  experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness,
+  createBridgeJsonRpcTestHarness,
   type BridgeJsonRpcOutputMessage,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 
 const { queryMock } = vi.hoisted(() => ({ queryMock: vi.fn() }));
 

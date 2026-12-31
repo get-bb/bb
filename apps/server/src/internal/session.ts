@@ -89,6 +89,7 @@ export function registerInternalSessionRoutes(
   );
   const sentRoutes = new Map<string, string>();
   const pushRoutes = (hostId: string, serverRoutes: HostDaemonServerRoutes) => {
+    if (deps.hub.isShuttingDown()) return;
     const signature = JSON.stringify(serverRoutes);
     if (sentRoutes.get(hostId) === signature) return;
     if (!deps.hub.hasDaemonForHost(hostId)) return;
@@ -119,6 +120,7 @@ export function registerInternalSessionRoutes(
   };
   deps.hub.onChangedMessage((message) => {
     if (
+      !deps.hub.isShuttingDown() &&
       message.entity === "system" &&
       message.changes.includes("config-changed")
     ) {
@@ -283,6 +285,11 @@ export function registerInternalSessionRoutes(
       hostId: daemon.hostId,
       sessionId: session.id,
       hasMachineCredential: payload.hasMachineCredential,
+    });
+
+    deps.terminalSessions.recordRunningShells({
+      daemonSessionId: session.id,
+      terminalIds: payload.runningTerminalIds,
     });
 
     const { endedInteractiveRequests } = await handleHostSessionOpened(deps, {

@@ -3,7 +3,14 @@ import type {
   ExperimentalRpcKeyedValue,
 } from "../rpc-contract.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   failedSnapshot,
   type StreamRead,
@@ -14,7 +21,7 @@ import { describeRpcError, validateRpcValue } from "./rpc-validation.js";
 import {
   QueryObserver,
   type QueryObserverResult,
-  useIsFetching,
+  notifyManager,
   type QueryClient,
 } from "@tanstack/react-query";
 import {
@@ -275,13 +282,13 @@ export async function watchRpcStream(
       message: describeRpcError(error),
     });
   };
-  const parsed = await validateRpcValue(schema.input, input, "input", fail);
+  await validateRpcValue(schema.input, input, "input", fail);
   if (signal.aborted) return;
   const scoped = {
     ...schema,
     tags: (i: unknown, o: unknown) => [
       ...(schema.tags?.(i, o) ?? []),
-      ...readTags(method, read, read.legacyGroup ? parsed : input),
+      ...readTags(method, read, input),
     ],
   };
   const observer = new QueryObserver(host.queryClient, {
@@ -635,28 +642,47 @@ export function createRpcQueryHooks(useHost: () => RpcQueryHost) {
       ),
     };
   }
-  function experimental_useRpcRefresh(only?: object) {
+  function useRpcRefresh(only?: object) {
     const host = useHost();
     const { queryClient } = host;
     const watched = isRead(only) ? only : null;
     const pluginId = resolvePluginId(host, watched?.pluginId);
-    const all = useIsFetching(
-      {
-        queryKey: watched
-          ? rpcQueryKey(pluginId, watched.method, watched.input)
-          : ["plugin-rpc", pluginId],
-        exact: watched !== null,
-      },
-      queryClient,
+    const cache = queryClient.getQueryCache();
+    // Exact isFetching filters rehash the target for every cached query.
+    // Resolve the client's hashes once per render, not on each notification.
+    const hashFor = (queryKey: readonly unknown[]) =>
+      queryClient.defaultQueryOptions({ queryKey }).queryHash;
+    const readHash = watched
+      ? hashFor(rpcQueryKey(pluginId, watched.method, watched.input))
+      : undefined;
+    const rowsHash = watched?.keyed
+      ? hashFor(keyedQueryKey(pluginId, watched.method))
+      : undefined;
+    const subscribe = useCallback(
+      (notify: () => void) =>
+        cache.subscribe(({ query }) => {
+          const matches =
+            readHash === undefined
+              ? query.queryKey[0] === "plugin-rpc" &&
+                query.queryKey[1] === pluginId
+              : query.queryHash === readHash || query.queryHash === rowsHash;
+          if (matches) notifyManager.schedule(notify);
+        }),
+      [cache, pluginId, readHash, rowsHash],
     );
-    const rows = useIsFetching(
-      {
-        queryKey: keyedQueryKey(pluginId, watched?.method ?? ""),
-        exact: true,
-      },
-      queryClient,
-    );
-    const isRefreshing = all + (watched?.keyed ? rows : 0) > 0;
+    function snapshot() {
+      if (readHash === undefined) {
+        return (
+          queryClient.isFetching({ queryKey: ["plugin-rpc", pluginId] }) > 0
+        );
+      }
+      return (
+        cache.get(readHash)?.state.fetchStatus === "fetching" ||
+        (rowsHash !== undefined &&
+          cache.get(rowsHash)?.state.fetchStatus === "fetching")
+      );
+    }
+    const isRefreshing = useSyncExternalStore(subscribe, snapshot, snapshot);
     // Plugins pass this as an event handler, so ignore anything but a read.
     const refresh = useCallback(
       (read?: unknown) => {
@@ -678,6 +704,6 @@ export function createRpcQueryHooks(useHost: () => RpcQueryHost) {
     experimental_useRpcQuery,
     experimental_useRpcKeyedQuery,
     experimental_useRpcMutation,
-    experimental_useRpcRefresh,
+    experimental_useRpcRefresh: useRpcRefresh,
   };
 }

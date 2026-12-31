@@ -313,8 +313,6 @@ describe("observable app thread handles", () => {
     const onChange = vi.fn();
     const off = first.subscribe(onChange);
     const other = second.subscribe(onChange);
-    const byId = Reflect.get(service, "byId");
-    expect(byId(id).observe()).toBe(first);
     expect(service.observe(id)).toBe(first);
     await waitFor(() =>
       expect(second.getSnapshot().thread?.title).toBe("Detail"),

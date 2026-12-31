@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Ui } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -470,7 +470,7 @@ export function AddCommand({
           </div>
           <Collapsible open={more} onOpenChange={setMore}>
             <CollapsibleTrigger className="flex items-center gap-1.5 text-sm text-foreground">
-              <Icon
+              <Ui.Icon
                 name={more ? "ChevronDown" : "ChevronRight"}
                 className="size-3.5 text-muted-foreground"
               />
@@ -548,7 +548,7 @@ export function AddCommand({
                         )
                       }
                     >
-                      <Icon name="X" className="size-4" />
+                      <Ui.Icon name="X" className="size-4" />
                     </Button>
                   </div>
                 ))}
@@ -568,7 +568,7 @@ export function AddCommand({
                     ])
                   }
                 >
-                  <Icon name="Plus" className="size-3.5" />
+                  <Ui.Icon name="Plus" className="size-3.5" />
                   Add variable
                 </Button>
                 <p className="text-xs text-muted-foreground">
@@ -939,7 +939,7 @@ export function CommandRows({
       >
         <div className="flex items-center gap-2">
           <CollapsibleTrigger className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-            <Icon
+            <Ui.Icon
               name={logsOpen ? "ChevronDown" : "ChevronRight"}
               className="size-3.5"
             />

@@ -220,6 +220,11 @@ export interface PluginCliSpec {
   commands: Record<string, PluginCliCommand>;
   /** Exit code for usage errors; defaults to 1. */
   usageErrorExitCode?: number;
+  /**
+   * `"everyone"` when others than the owner of this bb may run it. What it
+   * does in bb then has the rights of whoever runs it.
+   */
+  access?: "everyone";
 }
 
 /**
@@ -1186,6 +1191,7 @@ export function defineCli(spec: PluginCliSpec): PluginCliRegistration {
     summary: spec.summary,
     commands,
     rendersHelp: true,
+    ...(spec.access === undefined ? {} : { access: spec.access }),
     async run(argv, ctx): Promise<PluginCliResult> {
       const wantsJson = wantsJsonOutput(argv);
       const asked = argv[0] === "help" ? argv.slice(1) : argv;

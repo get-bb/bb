@@ -1,5 +1,4 @@
-import { Cli, Http, Server } from "@get-bb/plugin";
-import { Plugins } from "@get-bb/plugin/experimental";
+import { Cli, Http, People, Server, type Client } from "@get-bb/plugin";
 import {
   CliError,
   cliCommand,
@@ -7,6 +6,8 @@ import {
   definePlugin,
   type ServerContext,
 } from "@get-bb/plugin/server";
+import { Account, type AccountFetchInput } from "bb-plugin-bb-account/contract";
+import { Mcp } from "./contract.js";
 import { z } from "zod";
 import { createCliRunner } from "./cli-runner.js";
 import { createCommandIndexLoader } from "./command-index.js";
@@ -15,7 +16,6 @@ import { createBbMcpHttpHandler } from "./mcp-handler.js";
 const MCP_SERVER_VERSION = "0.1.0";
 const MCP_ROUTE_PATH = "/mcp";
 const MCP_OAUTH_SCOPE = "bb";
-const ACCOUNT_PLUGIN_ID = "bb-account";
 const GRANTS_PATH = "/api/mcp/grants";
 const GRANTS_REVOKE_PATH = "/api/mcp/grants/revoke";
 
@@ -23,19 +23,6 @@ const JSON_OPTION = {
   type: "boolean",
   description: "Emit machine-readable JSON",
 } as const;
-
-const jsonValueSchema = z.json();
-type JsonValue = z.infer<typeof jsonValueSchema>;
-
-const accountStatusSchema = z.object({
-  state: z.string(),
-  account: z.object({ serverUrl: z.string() }).nullable(),
-});
-
-const accountFetchResultSchema = z.object({
-  status: z.number().int(),
-  body: jsonValueSchema.nullable(),
-});
 
 const grantSchema = z.object({
   id: z.string(),
@@ -51,8 +38,14 @@ const revokeBodySchema = z.object({ revoked: z.boolean() });
 
 type Grant = z.infer<typeof grantSchema>;
 
-const inject = [Cli, Http, Plugins, Server] as const;
-type McpContext = ServerContext<typeof inject>;
+const provides = [Mcp] as const;
+const inject = [Cli, Http, People, Server] as const;
+const optional = [Account] as const;
+type McpContext = ServerContext<
+  typeof inject,
+  typeof provides,
+  typeof optional
+>;
 
 function localMcpUrl(ctx: McpContext): string {
   return `${ctx.server.loopbackBaseUrl}/api/v1/plugins/${ctx.pluginId}/http${MCP_ROUTE_PATH}`;
@@ -73,7 +66,7 @@ function formatGrant(grant: Grant): string {
   return `${grant.id}  ${grant.clientName}  connected ${new Date(grant.createdAt).toISOString()}  ${lastUsed}`;
 }
 
-export default definePlugin({ inject, apply });
+export default definePlugin({ inject, optional, provides, apply });
 
 function apply(ctx: McpContext): void {
   const runCli = createCliRunner({
@@ -99,32 +92,33 @@ function apply(ctx: McpContext): void {
     );
   }
 
-  async function remoteMcpUrl(): Promise<string | null> {
-    const status = await ctx.plugins.callRpc({
-      pluginId: ACCOUNT_PLUGIN_ID,
-      method: "bb-account.v1.status",
-      input: {},
-      outputSchema: accountStatusSchema,
+  let running: Client<typeof Account> | null = null;
+  ctx.inject([Account], ({ bbAccount }) => {
+    running = bbAccount;
+    return () => {
+      running = null;
+    };
+  });
+  function account(): Client<typeof Account> {
+    if (running !== null) return running;
+    throw new CliError("The bb account plugin is not running.", {
+      code: "account_unavailable",
+      hint: "Turn it on under Settings, Plugins.",
     });
+  }
+
+  async function remoteMcpUrl(): Promise<string | null> {
+    const status = await account().status();
     return status.account === null
       ? null
       : `${status.account.serverUrl.replace(/\/+$/u, "")}${MCP_ROUTE_PATH}`;
   }
 
   async function accountFetch<T>(
-    request: {
-      method: "GET" | "POST";
-      path: string;
-      body: JsonValue;
-    },
+    request: Pick<AccountFetchInput, "method" | "path" | "body">,
     schema: z.ZodType<T>,
   ): Promise<T> {
-    const result = await ctx.plugins.callRpc({
-      pluginId: ACCOUNT_PLUGIN_ID,
-      method: "bb-account.v1.fetch",
-      input: { target: "api", ...request },
-      outputSchema: accountFetchResultSchema,
-    });
+    const result = await account().fetch({ target: "api", ...request });
     if (result.status === 401) throw notSignedIn();
     if (result.status !== 200) {
       throw new CliError(`The bb account service answered ${result.status}.`, {
@@ -133,6 +127,30 @@ function apply(ctx: McpContext): void {
     }
     return schema.parse(result.body);
   }
+
+  function clients() {
+    return accountFetch(
+      { method: "GET", path: GRANTS_PATH, body: null },
+      grantsBodySchema,
+    );
+  }
+
+  ctx.provide(Mcp, {
+    async connection(clientId) {
+      await ctx.people.requireOwner();
+      const remoteUrl = await remoteMcpUrl();
+      if (!remoteUrl) return { remoteUrl, authorized: false };
+      const { grants } = await clients();
+      return {
+        remoteUrl,
+        authorized: grants.some(
+          (g) =>
+            g.clientId === clientId &&
+            g.scope.split(" ").includes(MCP_OAUTH_SCOPE),
+        ),
+      };
+    },
+  });
 
   ctx.cli.register(
     defineCli({
@@ -177,10 +195,7 @@ function apply(ctx: McpContext): void {
           summary: "List the remote apps that can reach this bb over MCP",
           options: { json: JSON_OPTION },
           async run(input) {
-            const { grants } = await accountFetch(
-              { method: "GET", path: GRANTS_PATH, body: null },
-              grantsBodySchema,
-            );
+            const { grants } = await clients();
             return {
               exitCode: 0,
               stdout: input.options.json

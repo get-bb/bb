@@ -4,7 +4,7 @@ import {
   loadPluginApp,
   type RenderSlotOptions,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import {
   act,
   waitFor,
@@ -94,7 +94,7 @@ const THREADS = [
     host: {
       id: "host_laptop",
       name: "Laptop",
-      experimental_icon: "machine:unknown",
+      icon: "machine:unknown",
     },
     environment: {
       id: "env_web",
@@ -117,6 +117,7 @@ const THREADS = [
 ];
 
 const scrollElement = document.createElement("div");
+document.body.append(scrollElement);
 
 function props(): PluginThreadListProps {
   return {
@@ -145,7 +146,9 @@ function renderList(
 
 function sectionHeaders(): string[] {
   return Array.from(
-    document.querySelectorAll('[data-sidebar-sticky-tier="label"] [title]'),
+    document.querySelectorAll(
+      '[data-sidebar-sticky-tier="label"] [title]:not([title="Archived"])',
+    ),
     (element) => element.getAttribute("title") ?? "",
   );
 }
@@ -166,6 +169,144 @@ afterEach(() => {
 
 describe("thread-list plugin", () => {
   it.each([false, true])(
+    "toggles archived descendants with read grouping set to %s",
+    async (groupByReadStatus) => {
+      setPreferencesMirrorStorageForTest(null);
+      renderList(
+        { groupByReadStatus },
+        {
+          sidebarThreads: {
+            projects: [],
+            sections: [],
+            threads: [
+              makeSidebarThread({
+                id: "thr_root",
+                title: "Root",
+                archivedAt: 2,
+              }),
+              makeSidebarThread({
+                id: "thr_leaf",
+                title: "Leaf",
+                parentThreadId: "thr_root",
+                archivedAt: 1,
+              }),
+            ],
+          },
+        },
+      );
+      const section = within(
+        await screen.findByTestId("sidebar-archived-section"),
+      );
+      fireEvent.click(
+        section.getByRole("button", { name: "Expand Archived section" }),
+      );
+      await section.findByText("Leaf");
+      fireEvent.click(
+        section.getByRole("button", { name: "Collapse Root threads" }),
+      );
+      expect(threadIds()).toEqual(["thr_root"]);
+      fireEvent.click(
+        section.getByRole("button", { name: "Expand Root threads" }),
+      );
+      expect(threadIds()).toEqual(["thr_root", "thr_leaf"]);
+    },
+  );
+
+  it("shows ten archived threads at first and reveals more in the same list", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    renderList(
+      {},
+      {
+        sidebarThreads: {
+          projects: PROJECTS,
+          sections: [],
+          threads: Array.from({ length: 12 }, (_, index) =>
+            makeSidebarThread({
+              id: `thr_${index}`,
+              projectId: "proj_app",
+              title: `Archived ${index}`,
+              archivedAt: index + 1,
+            }),
+          ),
+        },
+      },
+    );
+    const section = await screen.findByTestId("sidebar-archived-section");
+    fireEvent.click(
+      within(section).getByRole("button", { name: "Expand Archived section" }),
+    );
+    await within(section).findByText("Archived 11");
+    const rows = () => section.querySelectorAll("[data-sidebar-thread-id]");
+    expect(rows()).toHaveLength(10);
+    const showMore = within(section).getByRole("button", {
+      name: "Show more archived threads",
+    });
+    fireEvent.click(showMore);
+    expect(rows()).toHaveLength(12);
+    expect(showMore.isConnected).toBe(false);
+  });
+
+  it("lists archived threads in a section that starts closed, latest first", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    const fetchNextPage = vi.fn(async () => {});
+    renderList(
+      {},
+      {
+        sidebarThreads: {
+          projects: PROJECTS,
+          sections: [],
+          threads: [
+            makeSidebarThread({
+              id: "thr_old",
+              projectId: "proj_app",
+              title: "Archived first",
+              archivedAt: 10,
+              createdAt: 9,
+            }),
+            makeSidebarThread({
+              id: "thr_new",
+              projectId: "proj_web",
+              title: "Archived last",
+              archivedAt: 20,
+              createdAt: 1,
+            }),
+          ],
+          archived: {
+            status: "ready",
+            hasNextPage: true,
+            isFetchingNextPage: false,
+            isFetchNextPageError: false,
+            fetchNextPage,
+          },
+        },
+      },
+    );
+    const section = await screen.findByTestId("sidebar-archived-section");
+    const toggle = within(section).getByRole("button", {
+      name: "Expand Archived section",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(section).queryByText("Archived last")).toBeNull();
+
+    fireEvent.click(toggle);
+    await within(section).findByText("Archived last");
+    expect(
+      Array.from(section.querySelectorAll("[data-sidebar-thread-id]"), (row) =>
+        row.getAttribute("data-sidebar-thread-id"),
+      ),
+    ).toEqual(["thr_new", "thr_old"]);
+    fireEvent.click(
+      within(section).getByRole("button", {
+        name: "Show more archived threads",
+      }),
+    );
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(toggle);
+    expect(within(section).queryByText("Archived last")).toBeNull();
+  });
+
+  it.each([false, true])(
     "offers Load more in Custom without replacing pinned rows (mobile: %s)",
     async (mobile) => {
       const fetchNextPage = vi.fn(async () => {});
@@ -179,7 +320,7 @@ describe("thread-list plugin", () => {
             projects: PROJECTS,
             sections: SECTIONS,
             threads: THREADS,
-            experimental_page: {
+            page: {
               hasNextPage: true,
               isFetchingNextPage: false,
               isFetchNextPageError: false,
@@ -362,7 +503,7 @@ describe("thread-list plugin", () => {
           projects: PROJECTS,
           sections: SECTIONS,
           threads: THREADS,
-          experimental_hosts: [
+          hosts: [
             { id: "host_laptop", name: "Laptop" },
             { id: "host_empty", name: "Studio Mac" },
           ],

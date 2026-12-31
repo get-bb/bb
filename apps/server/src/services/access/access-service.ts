@@ -125,6 +125,22 @@ export interface AccessService {
     origin: string;
     secureOnly: boolean;
   }): IssuedSessionCookie;
+  /** Signs a device in for someone who joins. `accept` says who, once the device has proved its key. */
+  createDevice(
+    args: {
+      label: string;
+      origin: string;
+      secureOnly: boolean;
+      proof: DpopRequest;
+    },
+    accept: () => { userId: string },
+  ):
+    | {
+        outcome: "created";
+        credential: AccessCredential;
+        token: IssuedDeviceToken;
+      }
+    | { outcome: "invalid-proof"; failure: DpopFailure };
   createDeviceBrowserSession(args: {
     device: AccessCredential;
     origin: string;
@@ -405,6 +421,26 @@ export function createAccessService(
       expiresAt: now() + SESSION_IDLE_LIFETIME_MS,
     });
 
+  const insertDevice = (
+    device: Pick<
+      AccessCredential,
+      "userId" | "label" | "origin" | "secureOnly" | "dpopJkt"
+    >,
+  ): { credential: AccessCredential; token: IssuedDeviceToken } => {
+    const at = now();
+    const credential: AccessCredential = {
+      ...device,
+      id: createAccessCredentialId(),
+      kind: "device",
+      parentId: null,
+      createdAt: at,
+      lastUsedAt: at,
+      expiresAt: at + SESSION_IDLE_LIFETIME_MS,
+    };
+    insertAccessCredential(args.db, { ...credential, tokenHash: null });
+    return { credential, token: issueDeviceToken(credential) };
+  };
+
   return {
     tunnelMarker,
 
@@ -470,24 +506,25 @@ export function createAccessService(
           token: issued.token,
         };
       }
-      const credential: AccessCredential = {
-        id: createAccessCredentialId(),
-        userId: pending.userId,
-        kind: "device",
-        label: redeem.label,
-        dpopJkt: jkt,
-        parentId: null,
-        secureOnly: redeem.secureOnly,
-        origin: redeem.origin,
-        createdAt: at,
-        lastUsedAt: at,
-        expiresAt: at + SESSION_IDLE_LIFETIME_MS,
-      };
-      insertAccessCredential(args.db, { ...credential, tokenHash: null });
       return {
         outcome: "redeemed-device",
-        credential,
-        token: issueDeviceToken(credential),
+        ...insertDevice({
+          userId: pending.userId,
+          label: redeem.label,
+          dpopJkt: jkt,
+          secureOnly: redeem.secureOnly,
+          origin: redeem.origin,
+        }),
+      };
+    },
+
+    createDevice({ proof, ...device }, accept) {
+      const checked = checkProof(proof, null, null);
+      if (!checked.ok)
+        return { outcome: "invalid-proof", failure: checked.failure };
+      return {
+        outcome: "created",
+        ...insertDevice({ ...device, ...accept(), dpopJkt: checked.jkt }),
       };
     },
 

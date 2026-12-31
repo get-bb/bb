@@ -16,9 +16,9 @@ import {
 
 export type SplitTier = "preload" | "intent";
 
-type FailureProps = { retry: () => void };
+type FailureProps = { retry: () => void; error: unknown };
 
-export function SplitLoadFailure({ retry }: FailureProps) {
+export function SplitLoadFailure({ retry }: { retry: () => void }) {
   return (
     <p role="alert" className="p-3 text-sm text-destructive">
       Could not load.{" "}
@@ -30,23 +30,27 @@ export function SplitLoadFailure({ retry }: FailureProps) {
 }
 
 class SplitErrorBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode },
-  { failed: boolean }
+  { children: ReactNode; fallback: (error: unknown) => ReactNode },
+  { failed: boolean; error: unknown }
 > {
-  override state = { failed: false };
+  override state = { failed: false, error: null };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error };
   }
 
   override render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
+    return this.state.failed
+      ? this.props.fallback(this.state.error)
+      : this.props.children;
   }
 }
 
 const DOWNLOAD_RETRY_DELAYS = [500, 1500];
 
-export async function loadWithDownloadRetries<T>(load: () => Promise<T>): Promise<T> {
+export async function loadWithDownloadRetries<T>(
+  load: () => Promise<T>,
+): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await load();
@@ -118,7 +122,9 @@ export function defineSplit<P extends object>({
     return (
       <SplitErrorBoundary
         key={attempt.number}
-        fallback={<ErrorView {...props} retry={retry} />}
+        fallback={(error) => (
+          <ErrorView {...props} error={error} retry={retry} />
+        )}
       >
         <Suspense fallback={<Loading {...props} />}>
           <View {...props} />

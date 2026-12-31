@@ -3,9 +3,9 @@ import { dirname, join } from "node:path";
 import { resolvePiModelSelection, type PiModelRef } from "./model-selection.js";
 import { runSettlementError } from "./run-settlement.js";
 import {
-  experimental_buildBridgeToolCallContent as buildBridgeToolCallContent,
-  experimental_buildProviderCliEnv as buildProviderCliEnv,
-} from "@get-bb/plugin-sdk/provider-bridge";
+  buildBridgeToolCallContent,
+  buildProviderCliEnv,
+} from "@get-bb/plugin/provider-bridge";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import {
   NO_REQUEST_TIMEOUT,

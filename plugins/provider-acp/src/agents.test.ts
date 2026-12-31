@@ -11,7 +11,7 @@ import {
 import { acpProviderDeclaration } from "./declaration.js";
 import { KNOWN_ACP_AGENTS, RESERVED_ACP_PROVIDER_IDS } from "./known-agents.js";
 import { REGISTRY_ICON_AGENT_IDS } from "./registry-icons.js";
-import { experimental_acpLaunchSpecSchema } from "@get-bb/plugin-sdk/provider-bridge/acp";
+import { acpLaunchSpecSchema } from "@get-bb/plugin/provider-bridge/acp";
 
 const reserved = RESERVED_ACP_PROVIDER_IDS;
 
@@ -103,9 +103,7 @@ describe("parseCustomAcpAgents", () => {
     const [agent] = parsed.agents;
     if (agent === undefined) throw new Error("expected the agent to parse");
     const launch = customAcpAgentDefinition(agent).launch;
-    expect(experimental_acpLaunchSpecSchema.safeParse(launch).success).toBe(
-      true,
-    );
+    expect(acpLaunchSpecSchema.safeParse(launch).success).toBe(true);
     expect(launch.nativeSkillRoots).toEqual({
       user: [".amp/skills"],
       project: [".amp"],
@@ -146,7 +144,7 @@ describe("custom agent icons", () => {
       .object({
         bb: z.object({
           branding: z.object({
-            experimental_icons: z.record(z.string(), z.string()),
+            icons: z.record(z.string(), z.string()),
           }),
         }),
       })
@@ -155,7 +153,7 @@ describe("custom agent icons", () => {
           readFileSync(new URL("../package.json", import.meta.url), "utf8"),
         ),
       );
-    const declared = manifest.bb.branding.experimental_icons;
+    const declared = manifest.bb.branding.icons;
     for (const agentId of REGISTRY_ICON_AGENT_IDS) {
       const path = declared[`registry-${agentId}`];
       expect(path).toBe(`./icons/registry-${agentId}.svg`);

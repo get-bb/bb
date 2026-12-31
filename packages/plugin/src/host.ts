@@ -67,6 +67,11 @@ const newRun = (worker: AbortSignal): Run => ({
 
 type OnHost<S> = S extends Service<string, infer _M, "host"> ? S : never;
 
+/** A `bb.host` entry, ready to export. */
+export interface HostPlugin {
+  readonly apiVersion: "plugin.1";
+}
+
 /**
  * Define this package's `bb.host` entry: the worker bb runs on each connected
  * machine. `apply` runs on the first call. Do machine-local work here, return
@@ -75,7 +80,7 @@ type OnHost<S> = S extends Service<string, infer _M, "host"> ? S : never;
 export function definePlugin<const P extends readonly Service[]>(definition: {
   provides: P & { readonly [K in keyof P]: OnHost<P[K]> };
   apply(ctx: HostContext<P>): void;
-}): ExperimentalHostEntry & { readonly apiVersion: "plugin.1" } {
+}): HostPlugin {
   const { provides } = checkEntry("host", definition);
   const services = provides as unknown as readonly GraphService[];
   let run: Run | undefined;
@@ -222,14 +227,15 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
       };
     }
   }
-  return {
+  const entry: ExperimentalHostEntry & HostPlugin = {
     apiVersion: "plugin.1",
     experimental_apiVersion: 1,
     contract,
     ...(Object.keys(signals).length ? { experimental_signals: signals } : {}),
     handlers: handlers as ExperimentalHostEntry["handlers"],
     dispose,
-  } as ExperimentalHostEntry & { readonly apiVersion: "plugin.1" };
+  };
+  return entry;
 }
 export type {
   ExperimentalHostPaths as HostPaths,
@@ -240,4 +246,30 @@ export type {
   ExperimentalHostWatchOptions as HostWatchOptions,
   ExperimentalHostWatchSubscription as HostWatchSubscription,
   ExperimentalHostWorkerLease as HostWorkerLease,
+  ExperimentalClaudePluginRoots as ClaudePluginRoots,
+  ExperimentalClaudePluginRootsArgs as ClaudePluginRootsArgs,
+  ExperimentalDroppedNativeRoot as DroppedNativeRoot,
+  ExperimentalFilteredNativeRoots as FilteredNativeRoots,
+  ExperimentalNativeRootsResolveAnswer as NativeRootsResolveAnswer,
+  ExperimentalNativeRootsResolveInput as NativeRootsResolveInput,
+  ExperimentalNativeRootsResolveOutput as NativeRootsResolveOutput,
+  ExperimentalProcessIdentity as ProcessIdentity,
+  ExperimentalSanitizeInheritedChildProcessEnvArgs as SanitizeInheritedChildProcessEnvArgs,
+  ExperimentalVcsProcessOptions as VcsProcessOptions,
+  ExperimentalVcsProcessPriority as VcsProcessPriority,
+  ExperimentalVendorPlugin as VendorPlugin,
+  ExperimentalVendorPluginRoots as VendorPluginRoots,
+  ExperimentalVendorPluginRootsArgs as VendorPluginRootsArgs,
+} from "@get-bb/plugin-sdk/host";
+export {
+  experimental_filterResolvedNativeRoots as filterResolvedNativeRoots,
+  experimental_killProcessesWithCwdUnder as killProcessesWithCwdUnder,
+  experimental_nativeRootsResolveInputSchema as nativeRootsResolveInputSchema,
+  experimental_nativeRootsResolveOutputSchema as nativeRootsResolveOutputSchema,
+  experimental_readProcessIdentity as readProcessIdentity,
+  experimental_resolveClaudePluginRoots as resolveClaudePluginRoots,
+  experimental_resolveVendorPluginRoots as resolveVendorPluginRoots,
+  experimental_runVcsProcess as runVcsProcess,
+  experimental_sanitizeInheritedChildProcessEnv as sanitizeInheritedChildProcessEnv,
+  experimental_spawnPortableOutputProcess as spawnPortableOutputProcess,
 } from "@get-bb/plugin-sdk/host";

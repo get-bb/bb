@@ -1,7 +1,7 @@
-import { experimental_killPortableProcess } from "@get-bb/plugin-sdk/provider-bridge";
+import { killPortableProcess } from "@get-bb/plugin/provider-bridge";
 import {
-  experimental_trackChildProcesses,
-  type ExperimentalChildProcessTracker,
+  trackChildProcesses,
+  type ChildProcessTracker,
 } from "@get-bb/plugin/testing";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -17,13 +17,13 @@ import {
 } from "./provider-maintenance.js";
 
 const temporaryDirectories: string[] = [];
-let shimChildren: ExperimentalChildProcessTracker | undefined;
+let shimChildren: ChildProcessTracker | undefined;
 
 afterEach(async () => {
   if (shimChildren !== undefined) {
     shimChildren.dispose();
     for (const child of shimChildren.running()) {
-      experimental_killPortableProcess(child, "SIGKILL");
+      killPortableProcess(child, "SIGKILL");
     }
     await shimChildren.waitForClose();
     shimChildren = undefined;
@@ -115,7 +115,7 @@ describe("Pi version probe", () => {
       vi.stubEnv(PI_BRIDGE_COMMAND_ENV, "pi");
       vi.stubEnv(PI_BRIDGE_ARGS_ENV, "[]");
       signal.throwIfAborted();
-      shimChildren = experimental_trackChildProcesses();
+      shimChildren = trackChildProcesses();
       expect(await getPiInstallGate(process.env)).toEqual({
         ok: true,
         installedVersion: "0.85.1",

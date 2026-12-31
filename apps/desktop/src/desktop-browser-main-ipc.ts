@@ -1,4 +1,9 @@
-import { BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
+import {
+  BrowserWindow,
+  ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from "electron";
 import type { z } from "zod";
 import {
   bbDesktopBrowserAttachRequestSchema,
@@ -32,33 +37,38 @@ import {
 } from "./desktop-browser-ipc.js";
 import type { DesktopBrowserViewManager } from "./desktop-browser-view.js";
 
-function hostWindowFromBrowserIpcEvent(
-  event: IpcMainEvent,
-): BrowserWindow | null {
-  return BrowserWindow.fromWebContents(event.sender);
-}
-
-function registerRequestCommand<T>(
-  channel: string,
-  schema: z.ZodType<T>,
-  run: (args: { hostWindow: BrowserWindow; request: T }) => void,
-): void {
-  ipcMain.on(channel, (event, payload: unknown) => {
-    const hostWindow = hostWindowFromBrowserIpcEvent(event);
-    if (hostWindow === null) {
-      return;
-    }
-    const parsed = schema.safeParse(payload);
-    if (!parsed.success) {
-      return;
-    }
-    run({ hostWindow, request: parsed.data });
-  });
-}
+type BrowserIpcEvent = IpcMainEvent | IpcMainInvokeEvent;
 
 export function registerDesktopBrowserIpc(
   manager: DesktopBrowserViewManager,
+  isBbServerSender: (event: BrowserIpcEvent) => boolean,
 ): void {
+  function hostWindowFromBrowserIpcEvent(
+    event: BrowserIpcEvent,
+  ): BrowserWindow | null {
+    return isBbServerSender(event)
+      ? BrowserWindow.fromWebContents(event.sender)
+      : null;
+  }
+
+  function registerRequestCommand<T>(
+    channel: string,
+    schema: z.ZodType<T>,
+    run: (args: { hostWindow: BrowserWindow; request: T }) => void,
+  ): void {
+    ipcMain.on(channel, (event, payload: unknown) => {
+      const hostWindow = hostWindowFromBrowserIpcEvent(event);
+      if (hostWindow === null) {
+        return;
+      }
+      const parsed = schema.safeParse(payload);
+      if (!parsed.success) {
+        return;
+      }
+      run({ hostWindow, request: parsed.data });
+    });
+  }
+
   registerRequestCommand(
     BB_DESKTOP_BROWSER_ATTACH_CHANNEL,
     bbDesktopBrowserAttachRequestSchema,
@@ -106,7 +116,7 @@ export function registerDesktopBrowserIpc(
     (args) => manager.setThreadDiscarded(args),
   );
   ipcMain.handle(BB_DESKTOP_BROWSER_LIST_THREADS_WITH_TABS_CHANNEL, (event) => {
-    if (BrowserWindow.fromWebContents(event.sender) === null) return [];
+    if (hostWindowFromBrowserIpcEvent(event) === null) return [];
     const tabs = manager.listTabs({
       hostWebContentsId: event.sender.id,
       threadId: null,
@@ -149,7 +159,7 @@ export function registerDesktopBrowserIpc(
       event,
       payload: unknown,
     ): Promise<BbDesktopBrowserEvaluateResult> => {
-      const hostWindow = BrowserWindow.fromWebContents(event.sender);
+      const hostWindow = hostWindowFromBrowserIpcEvent(event);
       if (hostWindow === null) {
         return { ok: false, error: "Browser host window is not available" };
       }

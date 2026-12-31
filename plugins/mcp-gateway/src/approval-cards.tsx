@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
-import type { PendingInteractionProps } from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type PendingInteractionProps } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -218,7 +218,7 @@ export function ApprovalCard({
               key={warning}
               className="flex items-start gap-2 rounded-md border border-surface-destructive-border bg-surface-destructive px-2.5 py-2 text-xs text-destructive-text"
             >
-              <Icon
+              <Ui.Icon
                 name="AlertTriangle"
                 className="mt-0.5 size-3.5 shrink-0"
                 aria-hidden

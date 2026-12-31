@@ -1,23 +1,22 @@
 import type {
-  PluginEnvironmentProviderCreateContext,
-  PluginEnvironmentProviderRestoreContext,
-  PluginEnvironmentProviderValidateContext,
-} from "@get-bb/plugin-sdk/environment-provider";
+  EnvironmentProviderCreateContext,
+  EnvironmentProviderRestoreContext,
+  EnvironmentProviderValidateContext,
+} from "@get-bb/plugin";
 import {
   createFakePluginHost,
-  makeHostResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import { PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 import plugin from "./server.js";
 
-type Environment =
-  PluginEnvironmentProviderRestoreContext["previous"]["environment"];
+type Environment = EnvironmentProviderRestoreContext["previous"]["environment"];
 type ThreadRow = { id: string; environmentId: string | null; status: string };
 
 const HOST = makeHostResponse({ id: "host-a", name: "Fake machine" });
-const PROJECT: PluginEnvironmentProviderCreateContext["project"] = {
+const PROJECT: EnvironmentProviderCreateContext["project"] = {
   id: "project-1",
   kind: "standard",
   name: "bb",
@@ -52,7 +51,7 @@ function environmentAt(path: string): Environment {
 async function validateWith(args: {
   environments: Environment[];
   threads: ThreadRow[];
-  inputs: PluginEnvironmentProviderValidateContext["inputs"];
+  inputs: EnvironmentProviderValidateContext["inputs"];
   inspectCheckout?: () => unknown;
 }) {
   const { bb, harness } = createFakePluginHost({
@@ -414,7 +413,7 @@ describe("checkout provider merge base", () => {
 
 describe("restoring a destroyed checkout environment", () => {
   async function restoreWith(args: {
-    inputs: PluginEnvironmentProviderRestoreContext["inputs"];
+    inputs: EnvironmentProviderRestoreContext["inputs"];
     branchName: string | null;
     mergeBaseBranch?: string | null;
   }) {

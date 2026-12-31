@@ -2,7 +2,7 @@ import {
   createFakePluginHost,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { describe, expect, it } from "vitest";
 import entry from "./server.js";
 import { defaultPreferences } from "./shared/preferences.js";
@@ -376,35 +376,13 @@ describe("bb thread-list prefs", () => {
   });
 });
 
-it("validates lifecycle selection through CLI and RPC and broadcasts it", async () => {
+it("ignores a lifecycle filter stored before the Archived section", async () => {
   const { bb, harness } = setup();
+  await bb.storage.kv.set("preference:threadLifecycles", ["archived"]);
   await plugin(bb);
-  expect(
-    (
-      await harness.behavior.runCli([
-        "prefs",
-        "set",
-        "threadLifecycles",
-        '["archived"]',
-      ])
-    ).exitCode,
-  ).toBe(0);
-  await expect(
-    bb.storage.kv.get("preference:threadLifecycles"),
-  ).resolves.toEqual(["archived"]);
-  for (const value of [[], ["archived", "archived"], ["deleted"]]) {
-    await expect(
-      harness.behavior.callRpc("setPreference", {
-        key: "threadLifecycles",
-        value,
-      }),
-    ).rejects.toThrow(/Invalid value/);
-  }
-  await expect(
-    bb.storage.kv.get("preference:threadLifecycles"),
-  ).resolves.toEqual(["archived"]);
-  expect(harness.realtimeSignals).toContainEqual({
-    channel: "preferences",
-    payload: { key: "threadLifecycles", value: ["archived"], origin: null },
-  });
+  const listed = JSON.parse(
+    (await harness.behavior.runCli(["prefs", "list", "--json"])).stdout,
+  );
+  expect(listed).not.toHaveProperty("threadLifecycles");
+  expect(listed.showArchived).toBe(false);
 });

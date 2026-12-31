@@ -38,7 +38,7 @@ export interface FakeAuthServerOptions {
 
   audience?: string;
   accessTokenTtlSeconds?: number;
-  refresh?: "rotate" | "reuse" | "none";
+  refresh?: "rotate" | "reuse" | "google" | "none";
   tokenDelayMs?: number;
 
   tokenRedirect?: string;
@@ -161,7 +161,12 @@ export function createFakeAuthServer(
   );
   const codes = new Map<
     string,
-    Grant & { redirectUri: string; challenge: string; resource: string | null }
+    Grant & {
+      redirectUri: string;
+      challenge: string;
+      resource: string | null;
+      offline: boolean;
+    }
   >();
   const accessTokens = new Map<string, Grant & { expiresAt: number }>();
   const refreshTokens = new Map<string, Grant & { expired: boolean }>();
@@ -381,12 +386,12 @@ export function createFakeAuthServer(
     );
   }
 
-  function issue(grant: Grant): Response {
+  function issue(grant: Grant, offline = true): Response {
     const accessToken = secret("at");
     issued.add(accessToken);
     accessTokens.set(accessToken, { ...grant, expiresAt: now() + ttlMs });
     let refreshToken: string | undefined;
-    if (refreshMode !== "none") {
+    if (refreshMode !== "none" && offline) {
       refreshToken = secret("rt");
       issued.add(refreshToken);
       refreshTokens.set(refreshToken, { ...grant, expired: false });
@@ -494,6 +499,10 @@ export function createFakeAuthServer(
       resource: params.get("resource"),
       scope: (params.get("scope") ?? "").split(" ").filter(Boolean),
       audience: options.audience ?? params.get("resource") ?? options.resource,
+      offline:
+        refreshMode !== "google" ||
+        (params.get("access_type") === "offline" &&
+          params.get("prompt") === "consent"),
     });
     if (options.approve !== "page") {
       back.searchParams.set("code", code);
@@ -579,11 +588,14 @@ export function createFakeAuthServer(
           "invalid_target",
           "resource is missing or changed",
         );
-      return issue({
-        clientId: grant.clientId,
-        scope: grant.scope,
-        audience: grant.audience,
-      });
+      return issue(
+        {
+          clientId: grant.clientId,
+          scope: grant.scope,
+          audience: grant.audience,
+        },
+        grant.offline,
+      );
     }
     if (params.grant_type === "refresh_token") {
       const presentedToken = params.refresh_token ?? "";

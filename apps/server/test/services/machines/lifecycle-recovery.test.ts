@@ -12,7 +12,6 @@ import {
 } from "../../../src/services/server-move/freeze-state.js";
 import {
   createEnvironment,
-  createTerminalSession,
   environments,
   getEnvironment,
   getHost,
@@ -21,6 +20,7 @@ import {
   listThreadIdsWithHostOfflineQueueWaits,
   updateHost,
 } from "@bb/db";
+import { createTerminalSession } from "../../helpers/terminals.js";
 import { validatePluginEnvironmentProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   requestMachineRemoval,

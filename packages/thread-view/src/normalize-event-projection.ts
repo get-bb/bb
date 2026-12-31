@@ -68,7 +68,7 @@ function isDelegationSourceMessage(
   return message.kind === "delegation";
 }
 
-function toolCallAsDelegationMessage(
+export function toolCallAsDelegationMessage(
   message: EventProjectionToolCallMessage,
   delegates: boolean,
 ): EventProjectionDelegationMessage {
@@ -115,7 +115,7 @@ function maybeStartedAt(
   return message.startedAt;
 }
 
-function toDelegationMessage(
+export function toDelegationMessage(
   message: EventProjectionDelegationMessage,
   childProjection: EventProjection,
 ): EventProjectionDelegationMessage {
@@ -207,7 +207,7 @@ function getProjectionMessageBounds(
   return bounds;
 }
 
-function buildSourceTurn(
+export function buildSourceTurn(
   sourceTurn: EventProjectionTurn,
   messages: EventProjectionMessage[],
 ): EventProjectionTurn {

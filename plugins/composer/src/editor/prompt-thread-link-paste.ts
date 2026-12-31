@@ -1,4 +1,4 @@
-import type { ComposerThreadLink } from "@get-bb/plugin/experimental-ui";
+import type { ComposerThreadLink } from "@get-bb/plugin/ui";
 import { Extension, getChangedRanges, type Editor } from "@tiptap/core";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";

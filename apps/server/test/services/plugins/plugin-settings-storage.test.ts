@@ -31,6 +31,10 @@ import {
   type PluginService,
 } from "../../../src/services/plugins/plugin-service.js";
 import { PluginSettingsValidationError } from "../../../src/services/plugins/plugin-settings.js";
+import {
+  blockFor,
+  countEventLoopTurns,
+} from "../../helpers/event-loop-turns.js";
 import { testLogger } from "../../helpers/test-app.js";
 import { createNoopTelemetryService } from "../../../src/services/system/telemetry.js";
 
@@ -498,6 +502,65 @@ describe("plugin settings + storage", () => {
         /256KB/,
       );
       expect(await kv.list("issue%")).toEqual([]);
+    });
+
+    async function installKv() {
+      const rootDir = await writePlugin(workDir, {
+        name: "bb-plugin-kver",
+        serverSource: `export default function plugin() {}`,
+      });
+      await service.installPath(rootDir);
+      return service.getApi("kver")!.storage.kv;
+    }
+
+    it.each(["get", "set", "delete", "list"] as const)(
+      "lets the event loop turn during a long loop of %s calls",
+      async (method) => {
+        const kv = await installKv();
+        const call = {
+          get: () => kv.get("key"),
+          set: () => kv.set("key", 1),
+          delete: () => kv.delete("key"),
+          list: () => kv.list("key"),
+        }[method];
+        const turns = await countEventLoopTurns(async () => {
+          for (let index = 0; index < 80; index += 1) {
+            await call();
+            blockFor(1);
+          }
+        });
+        expect(turns).toBeGreaterThanOrEqual(5);
+      },
+    );
+
+    it("keeps a read and the write that follows it together when handlers overlap", async () => {
+      const kv = await installKv();
+      await kv.set("count", 0);
+      const increment = async () => {
+        blockFor(3);
+        const count = (await kv.get<number>("count")) ?? 0;
+        await kv.set("count", count + 1);
+      };
+      await Promise.all(
+        Array.from(
+          { length: 20 },
+          () =>
+            new Promise<void>((resolve, reject) => {
+              setImmediate(() => {
+                increment().then(resolve, reject);
+              });
+            }),
+        ),
+      );
+      expect(await kv.get("count")).toBe(20);
+    });
+
+    it("writes before returning, so an unawaited write is visible to the next read", async () => {
+      const kv = await installKv();
+      blockFor(20);
+      void kv.set("key", "first");
+      void kv.set("key", "second");
+      expect(await kv.get("key")).toBe("second");
     });
   });
 

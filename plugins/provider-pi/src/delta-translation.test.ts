@@ -8,10 +8,10 @@ import {
   getBuiltinProviders,
 } from "@earendil-works/pi-ai/providers/all";
 import {
-  experimental_createDeltaAssembler as createDeltaAssembler,
+  createDeltaAssembler,
   type DeltaAssembler,
   type ThreadEvent,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 import {
   createPiDeltaTranslator,
   createPiModelContextWindowResolverFrom,

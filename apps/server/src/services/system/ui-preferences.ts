@@ -3,6 +3,7 @@ import {
   listStoredUiPreferenceDefaults,
   listStoredUiPreferences,
   overwriteStoredUiPreference,
+  replaceMemberUiPreference,
   replaceStoredUiPreference,
   type StoredUiPreference,
 } from "@bb/db";
@@ -82,13 +83,24 @@ export type WriteUiPreferenceResult<Key extends UiPreferenceKey> =
 
 export function writeUiPreference<Key extends UiPreferenceKey>(
   deps: AppDeps,
-  args: { expectedRevision: number; key: Key; value: UiPreferenceValue<Key> },
+  args: {
+    expectedRevision: number;
+    key: Key;
+    value: UiPreferenceValue<Key>;
+    /** Null for the owner. */
+    userId: string | null;
+  },
 ): WriteUiPreferenceResult<Key> {
-  const result = replaceStoredUiPreference(deps.db, {
+  const { userId } = args;
+  const change = {
     expectedRevision: args.expectedRevision,
     key: args.key,
     valueJson: JSON.stringify(args.value),
-  });
+  };
+  const result =
+    userId === null
+      ? replaceStoredUiPreference(deps.db, change)
+      : replaceMemberUiPreference(deps.db, { userId, ...change });
   if (result.outcome === "conflict") {
     return { outcome: "conflict", revision: result.revision };
   }
@@ -100,15 +112,21 @@ export function writeUiPreference<Key extends UiPreferenceKey>(
 
 export function resetUiPreference<Key extends UiPreferenceKey>(
   deps: AppDeps,
-  key: Key,
+  { key, userId }: { key: Key; userId: string | null },
 ): UiPreferenceEntry<Key> {
   const value = installationDefault(
     key,
     getStoredUiPreferenceDefault(deps.db, key),
   );
-  const { revision } = overwriteStoredUiPreference(deps.db, {
-    key,
-    valueJson: JSON.stringify(value),
-  });
+  const valueJson = JSON.stringify(value);
+  const { revision } =
+    userId === null
+      ? overwriteStoredUiPreference(deps.db, { key, valueJson })
+      : replaceMemberUiPreference(deps.db, {
+          userId,
+          key,
+          valueJson,
+          expectedRevision: null,
+        });
   return { revision, value };
 }

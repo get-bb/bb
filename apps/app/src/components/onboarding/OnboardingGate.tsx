@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
+import { useIsMember } from "@/lib/membership";
 import { usePrimaryHost } from "@/hooks/queries/host-queries";
 import {
   useHostProviderCliStatus,
@@ -31,6 +32,7 @@ function rememberOnboardingSeen(): void {
 
 export function OnboardingGate({ children }: { children: ReactNode }) {
   const configQuery = useSystemConfig();
+  const isMember = useIsMember();
   const [firstRunClosed, setFirstRunClosed] = useState(false);
   const [seenBefore] = useState(readOnboardingSeen);
 
@@ -52,7 +54,8 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
       : null;
   }
 
-  const firstRun = settings.onboardingCompletedAt === null && !firstRunClosed;
+  const firstRun =
+    settings.onboardingCompletedAt === null && !firstRunClosed && !isMember;
   if (!firstRun && !firstRunClosed) return children;
   const entry = seenBefore ? "replay" : "first_run";
 

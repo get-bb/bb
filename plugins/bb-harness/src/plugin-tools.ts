@@ -13,10 +13,7 @@ import {
   type ToolNamespace,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import type {
-  ServerBridge,
-  ServerBridgeHost,
-} from "@get-bb/plugin/experimental";
+import type { ServerBridge, ServerBridgeHost } from "@get-bb/plugin";
 import { PI_CONTEXT } from "./harness.js";
 import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 
@@ -41,6 +38,10 @@ const HARNESS_CUT_CODE = "interrupted";
 const EXTENSION_PREFIX = "bb.plugin-tool";
 const NAMESPACE_EXTENSION_PREFIX = "bb.plugin-tool-namespace";
 const DATA_URL = /^data:([^;,]+);base64,(.*)$/su;
+
+export function isPluginToolExtension(name: string) {
+  return name.startsWith(EXTENSION_PREFIX + "/");
+}
 
 export function restartCutText(toolName: string): string {
   return `Tool ${toolName} was interrupted by a restart of bb. It may or may not have taken effect, and it was not called again. Find out what it did before you call it again.`;

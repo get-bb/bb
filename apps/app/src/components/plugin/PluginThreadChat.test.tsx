@@ -10,6 +10,10 @@ import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
 import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
 import type { ThreadTimelineLocalFileLinkHandler } from "@/components/thread/timeline/types";
 import { AppNavigationHostProvider } from "@/lib/app-navigation-host";
+import { usePanelFiles } from "@/components/secondary-panel/usePanelFiles";
+import { parseLocalFileHref } from "@/components/ui/markdown-local-file-link";
+import { threadStorageLocationQueryKey } from "@/hooks/queries/query-keys";
+import { useLocalFileLinkOpener } from "@/hooks/useLocalFileLinkOpener";
 import { PluginSlotMount } from "./PluginSlotMount";
 
 await LazyPluginThreadChat.preload();
@@ -201,6 +205,91 @@ describe("PluginThreadChat", () => {
       workspaceMentionHandler,
     );
     expect(resolveMentionLink).toHaveBeenCalledWith(workspaceMention);
+  });
+
+  it("previews an embedded thread's storage path in the surrounding panel", async () => {
+    const { wrapper: Wrapper, queryClient } = createQueryClientTestHarness();
+    const environmentId = "env_demo";
+    const hostId = "host_demo";
+    vi.mocked(sdk.threads.get).mockResolvedValue({
+      ...THREAD_FIXTURE,
+      environmentId,
+    } as never);
+    vi.mocked(sdk.environments.get).mockResolvedValue({
+      id: environmentId,
+      hostId,
+      path: "/workspace",
+      updatedAt: 1,
+    } as never);
+    queryClient.setQueryData(threadStorageLocationQueryKey("thr_demo"), {
+      hostId,
+      storageRootPath: "/artifacts/child",
+    });
+    const openTab = vi.fn();
+    const reveal = vi.fn();
+    function ParentPanel() {
+      const { openFilePreview } = usePanelFiles({
+        available: true,
+        openTab,
+        reveal,
+        scope: { threadId: "thr_parent", environmentId, hostId, worktrees: [] },
+      });
+      const { openLink } = useLocalFileLinkOpener({
+        canOpenInEditor: false,
+        hostId,
+        openFilePreview,
+        workspace: { environmentId, rootPath: "/workspace" },
+        threadStorage: {
+          threadId: "thr_parent",
+          rootPath: "/artifacts/parent",
+        },
+      });
+      return (
+        <ThreadTimelineNavigationProvider
+          environmentId={environmentId}
+          hostId={hostId}
+          threadId="thr_parent"
+          onOpenLocalFileLink={openLink}
+          resolveMentionLink={() => null}
+          workspaceRootPath="/workspace"
+        >
+          <AppNavigationHostProvider capabilities={{ openFilePreview }}>
+            <DemoPluginPage threadId="thr_demo" />
+          </AppNavigationHostProvider>
+        </ThreadTimelineNavigationProvider>
+      );
+    }
+    render(
+      <Wrapper>
+        <MemoryRouter>
+          <ParentPanel />
+        </MemoryRouter>
+      </Wrapper>,
+    );
+    await waitFor(() =>
+      expect(mocks.threadScreenProps.at(-1)?.navigation).toEqual(
+        expect.objectContaining({ hostId }),
+      ),
+    );
+    const navigation = mocks.threadScreenProps.at(-1)!.navigation as {
+      onOpenLocalFileLink: ThreadTimelineLocalFileLinkHandler;
+    };
+    const link = parseLocalFileHref({
+      absoluteLinks: { kind: "trusted-host" },
+      href: "file:///artifacts/child/notes.md#L4",
+    });
+    expect(navigation.onOpenLocalFileLink(link!)).toBe(true);
+    expect(openTab).toHaveBeenCalledWith(
+      {
+        kind: "host-file-preview",
+        tab: {
+          path: "/artifacts/child/notes.md",
+          lineRange: { startLineNumber: 4, endLineNumber: 4 },
+        },
+      },
+      undefined,
+    );
+    expect(reveal).toHaveBeenCalledOnce();
   });
 
   it("opens file links through app navigation outside the thread detail view", async () => {

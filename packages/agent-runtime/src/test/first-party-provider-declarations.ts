@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pluginPackageJsonSchema } from "@bb/domain";
-import type { PluginSettingValue } from "@get-bb/plugin-sdk";
+import { pluginManifestIcons, pluginPackageJsonSchema } from "@bb/domain";
+import type { BbPluginApi, PluginSettingValue } from "@get-bb/plugin-sdk";
 import type { NormalizedPluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
-import { testFactory } from "@get-bb/plugin-sdk/next";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 
 export function firstPartyPluginRootDir(pluginId: string): string {
   return fileURLToPath(
@@ -22,26 +24,21 @@ async function declaredIconNames(pluginId: string): Promise<string[]> {
       ),
     ),
   );
-  return Object.keys(manifest.bb.branding.experimental_icons ?? {});
+  return Object.keys(pluginManifestIcons(manifest.bb).icons);
 }
 
-type V1Factory = ReturnType<typeof testFactory>;
+type V1Factory = (bb: BbPluginApi) => void | Promise<void>;
 type Plugin = Parameters<typeof startPlugin>[0];
 
-function hasVersion(entry: unknown, version: string): boolean {
+function isPlugin(entry: unknown): entry is Plugin {
   return (
     typeof entry === "object" &&
     entry !== null &&
     "apiVersion" in entry &&
-    entry.apiVersion === version
+    entry.apiVersion === "plugin.1"
   );
 }
-function isPlugin(entry: unknown): entry is Plugin {
-  return hasVersion(entry, "plugin.1");
-}
 function v1Factory(pluginId: string, entry: unknown): V1Factory {
-  if (hasVersion(entry, "context-preview.1"))
-    return testFactory(entry as Parameters<typeof testFactory>[0]);
   if (typeof entry !== "function")
     throw new Error(`${pluginId} has no default plugin export`);
   return entry as V1Factory;

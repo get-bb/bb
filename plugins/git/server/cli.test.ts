@@ -3,7 +3,7 @@ import {
   createFakePluginHost,
   startPlugin,
   type ExperimentalFakeHostRpcCall,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import { type BbPluginApi } from "@get-bb/plugin-sdk";
 import { makeWorkspaceMergeBase, makeWorkspaceStatus } from "../testing.js";
 import { describe, expect, it } from "vitest";

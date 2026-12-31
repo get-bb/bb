@@ -20,6 +20,7 @@ import {
   seedHostSession,
   seedPrimaryHost,
   seedProjectWithSource,
+  seedThread,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { installFakeGitWorktreeProvider } from "../helpers/environment-provider.js";
@@ -28,6 +29,7 @@ interface CreateThreadBodyOverrides {
   environment: unknown;
   origin?: string;
   originPluginId?: string;
+  parentThreadId?: string;
 }
 
 async function postCreateThread(
@@ -40,6 +42,7 @@ async function postCreateThread(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       origin: overrides.origin ?? "sdk",
+      parentThreadId: overrides.parentThreadId,
       ...(overrides.originPluginId !== undefined
         ? { originPluginId: overrides.originPluginId }
         : {}),
@@ -265,6 +268,58 @@ describe("project-default thread environment", () => {
       });
     },
   );
+
+  it("keeps the checkout for a child of an environmentless parent when no worktree provider is registered", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps);
+      seedPrimaryHost(harness.deps, host.id);
+      const path = "/tmp/checkout-only";
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path,
+      });
+      const parent = seedThread(harness.deps, {
+        projectId: project.id,
+        providerId: "bb-harness",
+        environmentId: null,
+      });
+      const checkout = {
+        kind: "unknown" as const,
+        reason: "Not a Git repository",
+      };
+      registerTestHostRpcCapture(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        gitCheckoutInspectionResult: { checkout },
+        gitSourceInspectionResult: {
+          checkout,
+          defaultBranch: null,
+          defaultBranchRelation: null,
+          isWorktree: false,
+          hasUncommittedChanges: false,
+          operation: { kind: "none" },
+          originDefaultBranch: null,
+          defaultWorktreeBaseBranch: null,
+        },
+      });
+
+      const response = await postCreateThread(harness, project.id, {
+        parentThreadId: parent.id,
+        environment: { type: "project-default" },
+      });
+      expect(response.status).toBe(201);
+      const thread = threadSchema.parse(await readJson(response));
+      expect(thread.parentThreadId).toBe(parent.id);
+      await vi.waitFor(() => {
+        const id = getThread(harness.db, thread.id)?.environmentId;
+        expect(id && getEnvironment(harness.db, id)).toMatchObject({
+          environmentProviderId: "project-checkout",
+          hostId: host.id,
+          path,
+        });
+      });
+    });
+  });
 
   it("fails with a clear ApiError when the primary host is not connected", async () => {
     await withTestHarness(async (harness) => {

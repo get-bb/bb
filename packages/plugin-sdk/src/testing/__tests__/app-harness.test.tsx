@@ -798,6 +798,82 @@ describe("loadPluginApp", () => {
   });
 
   it.each([
+    ["fixed", { onClose: () => undefined }, "onClose requires action"],
+    ["action", { usePresentation: "Title" }, "usePresentation must be"],
+    ["fixed", { launcher: {} }, "launcher requires action"],
+    ["action", { launcher: { command: "Not an id" } }, "must match"],
+    ["fixed", { context: { kind: "panel" } }, "a panel tab requires action"],
+  ])("rejects a %s tab with %o", async (availability, members, message) => {
+    await expect(
+      loadPluginApp(
+        definePluginApp((builder) => {
+          builder.slots.experimental_tab({
+            id: "details",
+            title: "Details",
+            icon: "Info",
+            context: { kind: "thread" },
+            availability,
+            component: Panel,
+            ...members,
+          } as never);
+        }),
+      ),
+    ).rejects.toThrow(message);
+  });
+
+  it("rejects a thread tab with the id of a tab for every side panel", async () => {
+    const tab = {
+      id: "details",
+      title: "Details",
+      icon: "Info",
+      availability: "action",
+      component: () => null,
+    } as const;
+    await expect(
+      loadPluginApp(
+        definePluginApp((builder) => {
+          builder.slots.experimental_tab({
+            ...tab,
+            context: { kind: "panel" },
+          });
+          builder.slots.experimental_tab({
+            ...tab,
+            context: { kind: "thread" },
+          });
+        }),
+      ),
+    ).rejects.toThrow('"details" is already the id of an action tab');
+  });
+
+  it.each([true, false])(
+    "rejects a New thread action with the id of a tab for every side panel (tab first: %s)",
+    async (tabFirst) => {
+      const common = {
+        id: "details",
+        title: "Details",
+        icon: "Info",
+        component: () => null,
+      } as const;
+      await expect(
+        loadPluginApp(
+          definePluginApp((builder) => {
+            const add = [
+              () =>
+                builder.slots.experimental_tab({
+                  ...common,
+                  context: { kind: "panel" },
+                  availability: "action",
+                }),
+              () => builder.slots.experimental_newThreadPanelAction(common),
+            ];
+            for (const run of tabFirst ? add : add.reverse()) run();
+          }),
+        ),
+      ).rejects.toThrow('"details" is already the id of an action tab');
+    },
+  );
+
+  it.each([
     ["missing owner", {}, 1],
     ["different owner", { panelId: "other-page" }, 1],
     ["unknown options", { deprecatedSetting: true }, 1],
@@ -1160,6 +1236,33 @@ describe("loadPluginApp", () => {
       ).rejects.toThrow("providerKind");
     },
   );
+
+  it("keeps a provider icon's modelLabel and refuses one that is no function", async () => {
+    const registration = {
+      providerKind: "agent" as const,
+      providerId: "acme",
+      icon: () => null,
+    };
+    const captured = await loadPluginApp(
+      definePluginApp((builder) => {
+        builder.slots.experimental_providerIcon({
+          ...registration,
+          modelLabel: () => "Maker",
+        });
+      }),
+    );
+    expect(captured.providerIcons[0]?.modelLabel?.("maker/one")).toBe("Maker");
+    await expect(
+      loadPluginApp(
+        definePluginApp((builder) => {
+          builder.slots.experimental_providerIcon({
+            ...registration,
+            modelLabel: "Maker" as never,
+          });
+        }),
+      ),
+    ).rejects.toThrow('"modelLabel"');
+  });
 
   it("validates experimental_providerIcon registrations like the host", async () => {
     const captured = await loadPluginApp(

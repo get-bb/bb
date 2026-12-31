@@ -29,7 +29,9 @@ import {
   PLUGIN_SDK_PACKAGE_NAME,
 } from "./plugin-sdk-install.js";
 import {
+  acquirePluginCompiler,
   NODE_ESM_REQUIRE_BANNER,
+  type PluginCompiler,
   type PluginBuildToolchain,
 } from "./toolchain.js";
 
@@ -187,12 +189,12 @@ export async function buildPluginHost(
   const metaPath = join(distDir, "host.meta.json");
   await removeStaleHostStageDirectories(distDir);
   const stageDir = await mkdtemp(join(distDir, HOST_STAGE_DIRECTORY_PREFIX));
+  let compiler: PluginCompiler | undefined;
   try {
     const stagedJsPath = join(stageDir, "host.js");
     const stagedMetaPath = join(stageDir, "host.meta.json");
-    const esbuild = (await import(
-      toolchain.esbuild
-    )) as typeof import("esbuild");
+    compiler = await acquirePluginCompiler(toolchain);
+    const { esbuild } = compiler;
     const packageNameByDirectory = new Map<string, string | null>();
     const sourceImportsByFile = new Map<string, string[]>();
     const bundle = await esbuild.build({
@@ -446,6 +448,7 @@ export async function buildPluginHost(
       .map((input) => resolve(workingDir, input));
     return { jsPath, mapPath, metaPath, artifactDigest, inputs };
   } finally {
+    compiler?.release();
     await rm(stageDir, { recursive: true, force: true });
   }
 }

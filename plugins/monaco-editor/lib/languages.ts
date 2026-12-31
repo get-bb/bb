@@ -1,4 +1,4 @@
-import { matchFileName } from "@get-bb/plugin/experimental-ui";
+import { matchFileName } from "@get-bb/plugin";
 
 const LANGUAGE_BY_EXTENSION: Record<string, string> = {
   js: "javascript",

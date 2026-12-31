@@ -1,3 +1,4 @@
+import { promptHistoryEntries } from "../../src/schema.js";
 import {
   encodeClientTurnRequestIdNumber,
   threadScope,
@@ -15,9 +16,14 @@ import {
 } from "../../src/data/events.js";
 import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
-import { createPromptHistoryEntry } from "../../src/data/prompt-history.js";
-import { createTerminalSession } from "../../src/data/terminal-sessions.js";
 import { upsertThreadConversationOutlineRecord } from "../../src/data/thread-conversation-outlines.js";
+import {
+  finishThreadTimelineWrite,
+  startThreadTimelineWrite,
+  TIMELINE_ROOT_PATH,
+  writeStoredTimelineRows,
+  type StoredTimelineRow,
+} from "../../src/data/thread-timelines.js";
 import { createPromptHistoryEntryId, createThreadId } from "../../src/ids.js";
 import { insertThreadPluginMetadata } from "../../src/data/thread-plugin-metadata.js";
 import {
@@ -49,7 +55,7 @@ const SEARCHABLE_MESSAGE_TURNS = 4;
 const RUNNING_THREADS = 8;
 const STARTING_THREADS = 3;
 const ARCHIVED_TEARDOWN_THREADS = 4;
-const ARCHIVED_TERMINAL_SESSIONS = 6;
+const ARCHIVED_THREADS_WITH_OPEN_TERMINALS = 3;
 const GROUP_SIZE = 20;
 const ARCHIVED_GROUP_SHARE = 0.55;
 const SECTIONS = 20;
@@ -163,6 +169,7 @@ export interface ThreadsSeed {
   orchestratorId: string;
   managerRootId: string;
   archivedRootId: string;
+  archivedIdsWithOpenTerminals: string[];
   idleThreadId: string;
   unpinnedLiveThreadId: string;
   pinnedThreadIds: string[];
@@ -853,6 +860,7 @@ function seedThreadState(
         threadId: thread.id,
       });
     }
+    seedThreadTimeline(db, fixture);
     upsertThreadConversationOutlineRecord(db, {
       threadId: fixture.threadId,
       projectionKey: `v3:${fixture.latestSequence}`,
@@ -891,6 +899,78 @@ function seedThreadState(
         });
       }
     }
+  });
+}
+
+export const TIMELINE_ROOT_ROWS_PER_TURN = 3;
+
+export function storedTimelineRowsOf(
+  fixture: HistoryFixture,
+): StoredTimelineRow[] {
+  return fixture.turns.flatMap((turn, index) => {
+    const position = index * TIMELINE_ROOT_ROWS_PER_TURN;
+    const rowOf = (
+      overrides: Pick<StoredTimelineRow, "position" | "sourceSeqStart"> &
+        Partial<StoredTimelineRow>,
+    ): StoredTimelineRow => ({
+      parentPath: TIMELINE_ROOT_PATH,
+      sourceSeqEnd: overrides.sourceSeqStart,
+      startsSegment: false,
+      childCount: 0,
+      showsChildren: false,
+      messageSeq: null,
+      delegationItemId: null,
+      outputSequence: null,
+      outputRetentionJson: null,
+      data: JSON.stringify({ id: turn.turnId, text: promptFor(index, 0) }),
+      ...overrides,
+    });
+    return [
+      rowOf({
+        position,
+        sourceSeqStart: turn.requestSequence,
+        startsSegment: true,
+        messageSeq: turn.requestSequence,
+      }),
+      rowOf({
+        position: position + 1,
+        sourceSeqStart: turn.requestSequence + 1,
+        sourceSeqEnd: turn.completedSequence,
+        childCount: turn.commandItemIds.length,
+      }),
+      ...turn.commandItemIds.map((itemId, child) =>
+        rowOf({
+          parentPath: `${position + 1}`,
+          position: child,
+          sourceSeqStart: turn.requestSequence + 2 + child,
+          delegationItemId: child === 0 ? itemId : null,
+        }),
+      ),
+      rowOf({
+        position: position + 2,
+        sourceSeqStart: turn.completedSequence - 1,
+        messageSeq: turn.completedSequence - 1,
+      }),
+    ];
+  });
+}
+
+export function seedThreadTimeline(
+  db: DbConnection,
+  fixture: HistoryFixture,
+): void {
+  startThreadTimelineWrite(db, {
+    projectionKey: "v1",
+    threadId: fixture.threadId,
+  });
+  writeStoredTimelineRows(db, {
+    rows: storedTimelineRowsOf(fixture),
+    threadId: fixture.threadId,
+  });
+  finishThreadTimelineWrite(db, {
+    liveStatusJson: "{}",
+    maxSequence: fixture.latestSequence,
+    threadId: fixture.threadId,
   });
 }
 
@@ -952,10 +1032,13 @@ function seedPromptHistory(
         };
         const text = promptFor(thread.spec.index, turn);
         if (thread.spec.slot >= GROUP_SIZE) {
-          createPromptHistoryEntry(db, {
-            ...entry,
-            input: [{ type: "text", text, mentions: [] }],
-          });
+          db.insert(promptHistoryEntries)
+            .values({
+              ...entry,
+              id: createPromptHistoryEntryId(),
+              input: promptInput(text),
+            })
+            .run();
           realCount += 1;
         } else {
           rows.push({
@@ -996,31 +1079,19 @@ function seedPromptHistory(
   return rows.length + realCount;
 }
 
-function seedTerminalSessions(
-  db: DbConnection,
+function archivedThreadsWithOpenTerminals(
   threads: readonly SeededThread[],
-  hostId: string,
-): void {
+): string[] {
   const archived = threads.filter(
     (thread) =>
       thread.spec.archived &&
       !thread.spec.deleted &&
       thread.spec.environmentId !== null,
   );
-  for (let index = 0; index < ARCHIVED_TERMINAL_SESSIONS; index += 1) {
-    const thread = pick(archived, index * 41);
-    createTerminalSession(db, {
-      cols: 120,
-      rows: 40,
-      daemonSessionId: null,
-      environmentId: thread.spec.environmentId,
-      hostId,
-      initialCwd: "/workspace/bb",
-      status: index % 2 === 0 ? "running" : "exited",
-      threadId: thread.id,
-      title: "pnpm dev",
-    });
-  }
+  return Array.from(
+    { length: ARCHIVED_THREADS_WITH_OPEN_TERMINALS },
+    (_, index) => pick(archived, index * 82).id,
+  );
 }
 
 function seedPruning(
@@ -1104,7 +1175,6 @@ export function seedThreads(
     firstCreatedAt,
     scale,
   );
-  seedTerminalSessions(db, threads, fixture.hostId);
   const scopedCursorThreadId = seedPruning(db, threads);
 
   const live = (thread: SeededThread) =>
@@ -1206,6 +1276,7 @@ export function seedThreads(
     ) as ThreadsSeed["promptHistoryCursor"];
 
   return {
+    archivedIdsWithOpenTerminals: archivedThreadsWithOpenTerminals(threads),
     projectIds: places.projectIds,
     busiestProjectId: fixture.projectId,
     busiestHostId: fixture.hostId,

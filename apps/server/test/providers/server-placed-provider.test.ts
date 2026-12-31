@@ -1,8 +1,9 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { environments, getThread as readThread, hosts } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { textInput } from "../helpers/prompt-input.js";
 import {
   api,
@@ -303,6 +304,113 @@ describe("a provider placed in the bb server", () => {
       "threadResume",
       "turnStart",
     ]);
+  });
+
+  it("A3: a turn the bridge opens by itself after a stop is recorded to its end when a message is sent as a new turn into it", async () => {
+    const thread = await createThread(harness, "slow outlive the stop");
+    await waitForTimeline(harness, thread.id, "working on: slow outlive");
+    await api(harness, "POST", `/threads/${thread.id}/stop`);
+    await waitForStatus(harness, thread.id, "idle");
+    await api(harness, "POST", `/threads/${thread.id}/archive-all`, {});
+    await waitForTimeline(harness, thread.id, "still working");
+    await api(harness, "POST", `/threads/${thread.id}/unarchive`, {});
+    await send(harness, thread.id, "carry on");
+
+    await waitForTimeline(harness, thread.id, "finished after the stop");
+    await waitForStatus(harness, thread.id, "idle");
+    expect(completedTurns(harness, thread.id)).toEqual([
+      "interrupted",
+      "completed",
+    ]);
+    const rows = storedRows(harness, thread.id);
+    const [, opened] = rows.filter((row) => row.type === "turn/started");
+    expect(
+      rows
+        .filter((row) => row.type === "turn/input/accepted")
+        .map((row) => row.turnId),
+    ).toContain(opened?.turnId);
+    expect(
+      rows
+        .filter((row) => row.type === "client/turn/requested")
+        .map((row) => (row.data.target as { kind: string }).kind),
+    ).toEqual(["thread-start", "new-turn"]);
+  });
+
+  it("holds a new message until the retried stop of its thread is done", async () => {
+    const bridge = harness.deps.providerRegistry.get(PROVIDER_ID)?.serverBridge;
+    if (!bridge) throw new Error("Missing echo bridge");
+    const submit = bridge.submitTurn.bind(bridge);
+    const stop = bridge.stopThread.bind(bridge);
+    const start = createDeferredPromise<void>();
+    const stopping = createDeferredPromise<void>();
+    const order: string[] = [];
+    vi.spyOn(bridge, "submitTurn").mockImplementation(async (turn) => {
+      order.push("submit");
+      if (order.length === 1) await start.promise;
+      return submit(turn);
+    });
+
+    const target = await createThread(harness, "slow start");
+    await waitFor("submission", () => order.length === 1);
+    await api(harness, "POST", `/threads/${target.id}/stop`);
+    vi.spyOn(bridge, "stopThread").mockImplementation(async (args) => {
+      order.push("stop begins");
+      await stopping.promise;
+      const answer = await stop(args);
+      order.push("stop ends");
+      return answer;
+    });
+    start.resolve();
+    await waitFor("the retried stop", () => order.includes("stop begins"));
+
+    await api(harness, "POST", `/threads/${target.id}/send`, {
+      input: [{ type: "text", text: "instant reply", mentions: [] }],
+      mode: "auto",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(order).toEqual(["submit", "stop begins"]);
+
+    stopping.resolve();
+    await waitFor("the new turn to complete", () =>
+      completedTurns(harness, target.id).includes("completed"),
+    );
+    expect(order).toEqual(["submit", "stop begins", "stop ends", "submit"]);
+    await waitFor(
+      "the thread to be idle",
+      async () => (await getThread(harness, target.id)).status === "idle",
+    );
+  });
+
+  it("keeps storing events for another thread when a stopped request starts late", async () => {
+    const bridge = harness.deps.providerRegistry.get(PROVIDER_ID)?.serverBridge;
+    if (!bridge) throw new Error("Missing echo bridge");
+    const submit = bridge.submitTurn.bind(bridge);
+    const gate = createDeferredPromise<void>();
+    const submitting = vi
+      .spyOn(bridge, "submitTurn")
+      .mockImplementationOnce(async (turn) => {
+        await gate.promise;
+        return submit(turn);
+      });
+
+    const target = await createThread(harness, "slow start");
+    await waitFor("submission", () => submitting.mock.calls.length === 1);
+    expect(storedTypes(harness, target.id)).not.toContain("turn/started");
+    await api(harness, "POST", `/threads/${target.id}/stop`);
+    submitting.mockRestore();
+    gate.resolve();
+    await waitFor("the late turn to be stopped", () =>
+      bridgeCalls(target.id).includes("threadStop"),
+    );
+
+    const other = await createThread(harness, "instant reply");
+    await waitFor("the other turn to reach the bridge", () =>
+      bridgeCalls(other.id).includes("turnStart"),
+    );
+    await waitFor("the other thread's completion", () =>
+      completedTurns(harness, other.id).includes("completed"),
+    );
+    expect((await getThread(harness, target.id)).status).toBe("idle");
   });
 
   it("A4: the bridge opens a turn by itself with no user message", async () => {

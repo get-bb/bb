@@ -21,6 +21,7 @@ import {
   defineExtension,
   section,
   type AgentChange,
+  type ConversationId,
   type Extension,
   type HookRegistration,
   type ToolExecutionApi,
@@ -37,6 +38,7 @@ import { int, nullable, obj, opt, str } from "@earendil-works/pi-schema";
 import { withScriptPictures } from "./read-pictures.js";
 import {
   NOTICE_PREFIX,
+  scriptCallKey,
   scriptRunHooks,
   YIELD_AFTER_MAX_MS,
   YIELD_AFTER_MS,
@@ -96,15 +98,15 @@ export function toCodeMode(value: unknown): CodeMode {
 }
 
 export interface ScriptLedger {
-  ended(callId: string): void;
-  hasEnded(callId: string): boolean;
+  ended(conversationId: ConversationId, callId: string): void;
+  hasEnded(conversationId: ConversationId, callId: string): boolean;
 }
 
 export function createScriptLedger(): ScriptLedger {
   const ended = new Set<string>();
   return {
-    ended(callId) {
-      ended.add(callId);
+    ended(conversationId, callId) {
+      ended.add(scriptCallKey(conversationId, callId));
       if (ended.size > ENDED_SCRIPTS_KEPT) {
         const oldest = ended.values().next();
         if (oldest.done !== true) {
@@ -112,7 +114,8 @@ export function createScriptLedger(): ScriptLedger {
         }
       }
     },
-    hasEnded: (callId) => ended.has(callId),
+    hasEnded: (conversationId, callId) =>
+      ended.has(scriptCallKey(conversationId, callId)),
   };
 }
 
@@ -230,7 +233,11 @@ class LimitedSandbox extends CodemodeSandbox {
       timeoutMs,
       ...(hooks === undefined
         ? {}
-        : { onOutput: hooks.onOutput, onSignal: hooks.onSignal }),
+        : {
+            pendingStore: hooks.pendingStore,
+            onOutput: hooks.onOutput,
+            onSignal: hooks.onSignal,
+          }),
     });
     if (hooks === undefined) {
       return run;
@@ -369,6 +376,8 @@ export interface CodeModeArgs {
   jobs?: ScriptJobs;
   outputs?: ScriptOutputs;
   maxWorkers?(): number;
+  workers?: ScriptWorkers;
+  check?(conversationId: ConversationId): Promise<void>;
 }
 
 export interface CodeModeParts {
@@ -672,17 +681,20 @@ export function withBackgroundHelp(description: string): string {
     : `${description.slice(0, at)}\n${BACKGROUND_HELP}${description.slice(at)}`;
 }
 
-export function createCodeMode(args: CodeModeArgs): CodeModeParts {
+export type ScriptWorkers = ReturnType<typeof createScriptWorkers>;
+
+export function createScriptWorkers(maxWorkers?: () => number) {
   let running = 0;
   let most = 0;
   const capOf = (): number => {
-    const asked = args.maxWorkers?.();
+    const asked = maxWorkers?.();
     return asked !== undefined && Number.isInteger(asked) && asked > 0
       ? asked
       : SCRIPT_WORKERS;
   };
-  const sandbox = new LimitedSandbox({
-    acquireWorker: () => {
+  return {
+    count: () => ({ running, most, cap: capOf() }),
+    acquire: () => {
       const cap = capOf();
       if (running >= cap) {
         throw new Error(workersFullText(cap));
@@ -693,6 +705,13 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
         running -= 1;
       };
     },
+  };
+}
+
+export function createCodeMode(args: CodeModeArgs): CodeModeParts {
+  const workers = args.workers ?? createScriptWorkers(args.maxWorkers);
+  const sandbox = new LimitedSandbox({
+    acquireWorker: workers.acquire,
     memoryLimitBytes: SCRIPT_MEMORY_BYTES,
     ...sandboxAssets(dirname(fileURLToPath(import.meta.url))),
   });
@@ -711,6 +730,7 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
       api: ToolExecutionApi,
       context: Context,
     ): Promise<ToolExecutionResult> => {
+      if (args.check) await args.check(api.conversationId);
       const script = scriptInput(input);
       const toolApi =
         args.outputs === undefined
@@ -725,7 +745,7 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
       const result = await lineAdded.run(script.lineAdded, () =>
         tool.execute(script.input as never, toolApi, context),
       );
-      args.scripts.ended(api.callId);
+      args.scripts.ended(api.conversationId, api.callId);
       if ("kind" in result && result.kind !== undefined) {
         throw new Error("A script cannot park");
       }
@@ -753,6 +773,7 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
         ) {
           return runScript(input, api, context);
         }
+        if (args.check) await args.check(api.conversationId);
         return jobs.run(
           {
             ...scriptAsked(input),
@@ -813,7 +834,7 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
       };
     },
 
-    workers: () => ({ running, most, cap: capOf() }),
+    workers: workers.count,
 
     close: () => sandbox.close(),
   };

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import {

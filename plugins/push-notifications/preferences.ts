@@ -1,5 +1,6 @@
 import type { Client, Threads } from "@get-bb/plugin";
 import { z } from "zod";
+import type { KeyValues } from "./scoped.js";
 
 export const notificationLevelSchema = z.enum(["all", "input-only", "muted"]);
 export const ownNotificationLevelSchema = z.enum([
@@ -165,40 +166,88 @@ export interface NotificationPreferences {
   publishSubtree(threadId: string): Promise<void>;
 }
 
+export interface OwnLevels {
+  read(threadIds: readonly string[]): Promise<Map<string, NotificationLevel>>;
+  write(threadId: string, level: OwnNotificationLevel): Promise<void>;
+}
+
+type ThreadsClient = Client<typeof Threads>;
+
+export function ownerLevels(
+  service: Pick<ThreadsClient, "metadata">,
+): OwnLevels {
+  return {
+    async read(threadIds) {
+      const levels = new Map<string, NotificationLevel>();
+      for (const batch of chunk(threadIds)) {
+        const { threads } = await service.metadata.list({
+          threadIds: batch,
+        });
+        for (const { threadId, metadata } of threads) {
+          const level = parseStoredNotificationLevel(metadata);
+          if (level !== null) levels.set(threadId, level);
+        }
+      }
+      return levels;
+    },
+    async write(threadId, level) {
+      await service.metadata.update(
+        threadId,
+        level === "inherit"
+          ? { remove: [NOTIFICATIONS_METADATA_KEY] }
+          : { set: { [NOTIFICATIONS_METADATA_KEY]: { own: level } } },
+      );
+    },
+  };
+}
+
+const LEVEL_KEY_PREFIX = "level:";
+
+export function memberLevels({ kv }: KeyValues): OwnLevels {
+  return {
+    async read(threadIds) {
+      const levels = new Map<string, NotificationLevel>();
+      for (const threadId of threadIds) {
+        const level = notificationLevelSchema.safeParse(
+          await kv.get(LEVEL_KEY_PREFIX + threadId),
+        );
+        if (level.success) levels.set(threadId, level.data);
+      }
+      return levels;
+    },
+    write: (threadId, level) =>
+      level === "inherit"
+        ? kv.delete(LEVEL_KEY_PREFIX + threadId)
+        : kv.set(LEVEL_KEY_PREFIX + threadId, level),
+  };
+}
+
 export function createNotificationPreferences(args: {
-  threads: Client<typeof Threads>;
+  levels: OwnLevels;
+  relationships: {
+    ancestors(input: {
+      threadIds: readonly string[];
+    }): Promise<{ threads: { threadId: string; ancestorIds: string[] }[] }>;
+    descendants(
+      threadId: string,
+    ): Promise<{ threads: { descendantIds: string[] }[] }>;
+  };
   getDefaults(): Promise<NotificationDefaults>;
   publish(threadIds: readonly string[]): void;
 }): NotificationPreferences {
-  const { threads: service, getDefaults, publish } = args;
-
-  async function readOwnLevels(
-    threadIds: readonly string[],
-  ): Promise<Map<string, NotificationLevel>> {
-    const levels = new Map<string, NotificationLevel>();
-    for (const batch of chunk(threadIds)) {
-      const { threads } = await service.metadata.list({
-        threadIds: batch,
-      });
-      for (const { threadId, metadata } of threads) {
-        const level = parseStoredNotificationLevel(metadata);
-        if (level !== null) levels.set(threadId, level);
-      }
-    }
-    return levels;
-  }
+  const { getDefaults, publish, relationships } = args;
 
   async function resolveInputs(
     threadIds: readonly string[],
   ): Promise<Map<string, ResolvedThreadInputs>> {
     const ancestry: { threadId: string; ancestorIds: string[] }[] = [];
     for (const batch of chunk(threadIds)) {
-      const { threads } = await service.relationships.ancestors({
+      const { threads } = await relationships.ancestors({
         threadIds: batch,
       });
       ancestry.push(...threads);
     }
-    const levels = await readOwnLevels([
+    const levels = await args.levels.read([
       ...new Set(
         ancestry.flatMap(({ threadId, ancestorIds }) => [
           threadId,
@@ -235,7 +284,7 @@ export function createNotificationPreferences(args: {
   }
 
   async function publishSubtree(threadId: string): Promise<void> {
-    const { threads } = await service.relationships.descendants(threadId);
+    const { threads } = await relationships.descendants(threadId);
     publish([threadId, ...(threads[0]?.descendantIds ?? [])]);
   }
 
@@ -256,12 +305,7 @@ export function createNotificationPreferences(args: {
     },
     async set(threadId, level) {
       await requireInputs(threadId);
-      await service.metadata.update(
-        threadId,
-        level === "inherit"
-          ? { remove: [NOTIFICATIONS_METADATA_KEY] }
-          : { set: { [NOTIFICATIONS_METADATA_KEY]: { own: level } } },
-      );
+      await args.levels.write(threadId, level);
       await publishSubtree(threadId);
       return (await requireInputs(threadId)).inputs;
     },

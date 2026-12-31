@@ -19,6 +19,33 @@ const open = (sessionId: string) => ({
   idleTimeoutMs: 30_000,
 });
 describe("host runtime preparation", () => {
+  it("keeps Chrome attachment distinct from launch and desktop connections", async () => {
+    const factory = vi
+      .fn()
+      .mockResolvedValue({ close: async () => {}, preview: null });
+    const harness = startHost(createHostEntry(factory, resolver));
+    try {
+      const service = harness.service(BrowserHost);
+      await expect(
+        service.open({
+          ...open(randomUUID()),
+          chromePort: 9222,
+          connectionUrl: "ws://127.0.0.1:9999",
+        }),
+      ).rejects.toThrow();
+      await expect(
+        service.open({ ...open(randomUUID()), chromePort: 0 }),
+      ).rejects.toThrow();
+      expect(factory).not.toHaveBeenCalled();
+      await service.open({ ...open(randomUUID()), chromePort: 9222 });
+      expect(factory).toHaveBeenCalledWith(
+        expect.objectContaining({ chromePort: 9222, connectionUrl: undefined }),
+      );
+    } finally {
+      await harness.stop();
+    }
+  });
+
   it("long-polls one shared install, then opens with it", async () => {
     let resolveInstall!: (runtime: ResolvedRuntime) => void;
     let detail = "";

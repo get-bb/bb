@@ -230,8 +230,14 @@ and apps reach this server: `id`, `displayName`, `description`, `routeKind`
 (`"local-network" | "private-overlay" | "relay" | "custom"`; core treats a
 plugin built before SDK 0.6.188 that omits it as `"custom"`), `availability()`, `acquire({ key, hostId, signal })`
 returning a `ServerAccessGrant` or `{ status: "failed", message }`, and
-`release({ key, hostId, grantId })`. The ids `direct` and `local-network`
-are reserved for core.
+`release({ key, hostId, grantId })`. The id `direct` is
+reserved for core. The bundled Local network plugin uses `local-network`.
+
+`availability()` may add `otherUrls` for a computer that has several addresses on
+the same route. `bb.experimental_serverAccess.listenOn(addresses)` opens bb's port
+on private IPv4 addresses of this computer. bb opens them only while the user
+added Local network and Require sign-in is on; the answer's `permission` says
+which one is missing.
 
 Every available provider is a route; core has no separate on/off for plugin
 routes, so a plugin stops offering its route by reporting it unavailable or

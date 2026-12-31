@@ -121,7 +121,12 @@ function echoAnswer(context: ScriptContext): AssistantMessage {
   const lastUserIndex = conversation.findLastIndex(
     (message) => message.role === "user",
   );
-  const said = messageText(conversation[lastUserIndex]?.content, "\n").trim();
+  const said = messageText(conversation[lastUserIndex]?.content, "\n")
+    .replace(
+      /^(?:<environment-update>\n[\s\S]*?<\/environment-update>\s*)?<turn-context>\n[\s\S]*?<\/turn-context>\s*/u,
+      "",
+    )
+    .trim();
   const results = conversation
     .slice(lastUserIndex + 1)
     .filter((message) => message.role === "toolResult");

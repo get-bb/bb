@@ -21,7 +21,8 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import type { SidebarThread } from "../model/sidebar-thread.js";
-import { useSdk } from "@get-bb/plugin/ui";
+import { Threads } from "@get-bb/plugin";
+import { useService } from "@get-bb/plugin/app";
 import type { NeighborReorderRequest } from "../model/neighbor-reorder.js";
 import {
   getSidebarDndItemId,
@@ -1214,7 +1215,7 @@ export function useSectionThreadDnd({
       topLevelSectionIds,
     ],
   );
-  const sdk = useSdk();
+  const service = useService(Threads);
   const { handleDragEnd: handlePinnedDragEnd } = useNeighborReorderSortable({
     disabled: pinnedReorderPending || pinnedThreads.length < 2,
     getId: (thread: SidebarThread) => thread.id,
@@ -1431,9 +1432,7 @@ export function useSectionThreadDnd({
       const setPinned = (threadIds: readonly string[], pinned: boolean) =>
         Promise.all(
           threadIds.map((threadId) =>
-            pinned
-              ? sdk.threads.pin({ threadId })
-              : sdk.threads.unpin({ threadId }),
+            pinned ? service.pin(threadId) : service.unpin(threadId),
           ),
         ).catch((error: unknown) => {
           toast.error(failureMessage);
@@ -1442,7 +1441,9 @@ export function useSectionThreadDnd({
       return setPinned(decision.unpinThreadIds, false)
         .then(() =>
           Promise.allSettled(
-            decision.updates.map((update) => sdk.threads.update(update)),
+            decision.updates.map(({ threadId, ...patch }) =>
+              service.update(threadId, patch),
+            ),
           ),
         )
         .then((results) => {
@@ -1456,7 +1457,7 @@ export function useSectionThreadDnd({
           return setPinned(decision.pinThreadIds, true);
         });
     },
-    [sdk],
+    [service],
   );
 
   const handleDragEnd = useCallback(

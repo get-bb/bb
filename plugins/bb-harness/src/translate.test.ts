@@ -68,6 +68,130 @@ function summary(deltas: ReturnType<RunTranslator["sync"]>): string[] {
 }
 
 describe("RunTranslator", () => {
+  it("delivers a progress entry once, even on replay, without repeating it as the final reply", () => {
+    const options = {
+      clientRequestId: "creq_1",
+      contextWindow: 1000,
+      presenterFor: () => DEFAULT_TOOL_PRESENTER,
+      startEntryId: 8,
+    } as const;
+    const update = {
+      id: 9,
+      kind: "bb.agent-progress",
+      data: { text: "One issue found." },
+    };
+    const last = assistant(12, 11, "One issue found.", "stop");
+    const run = new RunTranslator({
+      ...options,
+      delivery: { mode: "final", progress: true },
+    });
+    const deltas = run.sync(view([update]));
+    expect(deltas.filter((d) => d.kind === "item.textClose")).toMatchObject([
+      {
+        key: { providerItemId: "message:progress:9" },
+        text: update.data.text,
+        channel: "agentMessage",
+      },
+    ]);
+    expect(run.sync(view([update]))).toEqual([]);
+    expect(
+      run
+        .finish(view([update, last]), { status: "completed", answer: 12 })
+        .some((d) => d.kind === "item.textClose"),
+    ).toBe(false);
+    const ordinary = new RunTranslator({
+      ...options,
+      delivery: { mode: "final" },
+    });
+    expect(
+      ordinary.sync(view([update])).some((d) => d.kind === "item.textClose"),
+    ).toBe(false);
+    const steered = new RunTranslator({
+      ...options,
+      delivery: { mode: "final", progress: true },
+    });
+    steered.sync(view([update]));
+    expect(
+      steered
+        .finish(
+          view([
+            update,
+            { id: 10, kind: "bb.steer", data: { requestId: "creq_2" } },
+            last,
+          ]),
+          { status: "completed", answer: 12 },
+        )
+        .filter((d) => d.kind === "item.textClose"),
+    ).toMatchObject([{ channel: "agentMessage", text: update.data.text }]);
+  });
+  it("keeps tools live but only publishes the settled answer in final delivery mode", () => {
+    const run = new RunTranslator({
+      clientRequestId: "creq_1",
+      contextWindow: 1000,
+      presenterFor: () => DEFAULT_TOOL_PRESENTER,
+      startEntryId: 8,
+      delivery: { mode: "final", quietResponse: "NO_UPDATE" },
+    });
+    const checking = assistant(10, 11, "Checking", "toolUse");
+    checking.model = [
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Checking" },
+          { type: "toolCall", id: "call_1", name: "lookup", arguments: {} },
+        ],
+        stopReason: "toolUse",
+      },
+    ];
+    const before = run.sync(
+      view([checking], {
+        run: { taskId: 12 },
+        generation: { message: partial("draft") },
+      }),
+    );
+    expect(
+      before.some(
+        (d) => d.kind === "item.open" && d.key.providerItemId === "tool:call_1",
+      ),
+    ).toBe(true);
+    expect(
+      before.some(
+        (d) => d.kind === "item.open" && d.item.type === "agentMessage",
+      ),
+    ).toBe(false);
+    const last = view([
+      checking,
+      assistant(14, 12, "provisional answer", "stop"),
+      assistant(16, 13, "final answer", "stop"),
+    ]);
+    expect(run.sync(last)).toEqual([]);
+    const end = run.finish(last, { status: "completed", answer: 16 });
+    expect(end.filter((d) => d.kind === "item.textClose")).toMatchObject([
+      { text: "final answer", channel: "agentMessage" },
+    ]);
+    expect(run.finish(last, { status: "completed", answer: 16 })).toEqual([]);
+  });
+  it("does not mute the reply after a human steer joins a quiet turn", () => {
+    const run = new RunTranslator({
+      clientRequestId: "creq_1",
+      contextWindow: 1000,
+      presenterFor: () => DEFAULT_TOOL_PRESENTER,
+      startEntryId: 8,
+      delivery: { mode: "final", quietResponse: "NO_UPDATE" },
+    });
+    const result = run.finish(
+      view([
+        { id: 8, kind: "bb.agent-only" },
+        { id: 9, kind: "bb.steer", data: { requestId: "creq_2" } },
+        assistant(11, 10, "NO_UPDATE", "stop"),
+      ]),
+      { status: "completed", answer: 11 },
+    );
+    expect(result.filter((d) => d.kind === "item.textClose")).toMatchObject([
+      { text: "NO_UPDATE" },
+    ]);
+  });
+
   it("opens the turn once and streams a partial into the item its entry closes", () => {
     const run = translator();
     expect(summary(run.sync(view([], { run: { taskId: 10 } })))).toEqual([

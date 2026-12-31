@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BB_TOOL_NAME, createBbTool } from "./bb-tool.js";
+import { BB_TOOL_NAME, createBbTool, createScopedBbTool } from "./bb-tool.js";
 import { PROVIDER_ID } from "./declaration.js";
 import { SDK_CATALOG } from "./sdk-catalog.js";
 import { systemPromptFor } from "./system-prompt.js";
@@ -40,7 +40,11 @@ function world(ownThreadId: string | undefined = OWN_THREAD) {
     threadOf: () => Promise.resolve(ownThreadId),
     providerId: PROVIDER_ID,
   });
-  async function call(method: string, args?: unknown): Promise<Outcome> {
+  return { tool, calls, call: caller(tool) };
+}
+
+function caller(tool: ReturnType<typeof createBbTool>) {
+  return async function call(method: string, args?: unknown): Promise<Outcome> {
     const result = (await tool.tool.execute(
       (args === undefined ? { method } : { method, args }) as never,
       { conversationId: "conversation" } as never,
@@ -55,8 +59,7 @@ function world(ownThreadId: string | undefined = OWN_THREAD) {
       text: result.output.map((part) => part.text).join(""),
       value: result.structuredOutput,
     };
-  }
-  return { tool, calls, call };
+  };
 }
 
 describe("what the bb tool fills in for a thread it starts or writes to", () => {
@@ -296,6 +299,14 @@ describe("asking the bb tool for help", () => {
     expect(nested).not.toContain("\nthreads.get(");
     const blocked = String((await call("help", "realtime")).value);
     expect(blocked).toContain("(cannot be called from a script)");
+    const self = await call("help", "self");
+    expect(self.isError).toBe(false);
+    expect(self.value).toBe(
+      'self()\nThis thread\'s own ids. It takes no args: { method: "self" }.\n\nReturns: { threadId: string; projectId: string | null; }',
+    );
+    expect(String((await call("help", "help")).value)).toContain(
+      '{ method: "help", args: "threads.spawn" }',
+    );
     const areas = await call("help");
     expect(areas.isError).toBe(false);
     expect(String(areas.value)).toMatch(
@@ -322,5 +333,267 @@ describe("asking the bb tool for help", () => {
       threadId: OWN_THREAD,
       projectId: OWN_PROJECT,
     });
+  });
+});
+
+describe("bb for plugin agents", () => {
+  function review(sdk: () => unknown) {
+    const tool = createScopedBbTool({
+      sdk,
+      threadOf: async () => OWN_THREAD,
+      providerId: PROVIDER_ID,
+      catalog: SDK_CATALOG,
+    });
+    return { tool, call: caller(tool) };
+  }
+
+  it("only advertises the reads it can dispatch, even with the full catalog supplied", async () => {
+    const { tool, call } = review(() => undefined);
+    expect(tool.tool.name).toBe(BB_TOOL_NAME);
+    expect(tool.presenter).toBe(world().tool.presenter);
+    const areas = await call("help");
+    expect(areas.value).toContain(
+      "projects (2), threadSections (1), threads (9)",
+    );
+    const threads = await call("help", "threads");
+    const projects = await call("help", "projects");
+    const sections = await call("help", "threadSections");
+    const names = [projects, sections, threads].flatMap(({ text }) =>
+      text
+        .split("\n")
+        .slice(1, -1)
+        .map((line) => line.split("(")[0]),
+    );
+    expect(names.sort()).toEqual([
+      "projects.get",
+      "projects.list",
+      "threadSections.list",
+      "threads.childSummary",
+      "threads.conversationOutline",
+      "threads.count",
+      "threads.experimental_backgroundTasks.list",
+      "threads.get",
+      "threads.list",
+      "threads.listRunning",
+      "threads.output",
+      "threads.search",
+    ]);
+    const discovery = [
+      tool.tool.description,
+      areas.text,
+      projects.text,
+      threads.text,
+      sections.text,
+      (await call("help", "help")).text,
+      (await call("help", {})).text,
+      (await call("help", "threads.spwan")).text,
+      (await call("threads.spwan")).text,
+      (await call("help", "threads.get")).text,
+      (await call("help", "projects.list")).text,
+    ].join("\n");
+    expect(discovery).toContain('args: "threads.list"');
+    expect(discovery).not.toMatch(
+      /bb-sdk|threads\.spawn|threads\.send|includeHidden|gitRemoteUrl|\binclude\b|hostId|plugins\.|settings/u,
+    );
+    expect((await call("help", "self")).isError).toBe(false);
+    expect((await call("help", "threads.list")).text).toContain("100");
+    expect(
+      (await call("help", "threads.experimental_backgroundTasks")).text,
+    ).not.toContain(".stop");
+  });
+
+  it("never touches the SDK for forbidden methods or their help", async () => {
+    let accesses = 0;
+    const { call } = review(() => {
+      accesses++;
+      return {};
+    });
+    for (const name of [
+      "threads.spawn",
+      "threads.send",
+      "threads.fork",
+      "threads.retry",
+      "threads.queuedMessages.create",
+      "threads.interactions.respond",
+      "threads.events.list",
+      "threads.experimental_backgroundTasks.stop",
+      "threads.getPluginMetadata",
+      "threads.timeline",
+      "threads.storageFiles",
+      "threads.pin",
+      "threads.update",
+      "projects.files",
+      "projects.update",
+      "environments.list",
+      "hosts.list",
+      "files.read",
+      "terminals.input",
+      "plugins.callService",
+      "plugins.callRpc",
+      "plugins.getSettings",
+      "plugins.token",
+      "system.config",
+      "system.machineEnvironment",
+      "experimental_people.me",
+      "experimental_access.listCredentials",
+      "constructor",
+      "__proto__",
+      "threads.get.call",
+      "threads.constructor",
+      "threads.futureRead",
+    ]) {
+      expect((await call(name, {})).isError, name).toBe(true);
+      expect((await call("help", name)).isError, name).toBe(true);
+    }
+    expect(accesses).toBe(0);
+  });
+
+  it("reads context and statuses without passing through paths, remote URLs, metadata or nested search matches", async () => {
+    const project = { id: OWN_PROJECT, name: "Review" };
+    const thread = { id: OWN_THREAD, projectId: OWN_PROJECT, status: "active" };
+    const fullProject = {
+      ...project,
+      gitRemoteUrl: "private",
+      sources: [{ path: "private" }],
+    };
+    const fullThread = {
+      ...thread,
+      environmentPath: "private",
+      pluginMetadata: { key: "private" },
+    };
+    const requests: unknown[] = [];
+    const { call } = review(() => ({
+      projects: { list: () => [fullProject], get: () => fullProject },
+      threads: {
+        get: () => fullThread,
+        list: (args: unknown) => {
+          requests.push(args);
+          return [fullThread];
+        },
+        listRunning: () => [{ id: OWN_THREAD, hostId: "private" }],
+        search: () => ({
+          active: {
+            total: 1,
+            totalCapped: false,
+            results: [{ thread: fullThread, matches: [{ text: "private" }] }],
+          },
+          archived: { total: 0, totalCapped: false, results: [] },
+        }),
+        output: () => ({ output: "Done", extra: "private" }),
+        experimental_backgroundTasks: {
+          list: () => ({
+            backgroundTasks: [
+              {
+                itemId: "task",
+                taskStatus: "running",
+                description: "Review",
+                taskType: "agent",
+                script: "private",
+              },
+            ],
+          }),
+        },
+      },
+    }));
+    const target = { threadId: OWN_THREAD };
+    expect((await call("self")).value).toEqual({
+      ...target,
+      projectId: OWN_PROJECT,
+    });
+    expect((await call("projects.list")).value).toEqual([project]);
+    expect(
+      (await call("projects.get", { projectId: OWN_PROJECT })).value,
+    ).toEqual(project);
+    expect((await call("threads.get", target)).value).toEqual(thread);
+    expect(
+      (await call("threads.list", { projectId: OWN_PROJECT })).value,
+    ).toEqual([thread]);
+    expect(requests).toEqual([{ projectId: OWN_PROJECT, limit: 100 }]);
+    expect((await call("threads.listRunning")).value).toEqual([
+      { id: OWN_THREAD },
+    ]);
+    const search = await call("threads.search", { query: "review" });
+    expect(search.value).toMatchObject({ active: { results: [{ thread }] } });
+    expect(JSON.stringify(search)).not.toContain("private");
+    expect((await call("threads.output", target)).value).toEqual({
+      output: "Done",
+    });
+    expect(
+      (await call("threads.experimental_backgroundTasks.list", target)).value,
+    ).toEqual({
+      backgroundTasks: [
+        {
+          itemId: "task",
+          taskStatus: "running",
+          description: "Review",
+          taskType: "agent",
+        },
+      ],
+    });
+  });
+
+  it("reviews sections, activity totals, child counts and conversation previews with the default catalog", async () => {
+    const sections = [{ id: "sec_one", name: "Next" }];
+    const counts = { total: 1, groups: [{ key: OWN_PROJECT, count: 1 }] };
+    const children = { nonDeletedChildCount: 2, unarchivedDescendantCount: 1 };
+    const preview = { messageSeq: 1, role: "user", preview: "Review this" };
+    const call = caller(
+      createScopedBbTool({
+        threadOf: async () => OWN_THREAD,
+        providerId: PROVIDER_ID,
+        sdk: () => ({
+          threadSections: { list: () => sections },
+          threads: {
+            count: () => counts,
+            childSummary: () => children,
+            conversationOutline: () => ({
+              items: [{ ...preview, details: "private" }],
+            }),
+          },
+        }),
+      }),
+    );
+    const target = { threadId: OWN_THREAD };
+    expect((await call("threadSections.list")).value).toEqual(sections);
+    expect(
+      (await call("threads.count", { groupBy: "project", status: "active" }))
+        .value,
+    ).toEqual(counts);
+    expect((await call("threads.childSummary", target)).value).toEqual(
+      children,
+    );
+    expect(
+      (await call("threads.conversationOutline", { ...target, role: "user" }))
+        .value,
+    ).toEqual({ items: [preview] });
+  });
+
+  it("rejects expansions, non-id paths and invalid fields before dispatch and hides raw SDK errors", async () => {
+    const calls: unknown[] = [];
+    function read(args: unknown) {
+      calls.push(args);
+      throw new Error("private");
+    }
+    const { call } = review(() => ({
+      projects: { list: read, get: read },
+      threads: { list: read, get: read, count: read, output: read },
+    }));
+    for (const [name, args] of [
+      ["projects.list", { include: "threads" }],
+      ["projects.get", { projectId: "../settings" }],
+      ["threads.get", { threadId: OWN_THREAD, include: "host" }],
+      ["threads.list", { includeHidden: true }],
+      ["threads.list", { constructor: "invalid" }],
+      ["threads.count", { groupBy: "host" }],
+      ["threads.output", { threadId: "id?query" }],
+      ["threads.output", { threadId: 5 }],
+    ] as const) {
+      expect((await call(name, args)).isError, name).toBe(true);
+    }
+    expect(calls).toEqual([]);
+    const failure = await call("threads.output", { threadId: OWN_THREAD });
+    expect(failure.isError).toBe(true);
+    expect(failure.text).not.toContain("private");
+    expect(calls).toEqual([{ threadId: OWN_THREAD }]);
   });
 });

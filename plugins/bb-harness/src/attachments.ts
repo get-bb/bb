@@ -1,5 +1,10 @@
 import type { Context } from "@earendil-works/chord/context";
-import type { ImageContent, Message, TextContent } from "@earendil-works/pi-ai";
+import type {
+  Api,
+  ImageContent,
+  Message,
+  TextContent,
+} from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
   AgentDoc,
@@ -17,8 +22,16 @@ import type {
   ServerBridgeAttachmentWriteRequest as AttachmentWriteRequest,
   ServerBridgeHost as BridgeHost,
   ServerBridgeTurnStartParams as TurnStartParams,
-} from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin";
 import { pictureType } from "./picture-type.js";
+import type { PictureShrinker } from "./picture-shrinker.js";
+import {
+  MAX_DECODE_PIXELS,
+  pictureSize,
+  PROVIDER_MAX_EDGE,
+  type ShrunkImage,
+} from "./pictures.js";
+import type { PictureSight } from "./read-pictures.js";
 
 export { pictureType };
 
@@ -165,21 +178,96 @@ function dataUrlPicture(
 
 export interface MessageArgs {
   read(request: Omit<AttachmentRequest, "threadId">): Promise<Attachment>;
-  sees: boolean;
-  modelName: string;
+  write(
+    request: Omit<AttachmentWriteRequest, "threadId">,
+  ): Promise<{ path: string }>;
+  shrink: PictureShrinker["shrink"];
+  sight: PictureSight;
+}
+
+interface SmallerCopy {
+  path: string;
+  shown: ShrunkImage;
+}
+
+function smallerName(name: string, mimeType: string): string {
+  const stem = name.replace(/\.[^./\\]*$/u, "");
+  return `${stem}-smaller.${mimeType === "image/png" ? "png" : "jpg"}`;
+}
+
+function madeSmallerText(shown: ShrunkImage): string {
+  return `made smaller to ${shown.width}x${shown.height} (${shown.mimeType}, ${sizeText(shown.bytes.length)})`;
+}
+
+async function madeSmaller(
+  bytes: Uint8Array,
+  mimeType: string,
+  args: MessageArgs,
+): Promise<ShrunkImage | string> {
+  if (mimeType !== "image/png" && mimeType !== "image/jpeg") {
+    return `a ${mimeType === "image/gif" ? "GIF" : "WebP"} is not made smaller`;
+  }
+  const size = pictureSize(bytes);
+  if (size !== null && size.width * size.height > MAX_DECODE_PIXELS) {
+    return `its ${size.width}x${size.height} pixels are more than the ${MAX_DECODE_PIXELS / 1_000_000} million that can be made smaller`;
+  }
+  try {
+    return (
+      (await args.shrink(bytes, args.sight.limits)) ??
+      "it could not be decoded and made small enough; the file may be damaged"
+    );
+  } catch (error) {
+    return `making it smaller failed (${reasonOf(error)})`;
+  }
+}
+
+async function smallerCopy(
+  path: string,
+  name: string,
+  mimeType: string,
+  args: MessageArgs,
+): Promise<SmallerCopy | string> {
+  let bytes: Uint8Array;
+  try {
+    bytes = (await args.read({ path })).bytes;
+  } catch (error) {
+    return `bb could not read it to make it smaller (${reasonOf(error)})`;
+  }
+  const shown = await madeSmaller(bytes, mimeType, args);
+  if (typeof shown === "string") {
+    return shown;
+  }
+  try {
+    const written = await args.write({
+      name: smallerName(name, shown.mimeType),
+      mimeType: shown.mimeType,
+      bytes: shown.bytes,
+    });
+    return { path: written.path, shown };
+  } catch (error) {
+    return `its smaller copy could not be kept (${reasonOf(error)})`;
+  }
+}
+
+export function promptText(input: readonly InputItem[]): string {
+  return input
+    .flatMap((item) =>
+      item.type === "text" && item.text.length > 0 ? [item.text] : [],
+    )
+    .join("\n\n");
 }
 
 export async function messageOf(
   input: readonly InputItem[],
   args: MessageArgs,
 ): Promise<MessageOf> {
-  const text = input
-    .map((item) => (item.type === "text" ? item.text : ""))
-    .join("");
+  const text = promptText(input);
   if (input.every((item) => item.type === "text")) {
     return { content: text, warnings: [] };
   }
   const blocks: Block[] = text.length > 0 ? [{ type: "text", text }] : [];
+  const { sees, modelName, limits } = args.sight;
+  const most = sizeText(limits.maxBytes);
   const listed: string[] = [];
   const warnings: MessageWarning[] = [];
   let pictures = 0;
@@ -190,20 +278,28 @@ export async function messageOf(
       details,
     });
   };
-  const pictureRoom = (name: string, line: string): boolean => {
-    if (!args.sees) {
+  const pictureRoom = (
+    name: string,
+    line: string,
+    source: "attachment" | "inline",
+  ): boolean => {
+    if (!sees) {
       notShown(
         name,
-        `${args.modelName} cannot see pictures. It was told a picture was attached.`,
+        `${modelName} cannot see pictures. It was told a picture was attached.`,
         `${line}: a picture, not shown, because the model in use cannot see pictures.`,
       );
       return false;
     }
     if (pictures >= PICTURES_PER_MESSAGE) {
+      const guidance =
+        source === "attachment"
+          ? ` If you need this picture to answer, use \`${SAVE_ATTACHMENT_TOOL}\` with its id on an available machine, then \`read\` the saved file. If you cannot look at it, say so.`
+          : "";
       notShown(
         name,
         `A message shows the model at most ${PICTURES_PER_MESSAGE} pictures.`,
-        `${line}: a picture, not shown, because a message shows at most ${PICTURES_PER_MESSAGE}.`,
+        `${line}: a picture, not shown, because a message shows at most ${PICTURES_PER_MESSAGE}.${guidance}`,
       );
       return false;
     }
@@ -229,20 +325,37 @@ export async function messageOf(
         );
         continue;
       }
-      if (bytes > PICTURE_MAX_BYTES) {
+      if (!pictureRoom("A picture", line, "inline")) {
+        continue;
+      }
+      if (bytes <= limits.maxBytes) {
+        pictures += 1;
+        blocks.push({ type: "image", ...inline });
+        listed.push(`${line}: shown above as a picture.`);
+        continue;
+      }
+      const shown = await madeSmaller(
+        Buffer.from(inline.data, "base64"),
+        inline.mimeType,
+        args,
+      );
+      if (typeof shown === "string") {
         notShown(
           "A picture",
-          `It is ${sizeText(bytes)}; the most a picture can be is ${sizeText(PICTURE_MAX_BYTES)}.`,
-          `${line}: not shown, because it is over ${sizeText(PICTURE_MAX_BYTES)}.`,
+          `It is ${sizeText(bytes)}, over the ${most} a picture can be, and ${shown}.`,
+          `${line}: not shown, because it is over ${most} and ${shown}.`,
         );
         continue;
       }
-      if (!pictureRoom("A picture", line)) {
-        continue;
-      }
       pictures += 1;
-      blocks.push({ type: "image", ...inline });
-      listed.push(`${line}: shown above as a picture.`);
+      blocks.push({
+        type: "image",
+        mimeType: shown.mimeType,
+        data: Buffer.from(shown.bytes).toString("base64"),
+      });
+      listed.push(
+        `${line}: shown above as a picture, ${madeSmallerText(shown)}.`,
+      );
       continue;
     }
     if (onMachine(item.path)) {
@@ -272,28 +385,45 @@ export async function messageOf(
       "unknown type";
     const line = `${head.name} (${mimeType}, ${sizeText(head.sizeBytes)}), id ${item.path}`;
     if (picture !== null) {
-      if (head.sizeBytes > PICTURE_MAX_BYTES) {
-        notShown(
-          head.name,
-          `It is ${sizeText(head.sizeBytes)}; the most a picture can be is ${sizeText(PICTURE_MAX_BYTES)}. The model was told of it as a file.`,
-          `${line}: a picture, not shown, because it is over ${sizeText(PICTURE_MAX_BYTES)}.`,
-        );
+      if (!pictureRoom(head.name, line, "attachment")) {
         continue;
       }
-      if (!pictureRoom(head.name, line)) {
+      if (head.sizeBytes <= limits.maxBytes) {
+        pictures += 1;
+        blocks.push({
+          type: "text",
+          text: markerOf({
+            path: item.path,
+            name: head.name,
+            mimeType: picture,
+            sizeBytes: head.sizeBytes,
+          }),
+        });
+        listed.push(`${line}: shown above as a picture.`);
+        continue;
+      }
+      const copy = await smallerCopy(item.path, head.name, picture, args);
+      if (typeof copy === "string") {
+        notShown(
+          head.name,
+          `It is ${sizeText(head.sizeBytes)}, over the ${most} a picture can be, and ${copy}. The model was told of it as a file.`,
+          `${line}: a picture, not shown, because it is over ${most} and ${copy}.`,
+        );
         continue;
       }
       pictures += 1;
       blocks.push({
         type: "text",
         text: markerOf({
-          path: item.path,
+          path: copy.path,
           name: head.name,
-          mimeType: picture,
-          sizeBytes: head.sizeBytes,
+          mimeType: copy.shown.mimeType,
+          sizeBytes: copy.shown.bytes.length,
         }),
       });
-      listed.push(`${line}: shown above as a picture.`);
+      listed.push(
+        `${line}: shown above as a picture, ${madeSmallerText(copy.shown)}.`,
+      );
       continue;
     }
     if (head.sizeBytes <= TEXT_FILE_MAX_BYTES) {
@@ -398,7 +528,12 @@ function describe(picture: Found, mimeType: string | undefined): string {
   return `${name} (${mimeType ?? picture.marker?.mimeType ?? "image"}, ${sizeText(bytes)})`;
 }
 
+function anthropicMaxEdge(imageCount: number): number {
+  return imageCount > 20 ? 3000 : PROVIDER_MAX_EDGE;
+}
+
 export interface ShapeArgs {
+  api?: Api;
   sees: boolean;
   limits?: PictureLimits;
   read(path: string): Promise<Uint8Array>;
@@ -418,6 +553,10 @@ export async function shapeRequest(
         args.limits,
       )
     : pictures.length;
+  const maxEdge =
+    args.api === "anthropic-messages"
+      ? anthropicMaxEdge(pictures.length - leftOut)
+      : undefined;
   const replaced = new Map<number, Map<number, Block>>();
   const put = (picture: Found, block: Block): void => {
     const blocks = replaced.get(picture.message) ?? new Map<number, Block>();
@@ -444,16 +583,33 @@ export async function shapeRequest(
       });
       continue;
     }
-    if (picture.marker === null) {
-      continue;
-    }
     try {
-      const bytes = await args.read(picture.marker.path);
-      put(picture, {
-        type: "image",
-        mimeType: picture.marker.mimeType,
-        data: Buffer.from(bytes).toString("base64"),
-      });
+      const bytes =
+        picture.marker === null
+          ? undefined
+          : await args.read(picture.marker.path);
+      if (maxEdge !== undefined) {
+        const data =
+          bytes ??
+          (original?.type === "image"
+            ? Buffer.from(original.data, "base64")
+            : undefined);
+        const size = data && pictureSize(data);
+        if (size && Math.max(size.width, size.height) > maxEdge) {
+          put(picture, {
+            type: "text",
+            text: `[${describe(picture, mimeType)} is left out of this request: ${size.width}x${size.height} exceeds the ${maxEdge}-pixel limit per side.]`,
+          });
+          continue;
+        }
+      }
+      if (bytes !== undefined && picture.marker !== null) {
+        put(picture, {
+          type: "image",
+          mimeType: picture.marker.mimeType,
+          data: Buffer.from(bytes).toString("base64"),
+        });
+      }
     } catch (error) {
       put(picture, {
         type: "text",
@@ -478,16 +634,9 @@ export async function shapeRequest(
 
 export interface AttachmentsArgs {
   threadOf(conversationId: ConversationId): Promise<string | undefined>;
-  models(): Models;
+  sight(model: ModelRef): PictureSight;
+  shrink: PictureShrinker["shrink"];
   limits?: PictureLimits;
-}
-
-function seesPictures(models: Models, model: ModelRef | undefined): boolean {
-  if (model === undefined) {
-    return true;
-  }
-  const found = models.getModel(model.provider, model.modelId);
-  return found === undefined || found.input.includes("image");
 }
 
 export function createAttachments(args: AttachmentsArgs): Attachments {
@@ -518,15 +667,21 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
     return readFor(await threadOf(conversationId), request);
   }
 
-  async function write(
-    conversationId: ConversationId,
+  async function writeFor(
+    threadId: string,
     request: Omit<AttachmentWriteRequest, "threadId">,
   ): Promise<{ path: string }> {
-    const threadId = await threadOf(conversationId);
     if (host === null) {
       throw new Error("bb harness is not running");
     }
     return host.writeAttachment({ ...request, threadId });
+  }
+
+  async function write(
+    conversationId: ConversationId,
+    request: Omit<AttachmentWriteRequest, "threadId">,
+  ): Promise<{ path: string }> {
+    return writeFor(await threadOf(conversationId), request);
   }
 
   const shape: Attachments["shape"] = async (messages, api, context) => {
@@ -534,8 +689,11 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
       return messages;
     }
     const agent = await api.snapshot(AgentDoc, api.conversationId, context);
+    const model = agent?.model;
+    const known = model && api.models.getModel(model.provider, model.modelId);
     return shapeRequest(messages, {
-      sees: seesPictures(api.models, agent?.model),
+      api: known?.api,
+      sees: known?.input.includes("image") ?? true,
       ...(args.limits === undefined ? {} : { limits: args.limits }),
       read: async (path) => (await read(api.conversationId, { path })).bytes,
     });
@@ -560,12 +718,11 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
     }),
 
     async messageFor(params, model) {
-      const models = args.models();
-      const known = models.getModel(model.provider, model.modelId);
       return messageOf(params.input, {
         read: (request) => readFor(params.threadId, request),
-        sees: seesPictures(models, model),
-        modelName: known?.name ?? model.modelId,
+        write: (request) => writeFor(params.threadId, request),
+        shrink: args.shrink,
+        sight: args.sight(model),
       });
     },
   };

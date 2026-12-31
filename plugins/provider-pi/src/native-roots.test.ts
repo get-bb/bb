@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { experimental_nativeRootsResolveOutputSchema } from "@get-bb/plugin-sdk/host";
+import { nativeRootsResolveOutputSchema } from "@get-bb/plugin/host";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { resolvePiNativeRoots } from "./native-roots.js";
 
@@ -24,7 +24,7 @@ async function resolvedSkillPaths(
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<string[]> {
   const answer = await resolvePiNativeRoots({ homeDir, env });
-  const parsed = experimental_nativeRootsResolveOutputSchema.parse(answer);
+  const parsed = nativeRootsResolveOutputSchema.parse(answer);
   expect(parsed.commands).toEqual([]);
   for (const root of parsed.skills) {
     expect(root).toMatchObject({

@@ -294,7 +294,63 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 
 const USERS_MIGRATION_WHEN = 1796793724467;
 
+export function dropThreadTimelineTables(db: DbConnection): void {
+  db.$client.exec(`
+    DROP TABLE IF EXISTS thread_timeline_rows;
+    DROP TABLE IF EXISTS thread_timelines;
+  `);
+}
+
+const PEOPLE_COLUMNS = [
+  ["hosts", "owner_user_id"],
+  ["hosts", "is_shared"],
+  ["hosts", "others_max_permission_mode"],
+  ["pending_interactions", "resolved_by_user_id"],
+  ["projects", "is_private"],
+  ["threads", "is_private"],
+  ["prompt_history_entries", "user_id"],
+  ["users", "is_owner"],
+  ["users", "created_at"],
+  ["users", "removed_at"],
+] as const;
+
+function dropPeopleSchema(db: DbConnection): void {
+  const sqlite = db.$client;
+  sqlite.exec(`
+    DROP INDEX IF EXISTS users_owner_idx;
+    DROP INDEX IF EXISTS prompt_history_entries_user_idx;
+    DROP TABLE IF EXISTS access_grants;
+    DROP TABLE IF EXISTS access_invites;
+    DROP TABLE IF EXISTS access_log;
+    DROP TABLE IF EXISTS member_thread_state;
+    DROP TABLE IF EXISTS member_thread_sections;
+    DROP TABLE IF EXISTS member_thread_tabs;
+    DROP TABLE IF EXISTS member_ui_preferences;
+    DROP TABLE IF EXISTS plugin_audiences;
+    DROP TABLE IF EXISTS user_identities;
+  `);
+  for (const [table, column] of PEOPLE_COLUMNS) {
+    const columns = sqlite
+      .prepare<[], { name: string }>(`PRAGMA table_info(${table})`)
+      .all();
+    if (columns.some(({ name }) => name === column))
+      sqlite.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+  }
+}
+
+function dropTurnRequestMessagesColumn(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(thread_turn_requests)")
+    .all();
+  if (columns.some(({ name }) => name === "messages"))
+    db.$client.exec("ALTER TABLE thread_turn_requests DROP COLUMN messages");
+}
+
 export function dropUsersSchema(db: DbConnection): void {
+  db.$client.exec("DROP TABLE IF EXISTS thread_machine_lists");
+  dropTurnRequestMessagesColumn(db);
+  dropPeopleSchema(db);
+  dropThreadTimelineTables(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);

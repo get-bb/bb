@@ -32,6 +32,7 @@ import { InlinePendingInteractionContext } from "@/components/thread/pending-int
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { collectFixturePlugin } from "@/test/fixtures/plugin-context";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
+import { setMembership } from "@/lib/membership";
 import { sdk } from "@/lib/sdk";
 
 vi.mock(
@@ -106,6 +107,7 @@ afterEach(() => {
   resetAllCrashedPluginSlotsForTest();
   resetPluginFrontendBootStateForTest();
   resetPluginLogoStoreForTest();
+  setMembership(false);
   vi.restoreAllMocks();
 });
 
@@ -466,6 +468,26 @@ describe("PluginPendingInteractionComposer", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("form Add secrets")).toBeDefined();
+  });
+
+  it("tells other people when only the owner can answer", () => {
+    markPluginFrontendsSettled();
+    setMembership(true);
+    renderComposer(
+      <PluginPendingInteractionComposer
+        collapsedByDefault={false}
+        interaction={interaction}
+        request={{
+          pluginId: "secrets",
+          rendererId: "secret-request",
+          title: interaction.payload.title,
+          data: interaction.payload.data,
+        }}
+        origin="plugin"
+      />,
+    );
+    expect(screen.getByText(/only the owner of this bb/i)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
   it("waits instead of calling the form unavailable while plugin frontends boot", () => {

@@ -1,6 +1,6 @@
-import type { Interactions, Storage, Threads } from "@get-bb/plugin";
+import type { Interactions, People, Storage, Threads } from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
-import { PLUGIN_INTERACTION_MAX_TITLE_LENGTH } from "@get-bb/plugin-sdk/provider-bridge";
+import { PLUGIN_INTERACTION_MAX_TITLE_LENGTH } from "@get-bb/plugin/provider-bridge";
 import {
   CODEX_ASYNC_QUESTION_EXTENSION_KIND,
   codexAsyncQuestionStateSchema,
@@ -26,7 +26,12 @@ function errorMessage(error: unknown): string {
 
 export function registerAsyncQuestions(
   ctx: ServerContext<
-    readonly [typeof Interactions, typeof Storage, typeof Threads]
+    readonly [
+      typeof Interactions,
+      typeof People,
+      typeof Storage,
+      typeof Threads,
+    ]
   >,
 ): void {
   const threadWork = new Map<string, Promise<void>>();
@@ -104,13 +109,17 @@ export function registerAsyncQuestions(
       },
     );
     if (result.outcome !== "submitted") return;
-    await ctx.threads.send(threadId, [
-      {
-        type: "text",
-        text: formatAsyncQuestionAnswer(state.questions, result.value),
-        mentions: [],
-      },
-    ]);
+    const send = () =>
+      ctx.threads.send(threadId, [
+        {
+          type: "text",
+          text: formatAsyncQuestionAnswer(state.questions, result.value),
+          mentions: [],
+        },
+      ]);
+    await (result.personId === undefined
+      ? send()
+      : ctx.people.actAs(result.personId, send));
   }
 
   ctx.on("threads/appended", ({ thread }) => {

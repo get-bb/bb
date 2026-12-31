@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { experimental_selectedSkillMentions as selectedSkillMentions } from "@get-bb/plugin-sdk/provider-bridge";
-import type { BridgeMcpServer } from "@get-bb/plugin-sdk/provider-bridge";
+import { selectedSkillMentions } from "@get-bb/plugin/provider-bridge";
+import type { BridgeMcpServer } from "@get-bb/plugin/provider-bridge";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -41,21 +41,24 @@ import {
   createBridgeLineHandler,
   decodeBridgeJsonRpcResponse,
   runBridgeRequest,
-  experimental_buildProviderCliEnv as buildProviderCliEnv,
+  buildProviderCliEnv,
   type BridgeJsonRpcResponse,
   type DecodedInteractiveRequest,
   type PreparedProviderCommandDispatch,
   type ProviderRuntimeEvent,
-  experimental_defineProviderBridge,
-  experimental_unansweredInteractionErrorMessage,
-  experimental_unansweredInteractionWarning,
-  experimental_compareVersions as compareVersions,
+  defineProviderBridge,
+  unansweredInteractionErrorMessage,
+  unansweredInteractionWarning,
+  compareVersions,
   type UnansweredInteractionCause,
-  experimental_versionFrom as versionFrom,
+  versionFrom,
   type ProviderRecoveryHint,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { z } from "zod";
-import { resumeWithProviderMigration } from "./provider-migration.js";
+import {
+  isManagedProvider,
+  resumeWithProviderMigration,
+} from "./provider-migration.js";
 import {
   CODEX_GOAL_EXTENSION_KIND,
   CODEX_MACOS_PERMISSION_EXTENSION_KIND,
@@ -916,7 +919,7 @@ function handleChildRequest(
       session.stopsRequested === stopsAtRequest
     ) {
       sendThreadDeltas(session, [
-        experimental_unansweredInteractionWarning({
+        unansweredInteractionWarning({
           cause,
           answer:
             response === null
@@ -926,10 +929,7 @@ function handleChildRequest(
       ]);
     }
     if (response === null) {
-      responder.error(
-        errorCode,
-        experimental_unansweredInteractionErrorMessage(cause),
-      );
+      responder.error(errorCode, unansweredInteractionErrorMessage(cause));
       return;
     }
     responder.result(response);
@@ -1108,6 +1108,10 @@ function handleChildExit(
       : {}),
     message,
   });
+  settleChildWork(session);
+}
+
+function settleChildWork(session: CodexBridgeSession): void {
   if (session.codexThreadId !== null) {
     sendThreadDeltas(
       session,
@@ -1148,7 +1152,7 @@ const initializeChildResultSchema = z.object({
 
 async function initializeChild(
   connection: CodexAppServerConnection,
-): Promise<boolean> {
+): Promise<string | null> {
   const result = await connection.request({
     method: "initialize",
     params: CODEX_INITIALIZE_PARAMS,
@@ -1163,10 +1167,69 @@ async function initializeChild(
       timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
     });
   }
-  const version = versionFrom(
-    result.userAgent?.match(/^[^/\s]+\/(\S+)/)?.[1] ?? null,
-  );
-  return version !== null && compareVersions(version, "0.145.0") >= 0;
+  return versionFrom(result.userAgent?.match(/^[^/\s]+\/(\S+)/)?.[1] ?? null);
+}
+
+function isAtLeast(version: string | null, minimum: string): boolean {
+  return version !== null && compareVersions(version, minimum) >= 0;
+}
+
+async function readCurrentProvider(
+  connection: CodexAppServerConnection,
+  timeoutMs: number = CHILD_REQUEST_TIMEOUT_MS,
+): Promise<string> {
+  const result = await connection.request({
+    method: "config/read",
+    params: {},
+    resultSchema: z.object({
+      config: z.object({ model_provider: z.string().nullish() }),
+    }),
+    timeoutMs,
+  });
+  return result.config.model_provider ?? "openai";
+}
+
+const DEFER_TOOLS_CHECK_TIMEOUT_MS = 2_000;
+
+async function canDeferTools(
+  connection: CodexAppServerConnection,
+  version: string | null,
+  model: string | undefined,
+  dynamicTools: readonly DynamicTool[],
+): Promise<boolean> {
+  if (
+    !isAtLeast(version, "0.167.0") ||
+    dynamicTools.every((tool) => tool.alwaysListed === true)
+  ) {
+    return false;
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, DEFER_TOOLS_CHECK_TIMEOUT_MS, null);
+  });
+  try {
+    const answers = await Promise.race([
+      Promise.all([
+        readCurrentProvider(connection, DEFER_TOOLS_CHECK_TIMEOUT_MS),
+        loadModelCatalog(connection, DEFER_TOOLS_CHECK_TIMEOUT_MS),
+      ]),
+      timeout,
+    ]);
+    if (answers === null) {
+      return false;
+    }
+    const [provider, catalog] = answers;
+    return (
+      isManagedProvider(provider) &&
+      [...catalog.models, ...catalog.selectedOnlyModels].some(
+        (listed) => listed.model === model,
+      )
+    );
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const codexThreadIdentityResultSchema = z
@@ -1433,6 +1496,7 @@ async function constructThreadSession(
   };
   sessionsByBbThreadId.set(args.threadId, session);
   if (existing) {
+    settleChildWork(existing);
     const previousChildExit = releaseSession(existing);
     session.previousChildExit = previousChildExit;
     await previousChildExit;
@@ -1468,8 +1532,11 @@ async function constructThreadSession(
           });
         });
     },
-    onRequest: (method, params, responder) =>
-      handleChildRequest(args.threadId, serial, method, params, responder),
+    onRequest: (method, params, responder) => {
+      void notifications.then(() =>
+        handleChildRequest(args.threadId, serial, method, params, responder),
+      );
+    },
     onExit: (info) => {
       void notifications.then(() =>
         handleChildExit(args.threadId, serial, info),
@@ -1479,17 +1546,26 @@ async function constructThreadSession(
   session.connection = connection;
 
   try {
-    const supportsAgentsEnabled = await initializeChild(connection);
+    const codexVersion = await initializeChild(connection);
 
     const preparedGitRoots = translator.prepareWorkspaceWriteGitRoots({
-      supportsAgentsEnabled,
+      supportsAgentsEnabled: isAtLeast(codexVersion, "0.145.0"),
       command: {
         threadId: args.threadId,
         cwd: args.cwd,
         options: decoded.sessionOptions,
       },
     });
-    const dynamicTools = toCodexDynamicTools(args.dynamicTools);
+    const dynamicTools = toCodexDynamicTools(
+      args.dynamicTools,
+      args.request.kind === "start" &&
+        (await canDeferTools(
+          connection,
+          codexVersion,
+          decoded.sessionOptions.model,
+          args.dynamicTools ?? [],
+        )),
+    );
     const instructionOverrides = resolveCodexInstructionOverrides({
       instructionMode: args.instructionMode,
       options: decoded.sessionOptions,
@@ -1561,17 +1637,7 @@ async function constructThreadSession(
       method,
       params,
       poolSelected,
-      currentProvider: async () => {
-        const result = await connection.request({
-          method: "config/read",
-          params: {},
-          resultSchema: z.object({
-            config: z.object({ model_provider: z.string().nullish() }),
-          }),
-          timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
-        });
-        return result.config.model_provider ?? "openai";
-      },
+      currentProvider: () => readCurrentProvider(connection),
       request: (nextMethod, nextParams) =>
         requestThreadConstructionWithWriterRetry(
           connection,
@@ -2529,12 +2595,7 @@ async function handleThreadStop(
       },
     ]);
   }
-  sendThreadDeltas(
-    session,
-    session.translator.clearExitedChildThreadState({
-      providerThreadId: session.codexThreadId,
-    }),
-  );
+  settleChildWork(session);
   await releaseSession(session);
   sendResult(id, { ok: true });
 }
@@ -3112,7 +3173,7 @@ function killAllChildren(): void {
 /** @internal Test cleanup for bridge tests that create a persistent child. */
 export const experimental_killAllChildrenForTests = killAllChildren;
 
-export const experimental_providerBridge = experimental_defineProviderBridge({
+export const providerBridge = defineProviderBridge({
   handleLine,
   onClose: () => {
     killAllChildren();

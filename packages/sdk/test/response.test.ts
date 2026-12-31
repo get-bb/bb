@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   createRequestTimeoutFetch,
@@ -223,6 +224,69 @@ describe("readJsonResponse()", () => {
 });
 
 describe("createRequestTimeoutFetch()", () => {
+  it("detaches completed requests from a reused caller signal", async () => {
+    const caller = new AbortController();
+    const request = createRequestTimeoutFetch({ timeoutMs: 75_000 });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    for (let i = 0; i < 16; i++) {
+      const response = await request("data:,ok", { signal: caller.signal });
+      expect(await response.text()).toBe("ok");
+    }
+    expect(getEventListeners(caller.signal, "abort")).toHaveLength(0);
+    caller.abort();
+    const aborted = fetchSpy.mock.calls.filter(
+      ([, init]) => init?.signal?.aborted,
+    );
+    expect(aborted).toHaveLength(0);
+  });
+
+  it("unlinks failed, bodyless, streamed and cancelled requests", async () => {
+    const caller = new AbortController();
+    const request = createRequestTimeoutFetch({ timeoutMs: 75_000 });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(createErroredResponse(new Error("read failed")))
+      .mockResolvedValueOnce(new Response("ok"))
+      .mockResolvedValueOnce(new Response("cancel"));
+    const send = () =>
+      request("http://server/api/v1/hosts", { signal: caller.signal });
+    await expect(send()).rejects.toThrow("offline");
+    expect((await send()).body).toBeNull();
+    await expect((await send()).text()).rejects.toThrow("read failed");
+    const reader = (await send()).body?.getReader();
+    expect((await reader?.read())?.done).toBe(false);
+    expect((await reader?.read())?.done).toBe(true);
+    await (await send()).body?.cancel();
+
+    caller.abort();
+    for (const [, init] of fetchSpy.mock.calls) {
+      expect(init?.signal?.aborted).toBe(false);
+    }
+  });
+
+  it("keeps cancellation active for a pending clone when the other branch cancels", async () => {
+    const caller = new AbortController();
+    const request = createRequestTimeoutFetch({ timeoutMs: 75_000 });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) =>
+      createStalledResponse({ signal: init?.signal }),
+    );
+    const response = await request("http://server/api/v1/hosts", {
+      signal: caller.signal,
+    });
+    const clone = response.clone();
+    const pending = clone.text();
+    const body = response.body;
+    await Promise.resolve();
+    const cancel = body?.cancel();
+    await expect(clone.text()).rejects.toThrow(TypeError);
+    const reason = new Error("caller stopped");
+    caller.abort(reason);
+    await expect(pending).rejects.toThrow("caller stopped");
+    await cancel;
+  });
+
   it("rejects non-finite timeout values", () => {
     for (const timeoutMs of [Infinity, -Infinity, Number.NaN]) {
       expect(() => createRequestTimeoutFetch({ timeoutMs })).toThrow(

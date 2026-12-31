@@ -73,6 +73,26 @@ afterEach(() => {
 });
 
 describe("ProvidersSettingsSection", () => {
+  it("lists muted sign-in notices and unmutes one", () => {
+    mocks.providers = [provider("codex", "Codex")];
+    const kept = { providerId: "gone", server: "linear" };
+    const onChange = vi.fn();
+    render(
+      <ProvidersSettingsSection
+        disabled={false}
+        generalSettings={{
+          ...defaultAppSettings,
+          mutedMcpSignIns: [{ providerId: "codex", server: "linear" }, kept],
+        }}
+        onGeneralSettingsChange={onChange}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unmute linear for Codex" }),
+    );
+    expect(onChange).toHaveBeenCalledWith({ mutedMcpSignIns: [kept] });
+  });
+
   it("marks an unavailable provider and blocks it as the default", () => {
     mocks.providers = [
       provider("alpha", "Alpha"),

@@ -48,8 +48,12 @@ env:
   RELEASE_NPM_TAG: ${{ github.event_name == 'schedule' && 'nightly' || inputs.npm_tag }}
 
 jobs:
-  publish:
-    name: Publish bb-app
+  # Settles the versions and checks the inputs before anything builds, so the
+  # npm and desktop jobs can start together and always agree on the version.
+  # Re-running failed jobs keeps these outputs, so a retried job cannot derive
+  # a different nightly version from the jobs that already passed.
+  plan:
+    name: Plan the release
     # Scheduled (nightly) runs are restricted to the canonical repository so
     # that forks, on which GitHub happily runs cron workflows, do not execute
     # release jobs that publish to npm, reset the desktop-nightly release and
@@ -57,20 +61,12 @@ jobs:
     # workflow_dispatch runs keep working in forks.
     if: ${{ github.event_name != 'schedule' || github.repository == 'get-bb/bb' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment: npm-release
-    permissions:
-      contents: read
-      id-token: write
+    timeout-minutes: 10
     outputs:
-      version: ${{ steps.release.outputs.version }}
-    # Every publish that moves the `nightly` dist-tag shares one group, so the
-    # cron and a release run's publish-nightly job cannot move that tag at the
-    # same time. A stable release publishes `latest` here instead, so it takes a
-    # per-run group and never waits on the cron.
-    concurrency:
-      group: ${{ (github.event_name == 'schedule' || inputs.npm_tag == 'nightly') && 'publish-nightly-npm' || format('publish-bb-app-npm-{0}', github.run_id) }}
-      cancel-in-progress: false
+      # The version the publish job ships.
+      version: ${{ steps.versions.outputs.version }}
+      # The version of the nightly channel, for runs that publish it.
+      nightly_version: ${{ steps.versions.outputs.nightly_version }}
 
     steps:
       - name: Require main branch
@@ -81,62 +77,42 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with:
-          version: 12.26.0
-          run_install: false
 
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
 
-      - name: Ensure npm supports trusted publishing
+      - name: Settle the versions
+        id: versions
         run: |
-          npm_version="$(npm --version)"
-          node - "$npm_version" <<'NODE' || npm install --global npm@latest
-          const version = process.argv[2];
-          const [major, minor, patch] = version.split(".").map(Number);
-          const supported =
-            major > 11 ||
-            (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
-          process.exit(supported ? 0 : 1);
-          NODE
-          npm --version
+          set -euo pipefail
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Prepare nightly version
-        if: ${{ github.event_name == 'schedule' || inputs.npm_tag == 'nightly' }}
-        run: |
+          version="$(node -p "require('./packages/bb-app/package.json').version")"
           nightly_version="$(node scripts/prepare-nightly-version.mjs)"
-          echo "Prepared bb-app and desktop version ${nightly_version}."
+          if [[ "$RELEASE_NPM_TAG" == "nightly" ]]; then
+            version="$nightly_version"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "nightly_version=${nightly_version}" >> "$GITHUB_OUTPUT"
+          echo "This run publishes ${version}. Its nightly version is ${nightly_version}."
 
       - name: Validate release inputs
-        id: release
         env:
           ALLOW_PRERELEASE_LATEST: ${{ env.RELEASE_ALLOW_PRERELEASE_LATEST }}
           NPM_TAG: ${{ env.RELEASE_NPM_TAG }}
+          VERSION: ${{ steps.versions.outputs.version }}
         run: |
           node <<'NODE'
           const { execFileSync } = require("node:child_process");
-          const { appendFileSync, readFileSync } = require("node:fs");
 
           function fail(message) {
             console.error(`::error::${message}`);
             process.exit(1);
           }
 
-          const pkg = JSON.parse(
-            readFileSync("packages/bb-app/package.json", "utf8"),
-          );
-          const version = pkg.version;
+          const version = process.env.VERSION;
           const npmTag = process.env.NPM_TAG;
           const allowPrereleaseLatest =
             process.env.ALLOW_PRERELEASE_LATEST === "true";
@@ -174,73 +150,27 @@ jobs:
             );
           }
 
-          appendFileSync(process.env.GITHUB_ENV, `PACKAGE_VERSION=${version}\n`);
-          appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
           console.log(`Preparing bb-app@${version} with npm tag ${npmTag}.`);
           NODE
 
-      - name: Build, typecheck, and test focused packages
-        run: pnpm exec turbo run typecheck test --filter=@bb/config --filter=@bb/server --filter=bb-app --output-logs=new-only
-
-      - name: Smoke bb-app tarball
-        run: pnpm exec turbo run smoke:tarball --filter=bb-app --force --output-logs=new-only
-
-      - name: Check whitespace
-        run: git diff --check
-
-      - name: Preview npm package
-        working-directory: packages/bb-app
-        run: npm pack --dry-run
-
-      - name: npm publish dry run
-        if: ${{ env.RELEASE_DRY_RUN == 'true' }}
-        working-directory: packages/bb-app
-        env:
-          NPM_TAG: ${{ env.RELEASE_NPM_TAG }}
-        run: npm publish --dry-run --tag "$NPM_TAG"
-
-      - name: Publish to npm
-        if: ${{ env.RELEASE_DRY_RUN != 'true' }}
-        working-directory: packages/bb-app
-        env:
-          NPM_TAG: ${{ env.RELEASE_NPM_TAG }}
-        run: npm publish --tag "$NPM_TAG"
-
-      - name: Summarize release
-        run: |
-          {
-            echo "## bb-app release"
-            echo
-            echo "- version: \`$PACKAGE_VERSION\`"
-            echo "- npm tag: \`$RELEASE_NPM_TAG\`"
-            echo "- dry run: \`$RELEASE_DRY_RUN\`"
-            echo "- commit: \`${GITHUB_SHA}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # A stable release moves `latest` past the newest nightly, because a nightly
-  # version is the next patch of whatever main held the night before. The
-  # nightly channel would then sit behind `latest` until the next 3am cron. This
-  # job republishes the nightly channel from the same release commit, at
-  # <next patch>-nightly.<run id>.<attempt>, so nightly stays ahead of the
-  # release it was cut from. It runs only for a real `latest` publish, and a
-  # failure here cannot roll back the stable release that already shipped.
-  publish-nightly:
-    name: Publish bb-app nightly after the release
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_tag == 'latest' && inputs.dry_run == false }}
-    needs:
-      - publish
-      - verify-publish
+  publish:
+    name: Publish bb-app
+    needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     environment: npm-release
     permissions:
+      actions: read
       contents: read
       id-token: write
-    outputs:
-      version: ${{ steps.nightly_version.outputs.version }}
-    # Shares the publish job's nightly group. See that job for why.
+    env:
+      PACKAGE_VERSION: ${{ needs.plan.outputs.version }}
+    # Every publish that moves the `nightly` dist-tag shares one group, so the
+    # cron and a release run's publish-nightly job cannot move that tag at the
+    # same time. A stable release publishes `latest` here instead, so it takes a
+    # per-run group and never waits on the cron.
     concurrency:
-      group: publish-nightly-npm
+      group: ${{ (github.event_name == 'schedule' || inputs.npm_tag == 'nightly') && 'publish-nightly-npm' || format('publish-bb-app-npm-{0}', github.run_id) }}
       cancel-in-progress: false
 
     steps:
@@ -277,17 +207,93 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Prepare nightly version
-        id: nightly_version
-        run: |
-          set -euo pipefail
+      - name: Apply the nightly version
+        if: ${{ github.event_name == 'schedule' || inputs.npm_tag == 'nightly' }}
+        run: node scripts/bump-version.mjs "$PACKAGE_VERSION"
 
-          # Runs after the release commit is checked out, so the derived
-          # version is the next patch above the version just published.
-          nightly_version="$(node scripts/prepare-nightly-version.mjs)"
-          echo "PACKAGE_VERSION=${nightly_version}" >> "$GITHUB_ENV"
-          echo "version=${nightly_version}" >> "$GITHUB_OUTPUT"
-          echo "Prepared bb-app and desktop version ${nightly_version}."
+      - name: Smoke bb-app tarball
+        run: pnpm exec turbo run smoke:tarball --filter=bb-app --force --output-logs=new-only
+
+      - name: Check whitespace
+        run: git diff --check
+
+      - name: Preview npm package
+        working-directory: packages/bb-app
+        run: npm pack --dry-run
+
+      # CI tests every push to main in parallel jobs, so this job builds the
+      # package meanwhile and then waits for that result instead of running the
+      # same tests again. A commit whose CI failed is not published.
+      - name: Wait for CI on this commit
+        id: ci
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/wait-for-ci.mjs
+
+      # GitHub starts no CI for a commit that a workflow pushed, such as the
+      # ones from approve-contributor.yml.
+      - name: Typecheck and test a commit without CI
+        if: ${{ steps.ci.outputs.result == 'missing' }}
+        run: pnpm exec turbo run typecheck test --filter=@bb/config --filter=@bb/server --filter=bb-app --output-logs=new-only
+
+      - name: npm publish dry run
+        if: ${{ env.RELEASE_DRY_RUN == 'true' }}
+        working-directory: packages/bb-app
+        env:
+          NPM_TAG: ${{ env.RELEASE_NPM_TAG }}
+        run: npm publish --dry-run --tag "$NPM_TAG"
+
+      - name: Publish to npm
+        if: ${{ env.RELEASE_DRY_RUN != 'true' }}
+        working-directory: packages/bb-app
+        env:
+          NPM_TAG: ${{ env.RELEASE_NPM_TAG }}
+        run: npm publish --tag "$NPM_TAG"
+
+      - name: Summarize release
+        run: |
+          {
+            echo "## bb-app release"
+            echo
+            echo "- version: \`$PACKAGE_VERSION\`"
+            echo "- npm tag: \`$RELEASE_NPM_TAG\`"
+            echo "- dry run: \`$RELEASE_DRY_RUN\`"
+            echo "- commit: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Builds and smokes the nightly package while the stable one is on its way, so
+  # that publish-nightly only has to upload it.
+  pack-nightly:
+    name: Pack bb-app nightly
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_tag == 'latest' && inputs.dry_run == false }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PACKAGE_VERSION: ${{ needs.plan.outputs.nightly_version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          version: 12.26.0
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply the nightly version
+        run: node scripts/bump-version.mjs "$PACKAGE_VERSION"
 
       # bb-app's prepack hook prunes stale bb CLI chunks immediately before
       # `npm publish` packs the built output selected by its `files` list.
@@ -297,19 +303,84 @@ jobs:
       - name: Smoke bb-app tarball
         run: pnpm exec turbo run smoke:tarball --filter=bb-app --force --output-logs=new-only
 
-      - name: Preview npm package
+      # No typecheck or unit tests here: the publish job made sure they passed
+      # on this same commit and only the version string differs.
+      - name: Pack the npm package
         working-directory: packages/bb-app
-        run: npm pack --dry-run
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --pack-destination "$RUNNER_TEMP/package"
 
-      # No typecheck or unit tests here: the publish job ran them on this same
-      # commit and only the version string differs.
+      - name: Upload the npm package
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bb-app-nightly-package
+          path: ${{ runner.temp }}/package/*.tgz
+          retention-days: 1
+          if-no-files-found: error
+
+  # A stable release moves `latest` past the newest nightly, because a nightly
+  # version is the next patch of whatever main held the night before. The
+  # nightly channel would then sit behind `latest` until the next 3am cron. This
+  # job republishes the nightly channel from the same release commit, at
+  # <next patch>-nightly.<run id>.<attempt>, so nightly stays ahead of the
+  # release it was cut from. It runs only for a real `latest` publish, and a
+  # failure here cannot roll back the stable release that already shipped.
+  publish-nightly:
+    name: Publish bb-app nightly after the release
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_tag == 'latest' && inputs.dry_run == false }}
+    # It does not wait for npm to finish scanning the stable version. npm can
+    # then have two bb-app versions in its scan at once, but the nightly jobs
+    # start up to 25 minutes sooner.
+    needs:
+      - plan
+      - publish
+      - pack-nightly
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PACKAGE_VERSION: ${{ needs.plan.outputs.nightly_version }}
+    # Shares the publish job's nightly group. See that job for why.
+    concurrency:
+      group: publish-nightly-npm
+      cancel-in-progress: false
+
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Ensure npm supports trusted publishing
+        run: |
+          npm_version="$(npm --version)"
+          node - "$npm_version" <<'NODE' || npm install --global npm@latest
+          const version = process.argv[2];
+          const [major, minor, patch] = version.split(".").map(Number);
+          const supported =
+            major > 11 ||
+            (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+          process.exit(supported ? 0 : 1);
+          NODE
+          npm --version
+
+      - name: Download the npm package
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bb-app-nightly-package
+          path: ${{ runner.temp }}/package
+
       - name: Publish to npm
-        working-directory: packages/bb-app
-        run: npm publish --tag nightly
+        run: npm publish "$RUNNER_TEMP"/package/*.tgz --tag nightly
 
       - name: Summarize the nightly release
         env:
-          RELEASE_VERSION: ${{ needs.publish.outputs.version }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           {
             echo "## bb-app nightly after the release"
@@ -323,7 +394,9 @@ jobs:
   verify-publish:
     name: Verify bb-app on npm
     if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
-    needs: publish
+    needs:
+      - plan
+      - publish
     runs-on: ubuntu-latest
     timeout-minutes: 50
 
@@ -331,7 +404,7 @@ jobs:
       - name: Verify npm release
         env:
           NPM_TAG: ${{ env.RELEASE_NPM_TAG }}
-          PACKAGE_VERSION: ${{ needs.publish.outputs.version }}
+          PACKAGE_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           for attempt in $(seq 1 240); do
             package_version="$(npm view "bb-app@$PACKAGE_VERSION" version --json 2>/tmp/bb-app-version.err || true)"
@@ -354,14 +427,16 @@ jobs:
 
   verify-publish-nightly:
     name: Verify bb-app nightly on npm
-    needs: publish-nightly
+    needs:
+      - plan
+      - publish-nightly
     runs-on: ubuntu-latest
     timeout-minutes: 50
 
     steps:
       - name: Verify npm release
         env:
-          PACKAGE_VERSION: ${{ needs.publish-nightly.outputs.version }}
+          PACKAGE_VERSION: ${{ needs.plan.outputs.nightly_version }}
         run: |
           for attempt in $(seq 1 240); do
             package_version="$(npm view "bb-app@$PACKAGE_VERSION" version --json 2>/tmp/bb-app-version.err || true)"
@@ -399,11 +474,11 @@ jobs:
     name: Publish @get-bb/${{ matrix.package }}
     strategy:
       fail-fast: false
-      # @get-bb/plugin depends on the SDK version in this commit, so the SDK goes first.
+      # Each package needs the version of the one before it in this commit.
       max-parallel: 1
       matrix:
-        package: [plugin-sdk, plugin]
-    # Same fork guard as the publish job: this job also runs on the schedule
+        package: [plugin-sdk, plugin, plugins]
+    # Same fork guard as the plan job: this job also runs on the schedule
     # trigger, while the nightly desktop, iOS and release-publish jobs stay
     # behind `needs` chains rooted at it.
     if: ${{ github.event_name != 'schedule' || github.repository == 'get-bb/bb' }}
@@ -528,67 +603,108 @@ jobs:
             echo "- commit: \`${GITHUB_SHA}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  stable-desktop:
-    name: bb desktop
+  # The desktop builds never read npm, so they start with the run. Publishing
+  # them is a separate job that waits for npm to accept bb-app: a desktop
+  # release never ships without its npm publish.
+  stable-desktop-build:
+    name: Build bb desktop
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.npm_tag == 'latest' && inputs.dry_run == false }}
-    needs: publish
-    permissions:
-      contents: write
+    needs: plan
     uses: ./.github/workflows/build-desktop.yml
     with:
       release_channel: stable
-      publish: true
-      version: ${{ needs.publish.outputs.version }}
+      version: ${{ needs.plan.outputs.version }}
+    secrets: inherit
+
+  stable-desktop:
+    name: bb desktop
+    needs:
+      - plan
+      - publish
+      - stable-desktop-build
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-desktop.yml
+    with:
+      release_channel: stable
+      version: ${{ needs.plan.outputs.version }}
+      has_macos_signing_secrets: ${{ needs.stable-desktop-build.outputs.has_macos_signing_secrets }}
+      has_windows_signing_secrets: ${{ needs.stable-desktop-build.outputs.has_windows_signing_secrets }}
+
+  nightly-desktop-build:
+    name: Build bb Nightly desktop
+    if: >-
+      ${{ github.event_name == 'schedule'
+      || (inputs.dry_run == false
+      && (inputs.npm_tag == 'nightly' || inputs.npm_tag == 'latest')) }}
+    needs: plan
+    uses: ./.github/workflows/build-desktop.yml
+    with:
+      release_channel: nightly
+      version: ${{ needs.plan.outputs.nightly_version }}
     secrets: inherit
 
   nightly-desktop:
     name: bb Nightly desktop
     # `!cancelled()` is required because publish-nightly is skipped on the
     # scheduled and manual nightly paths, and a skipped need would otherwise
-    # skip this job too.
+    # skip this job too. On a release run, publish-nightly must have passed.
     if: >-
       ${{ !cancelled()
+      && needs.nightly-desktop-build.result == 'success'
       && needs.publish.result == 'success'
       && (github.event_name == 'schedule'
-      || (inputs.npm_tag == 'nightly' && inputs.dry_run == false)
+      || inputs.npm_tag == 'nightly'
       || needs.publish-nightly.result == 'success') }}
     needs:
+      - plan
       - publish
       - publish-nightly
+      - nightly-desktop-build
     permissions:
       contents: write
-    uses: ./.github/workflows/build-desktop.yml
+    uses: ./.github/workflows/publish-desktop.yml
     with:
       release_channel: nightly
-      publish: true
-      # publish-nightly holds the version on a release run; publish holds it
-      # on the scheduled and manual nightly paths, where publish-nightly is
-      # skipped and reports an empty version. Every platform builds this one
-      # version, so re-running only a failed platform cannot split a release.
-      version: ${{ needs.publish-nightly.outputs.version || needs.publish.outputs.version }}
-    secrets: inherit
+      version: ${{ needs.plan.outputs.nightly_version }}
+      has_macos_signing_secrets: ${{ needs.nightly-desktop-build.outputs.has_macos_signing_secrets }}
+      has_windows_signing_secrets: ${{ needs.nightly-desktop-build.outputs.has_windows_signing_secrets }}
 
-  nightly-mobile-android:
-    name: Build and publish bb Nightly Android APK (EAS)
+  # Like the desktop, the APK is built from the start and published later.
+  nightly-mobile-android-build:
+    name: Build bb Nightly Android APK (EAS)
     if: >-
-      ${{ !cancelled()
-      && needs.publish.result == 'success'
-      && (github.event_name == 'schedule'
-      || (inputs.npm_tag == 'nightly' && inputs.dry_run == false)
-      || needs.publish-nightly.result == 'success') }}
-    needs:
-      - publish
-      - publish-nightly
+      ${{ github.event_name == 'schedule'
+      || (inputs.dry_run == false
+      && (inputs.npm_tag == 'nightly' || inputs.npm_tag == 'latest')) }}
+    needs: plan
     permissions:
       contents: write
     uses: ./.github/workflows/mobile-android-eas.yml
     with:
       profile: preview
-      publish: true
+      publish: false
       submit: false
-      version: ${{ needs.publish-nightly.outputs.version || needs.publish.outputs.version }}
+      version: ${{ needs.plan.outputs.nightly_version }}
     secrets:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+  nightly-mobile-android:
+    name: Publish bb Nightly Android APK
+    if: >-
+      ${{ !cancelled()
+      && needs.nightly-mobile-android-build.result == 'success'
+      && needs.publish.result == 'success'
+      && (github.event_name == 'schedule'
+      || inputs.npm_tag == 'nightly'
+      || needs.publish-nightly.result == 'success') }}
+    needs:
+      - publish
+      - publish-nightly
+      - nightly-mobile-android-build
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-android.yml
 
   nightly-mobile-ios:
     name: Build bb Nightly iOS (EAS)

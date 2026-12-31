@@ -47,6 +47,12 @@ export const bundleTargets = [
   },
   {
     banner: NODE_ESM_REQUIRE_BANNER,
+    entryPoint: resolve(packageRoot, "src", "folder-walk-worker.ts"),
+    label: "folder walk worker",
+    outfile: resolve(packageRoot, "dist", "bb-folder-walk-worker.mjs"),
+  },
+  {
+    banner: NODE_ESM_REQUIRE_BANNER,
     entryPoint: resolve(workspaceRoot, "apps", "cli", "src", "index.ts"),
     executable: true,
     label: "bb cli",

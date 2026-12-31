@@ -1,5 +1,5 @@
 import { useObserve } from "@get-bb/plugin/app";
-import type { Badge } from "@get-bb/plugin/experimental-ui";
+import type { Badge } from "@get-bb/plugin/ui";
 import { useTasksUi } from "./data.js";
 
 export function useTasksBadge(): Badge | null {

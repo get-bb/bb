@@ -4,11 +4,12 @@ import {
   Cli,
   Files,
   Hosts,
+  People,
   Storage,
   Threads,
   type Implementation,
+  DesktopBrowsers,
 } from "@get-bb/plugin";
-import { Sdk } from "@get-bb/plugin/experimental";
 import {
   definePlugin,
   resolveHostPath,
@@ -20,6 +21,7 @@ import { z } from "zod";
 import {
   BrowserAutomation,
   BrowserHost,
+  idSchema,
   listSchema,
   openSchema,
   outputSchema,
@@ -51,6 +53,7 @@ const desktopSchema = z
     tabId: z.string(),
     owned: z.boolean(),
     leasedTabIds: z.array(z.string()),
+    released: z.boolean().default(false),
   })
   .strict();
 const recordSchema = z
@@ -66,11 +69,12 @@ type DesktopTarget = z.infer<typeof desktopSchema>;
 const idleTimeoutMs = 30 * 60_000;
 const maxLifetimeMs = 8 * 60 * 60_000;
 const hardDeadline = (session: Session) =>
-  session.backend === "desktop"
+  session.backend !== "local"
     ? Math.min(session.expiresAt, session.createdAt + maxLifetimeMs)
     : session.createdAt + maxLifetimeMs;
 const previewWaitMs = 5_000;
 const runCallGraceMs = 10_000;
+const threadSchema = z.object({ threadId: idSchema });
 const keyFor = (threadId: string, sessionId: string) =>
   `sessions/${encodeURIComponent(threadId)}/${sessionId}`;
 
@@ -79,9 +83,10 @@ const inject = [
   Background,
   BrowserHost,
   Cli,
+  DesktopBrowsers,
   Files,
   Hosts,
-  Sdk,
+  People,
   Storage,
   Threads,
 ] as const;
@@ -93,7 +98,7 @@ async function browserAutomation(
   ctx: ServerContext<typeof inject, typeof provides>,
 ) {
   const host = ctx.browserAutomationHost;
-  const desktop = ctx.sdk.experimental_desktopBrowsers;
+  const desktop = ctx.desktopBrowsers;
   const active = new Map<string, RecordEntry>();
   const busy = new Map<string, number>();
   const pending = new Set<Promise<void>>();
@@ -121,6 +126,10 @@ async function browserAutomation(
     target.leasedTabIds.push(...added.map((tab) => tab.tabId));
     return added.length > 0;
   }
+  function leaveTabsOpen(target: DesktopTarget) {
+    target.owned = false;
+    target.leasedTabIds = [];
+  }
   async function owned(threadId: string, sessionId: string) {
     const record = recordSchema.parse(
       await ctx.storage.kv.get(keyFor(threadId, sessionId)),
@@ -130,6 +139,7 @@ async function browserAutomation(
     return active.get(sessionId) ?? record;
   }
   async function releaseDesktop(
+    { session }: RecordEntry,
     target: DesktopTarget,
     state: "stopped" | "closed",
   ): Promise<PromiseSettledResult<unknown>[]> {
@@ -140,12 +150,21 @@ async function browserAutomation(
       threadId: target.threadId,
     };
     await desktop.listTabs(scope).then(
-      ({ tabs }) => trackLeasedTabs(target, tabs),
+      ({ tabs }) => {
+        trackLeasedTabs(target, tabs);
+        const takenOver =
+          !target.released &&
+          Date.now() < hardDeadline(session) &&
+          !tabs.some((tab) => tab.control?.leaseId === target.leaseId);
+        if (takenOver) leaveTabsOpen(target);
+      },
       () => {},
     );
-    const results: PromiseSettledResult<unknown>[] = await Promise.allSettled([
+    const [release] = await Promise.allSettled([
       desktop.releaseControl({ ...scope, leaseId: target.leaseId }),
     ]);
+    target.released ||= release.status === "fulfilled";
+    const results: PromiseSettledResult<unknown>[] = [release];
     const createdTabIds = new Set(target.leasedTabIds);
     if (target.owned) createdTabIds.add(target.tabId);
     else createdTabIds.delete(target.tabId);
@@ -209,7 +228,7 @@ async function browserAutomation(
               { signal: AbortSignal.timeout(10_000) },
             ),
           ]),
-          record.desktop ? releaseDesktop(record.desktop, state) : [],
+          record.desktop ? releaseDesktop(record, record.desktop, state) : [],
         ])
       ).flat();
       const failures = results.flatMap((result) =>
@@ -237,6 +256,16 @@ async function browserAutomation(
       return await work;
     } finally {
       cleanup.delete(record.session.id);
+    }
+  }
+  async function stop(record: RecordEntry): Promise<Session> {
+    try {
+      return await finish(record, "stopped");
+    } finally {
+      if (record.desktop) {
+        leaveTabsOpen(record.desktop);
+        await save(record);
+      }
     }
   }
   const unfinished: RecordEntry[] = [];
@@ -267,6 +296,10 @@ async function browserAutomation(
     signal = AbortSignal.any([signal, threadLifecycle.signal]);
     signal.throwIfAborted();
     await ctx.threads.get(input.threadId);
+    await ctx.people.require(
+      input.selection.backend === "local" ? "editor" : "admin",
+      { machine: input.selection.hostId },
+    );
     if (active.size >= 64)
       throw new Error(
         "Browser session limit reached; close an existing session",
@@ -339,7 +372,9 @@ async function browserAutomation(
           tabId,
           owned: selection.tabId === undefined,
           leasedTabIds: [],
+          released: false,
         };
+        session.tabId = tabId;
         const connection = await desktop.openConnection({
           ...scope,
           leaseId: lease.leaseId,
@@ -368,11 +403,16 @@ async function browserAutomation(
         session.hostId,
         {
           sessionId: session.id,
+          ...(input.selection.backend === "chrome"
+            ? { chromePort: input.selection.port }
+            : {}),
           ...(connectionUrl === undefined ? {} : { connectionUrl }),
           expiresAt: hardDeadline(session),
           idleTimeoutMs,
         },
-        { signal },
+        session.backend === "chrome"
+          ? { signal, timeoutMs: 100_000 }
+          : { signal },
       );
       signal.throwIfAborted();
       if (record.desktop) {
@@ -435,6 +475,8 @@ async function browserAutomation(
       (!busy.get(input.sessionId) && Date.now() >= record.session.expiresAt)
     )
       throw new Error("Session stopped or expired; open a new session");
+    if (record.session.backend === "chrome")
+      await ctx.people.require("admin", { machine: record.session.hostId });
     busy.set(input.sessionId, (busy.get(input.sessionId) ?? 0) + 1);
     try {
       await touch(record);
@@ -521,19 +563,23 @@ async function browserAutomation(
           signal,
         ),
       preview: (input) => preview(input, signal),
-      stop: async (input) =>
-        finish(await owned(input.threadId, input.sessionId), "stopped"),
+      stop: async (input) => stop(await owned(input.threadId, input.sessionId)),
       close: async (input) =>
         finish(await owned(input.threadId, input.sessionId), "closed"),
     } satisfies Implementation<typeof BrowserAutomation>;
   }
   ctx.provide(BrowserAutomation, handlers(ctx.signal));
-  function dispatch(
+  async function dispatch(
     method: BrowserCliMethod,
     input: unknown,
     signal: AbortSignal,
   ) {
     const h = handlers(signal);
+    const { threadId } = threadSchema.parse(input);
+    await ctx.people.require(
+      method === "list" || method === "preview" ? "viewer" : "editor",
+      { thread: threadId },
+    );
     switch (method) {
       case "open":
         return h.open(openSchema.parse(input));
@@ -557,7 +603,8 @@ async function browserAutomation(
     tools: [],
     skills: ["browser-automation"],
     instructions:
-      "When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop sessions return no directive.",
+      "When the user asks to use their running, signed-in Chrome, use `bb browser-automation open --backend chrome --machine <host> --port <number> --json` for a new page without copying cookies. Confirm the machine and port from `chrome://inspect/#remote-debugging` with them first, then ask them to click Allow. Never scan ports or retry without permission.\n" +
+      "When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop and user-approved Chrome sessions return no directive.",
   }));
   async function executeCli(request: BrowserCliRequest, context: CliContext) {
     try {

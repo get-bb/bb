@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type DbConnection } from "@bb/db";
+import { setInstalledPluginEnabled, type DbConnection } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
 import { createAiServices } from "../../../src/services/ai/ai-services.js";
@@ -60,7 +60,11 @@ describe("plugin safe mode", () => {
   let workDir: string;
   let service: PluginService;
 
-  function createService(autoInstall = true): PluginService {
+  function createService(
+    autoInstall = true,
+    pluginId = "builtin-fixture",
+    rootDir = fixtureRoot,
+  ): PluginService {
     return createPluginService({
       aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
@@ -78,10 +82,10 @@ describe("plugin safe mode", () => {
       bundledPlugins: [
         {
           name: "fixture",
-          pluginId: "builtin-fixture",
+          pluginId,
           autoInstall,
           defaultEnabled: true,
-          rootDir: fixtureRoot,
+          rootDir,
         },
       ],
       loadTimeoutMs: 2000,
@@ -163,6 +167,31 @@ describe("plugin safe mode", () => {
 
     await service.setSafeMode(false);
     expect(entry("alpha")).toMatchObject({ status: "running" });
+  });
+
+  it("keeps a plugin that bb can't work without turned on", async () => {
+    await service.stop();
+    service = createService(
+      true,
+      "thread-list",
+      await writePathPlugin(workDir, "thread-list"),
+    );
+    await service.start();
+
+    await expect(service.setEnabled("thread-list", false)).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining("bb needs its thread list"),
+      plugin: expect.objectContaining({ enabled: true, status: "running" }),
+    });
+    expect(service.getApi("thread-list")).toBeDefined();
+
+    setInstalledPluginEnabled(db, "thread-list", false);
+    await expect(
+      service.setEnabled("thread-list", true),
+    ).resolves.toMatchObject({
+      ok: true,
+      plugin: { enabled: true, status: "running" },
+    });
   });
 
   it("reports plugins that fail to start when safe mode ends", async () => {

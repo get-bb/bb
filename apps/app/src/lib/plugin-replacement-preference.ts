@@ -227,6 +227,7 @@ export type ExclusivePickKey =
   | "sidebar.navigationProvider"
   | "diff.provider"
   | "sourceCode.provider"
+  | "terminal.provider"
   | "threadHeader.titleProvider"
   | "threadRail.outlineProvider";
 
@@ -234,7 +235,8 @@ export type ExclusivePickMapKey =
   | "fileOpener.byExtension"
   | "fileOpener.byFilename"
   | "codeFence.byLanguage"
-  | "messageDirective.byName";
+  | "messageDirective.byName"
+  | "pluginPart.byName";
 
 function pickCacheStore<Key extends UiPreferenceKey>(
   preferenceKey: Key,

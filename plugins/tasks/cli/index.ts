@@ -674,6 +674,7 @@ export function registerTasksCli(
   services.cli.register(
     defineCli({
       name: "tasks",
+      access: "everyone",
       summary:
         "Create and manage task-tracker projects, tasks, labels, and comments",
       description:
@@ -1431,7 +1432,7 @@ export function registerTasksCli(
               const tasks = [];
               for (const task of result.tasks) {
                 const threadResult = rpc.listTaskThreads.output.parse(
-                  domain.listTaskThreads(
+                  await domain.listTaskThreads(
                     rpc.listTaskThreads.input.parse({
                       taskId: task.id,
                     }),
@@ -1521,7 +1522,7 @@ export function registerTasksCli(
                 comments,
               );
               const taskThreads = rpc.listTaskThreads.output.parse(
-                domain.listTaskThreads(
+                await domain.listTaskThreads(
                   rpc.listTaskThreads.input.parse({
                     taskId: task.id,
                   }),
@@ -2702,7 +2703,7 @@ export function registerTasksCli(
                 input.positionals["key-or-id"],
               );
               const result = rpc.listTaskThreads.output.parse(
-                domain.listTaskThreads(
+                await domain.listTaskThreads(
                   rpc.listTaskThreads.input.parse({
                     taskId: task.id,
                   }),

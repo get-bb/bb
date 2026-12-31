@@ -2,6 +2,7 @@ import {
   defaultAppSettings,
   defaultAppTheme,
   defaultExperiments,
+  graduatedExperiments,
   defaultFeatureFlags,
   getUiPreferenceDefault,
   isUiPreferenceKey,
@@ -63,7 +64,7 @@ const SYSTEM_CONFIG = systemConfigResponseSchema.parse({
   ...configFixture,
   performanceDiagnosticsAvailable: false,
   generalSettings: defaultAppSettings,
-  experiments: { ...defaultExperiments },
+  experiments: { ...defaultExperiments, ...graduatedExperiments },
   requireSignIn: false,
   appearance: defaultAppTheme,
   featureFlags: defaultFeatureFlags,
@@ -216,6 +217,7 @@ function createUiPreferences(): UiPreferenceEntries {
     "composer.provider": uiPreferenceEntry("composer.provider"),
     "diff.provider": uiPreferenceEntry("diff.provider"),
     "sourceCode.provider": uiPreferenceEntry("sourceCode.provider"),
+    "terminal.provider": uiPreferenceEntry("terminal.provider"),
     "threadHeader.titleProvider": uiPreferenceEntry(
       "threadHeader.titleProvider",
     ),
@@ -226,6 +228,7 @@ function createUiPreferences(): UiPreferenceEntries {
     "fileOpener.byFilename": uiPreferenceEntry("fileOpener.byFilename"),
     "codeFence.byLanguage": uiPreferenceEntry("codeFence.byLanguage"),
     "messageDirective.byName": uiPreferenceEntry("messageDirective.byName"),
+    "pluginPart.byName": uiPreferenceEntry("pluginPart.byName"),
     "infoPanel.collapsedSections": uiPreferenceEntry(
       "infoPanel.collapsedSections",
     ),

@@ -165,6 +165,36 @@ describe("bb app process", () => {
     });
   });
 
+  it.skipIf(process.platform !== "linux")(
+    "keeps both AppImage mounts out of the bridge PATH used for CLI discovery",
+    async () => {
+      const desktop = await createTempScript({ contents: "" });
+      const runtime = await createTempScript({
+        contents: "process.stdout.write(process.env.PATH);",
+      });
+      const terminalPath = `${desktop.root}-tools:/usr/bin`;
+      const launch = createBbAppProcessLaunch({
+        bridgePath: desktop.path,
+        env: { APPDIR: desktop.root, PATH: `${desktop.root}:${terminalPath}` },
+        runtime: {
+          appDirPath: desktop.root,
+          executablePath: process.execPath,
+          kind: "appimage",
+          mode: "electron-node",
+        },
+      });
+      const result = await execFileAsync(launch.executablePath, launch.args, {
+        env: {
+          ...launch.env,
+          APPDIR: runtime.root,
+          PATH: `${runtime.root}:${launch.env.PATH}`,
+        },
+      });
+
+      expect(result.stdout).toBe(terminalPath);
+    },
+  );
+
   posixIt("imports the bridge from the child AppImage mount", async () => {
     const desktopMountScript = await createTempScript({
       contents: 'process.stdout.write("desktop mount\\n");\n',

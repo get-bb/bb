@@ -16,6 +16,7 @@ import type { Scope } from "./access.js";
 import type { AppsService } from "./apps/service.js";
 import { ConnectionError } from "./connections.js";
 import type { CatalogTool, Gateway } from "./engine/gateway.js";
+import type { ServerInstructions } from "./engine/instructions.js";
 import {
   MANAGE_TOOL_NAMES,
   registerManageTools,
@@ -204,6 +205,26 @@ export async function callThroughGateway(
   }
 }
 
+function searchInstructions(
+  instructed: readonly ServerInstructions[],
+  whole: boolean,
+): Record<string, unknown> {
+  const [first] = instructed;
+  if (first === undefined) return {};
+  if (!whole) {
+    const slugs = instructed.map((entry) => entry.connection.slug).join(", ");
+    return {
+      serverInstructions: `These connections' servers say how to use their tools; search with connection set to read it: ${slugs}`,
+    };
+  }
+  return {
+    serverInstructions: {
+      from: `Written by the MCP server of ${first.connection.name}, not by bb or the person.`,
+      text: first.text,
+    },
+  };
+}
+
 export function connectionsLine(
   enabled: readonly { slug: string; name: string }[],
 ): string {
@@ -286,9 +307,18 @@ export function registerAgentTools(
     },
     async execute({ query, connection, limit }, context) {
       try {
-        const listing = await service.tools(connection, scopeOf(context));
+        const scope = scopeOf(context);
+        const listing = await service.tools(connection, scope);
         const ranked = rankTools(listing.tools, query ?? "");
         const shown = ranked.slice(0, limit ?? SEARCH_LIMIT_DEFAULT);
+        const instructed = await gateway.serverInstructions(
+          scope,
+          new Set(
+            connection === undefined
+              ? shown.map((tool) => tool.connection)
+              : [connection],
+          ),
+        );
         return json({
           tools: shown.map((tool) => ({
             name: tool.name,
@@ -300,6 +330,7 @@ export function registerAgentTools(
           ...(listing.failed.length === 0
             ? {}
             : { unreachable: listing.failed }),
+          ...searchInstructions(instructed, connection !== undefined),
         });
       } catch (error) {
         if (error instanceof ConnectionError) return failure(error);

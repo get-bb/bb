@@ -66,6 +66,7 @@ async function writeHostPackage(root: string, readme: string): Promise<void> {
   for (const fileName of [
     "bb",
     "bb.cmd",
+    "bb-folder-walk-worker.mjs",
     "bb-parcel-watcher-child.mjs",
     "bb-plugin-host-worker.mjs",
     "bb-provider-bridge-worker.mjs",

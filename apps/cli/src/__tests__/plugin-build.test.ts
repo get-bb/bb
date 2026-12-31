@@ -313,62 +313,70 @@ describe("buildPluginApp", () => {
     expect(result.jsPath).toBe(join(root, "dist", "app.js"));
   });
 
-  it("builds the `bb plugin new` starter end to end", async () => {
-    const targetDir = join(root, "bb-plugin-scaffolded");
-    await scaffoldPlugin({
-      targetDir,
-      packageName: "bb-plugin-scaffolded",
-      bbVersion: "0.9.0",
-    });
-    const scope = join(targetDir, "node_modules", "@get-bb");
-    await mkdir(scope, { recursive: true });
-    await symlink(
-      fileURLToPath(new URL("../../../../packages/plugin", import.meta.url)),
-      join(scope, "plugin"),
-      "junction",
-    );
-    await linkScaffoldDeps(targetDir, [
-      "zod",
-      "@radix-ui/react-checkbox",
-      "@radix-ui/react-slot",
-    ]);
-    const result = await buildPluginApp(
-      targetDir,
-      TEST_BB_VERSION,
-      await testToolchain(),
-    );
-    const js = await readFile(result.jsPath, "utf8");
-    expect(js).toContain("globalThis.__bbPluginRuntime");
-    const css = await readFile(result.cssPath, "utf8");
-    expect(css).toContain(".rounded-md");
+  it.each([
+    { api: "plugin-sdk", previewApi: false },
+    { api: "plugin", previewApi: true },
+  ])(
+    "builds the `bb plugin new` starter on @get-bb/$api end to end",
+    async ({ api, previewApi }) => {
+      const targetDir = join(root, "bb-plugin-scaffolded");
+      await scaffoldPlugin({
+        targetDir,
+        packageName: "bb-plugin-scaffolded",
+        bbVersion: "0.9.0",
+        previewApi,
+      });
+      const scope = join(targetDir, "node_modules", "@get-bb");
+      await mkdir(scope, { recursive: true });
+      await symlink(
+        fileURLToPath(new URL(`../../../../packages/${api}`, import.meta.url)),
+        join(scope, api),
+        "junction",
+      );
+      await linkScaffoldDeps(targetDir, [
+        "zod",
+        "@radix-ui/react-checkbox",
+        "@radix-ui/react-slot",
+      ]);
+      const result = await buildPluginApp(
+        targetDir,
+        TEST_BB_VERSION,
+        await testToolchain(),
+      );
+      const js = await readFile(result.jsPath, "utf8");
+      expect(js).toContain("globalThis.__bbPluginRuntime");
+      const css = await readFile(result.cssPath, "utf8");
+      expect(css).toContain(".rounded-md");
 
-    (globalThis as { __bbPluginRuntime?: unknown }).__bbPluginRuntime = {
-      react: createRequire(
-        new URL("../../../app/package.json", import.meta.url),
-      )("react"),
-      reactDom: {},
-      jsxRuntime: { jsx: () => ({}), jsxs: () => ({}), Fragment: {} },
-      classVarianceAuthority: { cva: () => () => "" },
-      clsx: { clsx: () => "" },
-      tailwindMerge: { twMerge: (value: string) => value },
-      pluginSdkApp: {
-        definePluginApp: (setup: unknown) => ({
-          __bbPluginApp: true,
-          setup,
-        }),
-        useBbContext: () => ({ projectId: null, threadId: null }),
-      },
-    };
-    try {
-      const mod = (await import(
-        /* @vite-ignore */ pathToFileURL(result.jsPath).href
-      )) as { default?: { __bbPluginApp?: unknown; setup?: unknown } };
-      expect(mod.default?.__bbPluginApp).toBe(true);
-      expect(typeof mod.default?.setup).toBe("function");
-    } finally {
-      delete (globalThis as { __bbPluginRuntime?: unknown }).__bbPluginRuntime;
-    }
-  });
+      (globalThis as { __bbPluginRuntime?: unknown }).__bbPluginRuntime = {
+        react: createRequire(
+          new URL("../../../app/package.json", import.meta.url),
+        )("react"),
+        reactDom: {},
+        jsxRuntime: { jsx: () => ({}), jsxs: () => ({}), Fragment: {} },
+        classVarianceAuthority: { cva: () => () => "" },
+        clsx: { clsx: () => "" },
+        tailwindMerge: { twMerge: (value: string) => value },
+        pluginSdkApp: {
+          definePluginApp: (setup: unknown) => ({
+            __bbPluginApp: true,
+            setup,
+          }),
+          useBbContext: () => ({ projectId: null, threadId: null }),
+        },
+      };
+      try {
+        const mod = (await import(
+          /* @vite-ignore */ pathToFileURL(result.jsPath).href
+        )) as { default?: { __bbPluginApp?: unknown; setup?: unknown } };
+        expect(mod.default?.__bbPluginApp).toBe(true);
+        expect(typeof mod.default?.setup).toBe("function");
+      } finally {
+        delete (globalThis as { __bbPluginRuntime?: unknown })
+          .__bbPluginRuntime;
+      }
+    },
+  );
 });
 
 async function linkScaffoldDeps(

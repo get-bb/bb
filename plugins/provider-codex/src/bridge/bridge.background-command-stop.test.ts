@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import { z } from "zod";
 import { handleLine } from "./bridge.js";
 import {
@@ -73,7 +73,7 @@ afterEach(async () => {
   rmSync(workspaceDir, { recursive: true, force: true });
 });
 
-function backgroundTaskDeltas() {
+function threadDeltas() {
   return harness.messages
     .filter((message) => message.method === "thread/delta")
     .flatMap((message) => {
@@ -81,11 +81,14 @@ function backgroundTaskDeltas() {
         .object({ deltas: z.array(z.unknown()) })
         .safeParse(message.params);
       return deltas.success ? deltas.data.deltas : [];
-    })
-    .flatMap((delta) => {
-      const parsed = backgroundTaskDeltaSchema.safeParse(delta);
-      return parsed.success ? [parsed.data] : [];
     });
+}
+
+function backgroundTaskDeltas() {
+  return threadDeltas().flatMap((delta) => {
+    const parsed = backgroundTaskDeltaSchema.safeParse(delta);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 async function waitForBackgroundTaskDeltas(count: number) {
@@ -180,4 +183,45 @@ it("settles a background command Codex no longer runs instead of leaving it stop
       taskStatus: "stopped",
     }),
   });
+}, 30_000);
+
+it("closes the outgoing command before the replacement reset", async () => {
+  startFakeCodex();
+  await startBackgroundCommand();
+  const [opened] = await waitForBackgroundTaskDeltas(1);
+  const offset = threadDeltas().length;
+
+  harness.sendRequest(5, "turn/start", {
+    threadId: THREAD_ID,
+    providerThreadId,
+    options: {
+      ...FULL_ACCESS_SESSION_OPTIONS,
+      envVars: { TEST_COLOR: "green" },
+    },
+    input: [{ type: "text", text: "continue", mentions: [] }],
+    clientRequestId: "creq_testshade5",
+  });
+  expect((await harness.waitForResponse(5)).error).toBeUndefined();
+
+  const lifecycle = z.union([
+    backgroundTaskDeltaSchema,
+    z.object({ kind: z.literal("session.reset") }),
+  ]);
+  const changes = threadDeltas()
+    .slice(offset)
+    .flatMap((delta) => {
+      const parsed = lifecycle.safeParse(delta);
+      return parsed.success ? [parsed.data] : [];
+    });
+  expect(changes).toEqual([
+    {
+      kind: "item.close",
+      item: {
+        type: "backgroundTask",
+        familyId: opened.item.familyId,
+        taskStatus: "stopped",
+      },
+    },
+    { kind: "session.reset" },
+  ]);
 }, 30_000);

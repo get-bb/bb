@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Shell } from "@get-bb/plugin";
+import { Device, Ui, Shell } from "@get-bb/plugin";
 import { definePlugin, useService } from "@get-bb/plugin/app";
-import { useCodeTheme } from "@get-bb/plugin/experimental-ui";
-import type { FileOpenerProps } from "@get-bb/plugin/ui";
+import { type FileOpenerProps } from "@get-bb/plugin/ui";
 import type * as MonacoNs from "monaco-editor";
 import { Icon } from "@/components/ui/icon";
 import { MonacoEditor } from "./contract.js";
@@ -79,7 +78,7 @@ function MonacoFileOpener({
       : { ...rest, experimental_hostId: hostId };
   }, [openedSource]);
   const service = useService(MonacoEditor);
-  const codeTheme = useCodeTheme();
+  const codeTheme = Ui.useCodeTheme();
   const codeThemeRef = useRef(codeTheme);
   codeThemeRef.current = codeTheme;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -637,7 +636,7 @@ function NoticeAction({
 }
 
 export default definePlugin({
-  inject: [MonacoEditor, Shell],
+  inject: [Device, Ui, MonacoEditor, Shell],
   apply(ctx) {
     ctx.shell.fileOpener.add({
       id: "monaco",
@@ -652,7 +651,7 @@ export default definePlugin({
         id: command.id,
         title: command.title,
         isAvailable: () => isCommandAvailable(command),
-        run: () => runEditorCommand(command),
+        run: () => runEditorCommand(command, ctx.device),
       });
     }
   },

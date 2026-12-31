@@ -5,6 +5,7 @@ export interface MachineRecord {
   name: string;
   status: string;
   maxPermissionMode: PermissionMode;
+  type?: "persistent" | "ephemeral";
   ownerThreadId?: string | null;
 }
 
@@ -13,12 +14,18 @@ export interface Machine {
   name: string;
   online: boolean;
   permissionCeiling: PermissionMode;
+  sandbox: boolean;
   ownerThreadId: string | null;
 }
 
+export interface MachineList {
+  shown: Machine[];
+  hidden: number;
+}
+
 export interface Machines {
-  list(): Promise<Machine[]>;
-  resolve(name: string): Promise<Machine>;
+  listFor(threadId: string | undefined): Promise<MachineList>;
+  resolve(name: string, threadId: string | undefined): Promise<Machine>;
 }
 
 export function describeAccess(machine: Machine): string {
@@ -34,51 +41,82 @@ export function ceilingRefusal(machine: Machine): string | null {
 }
 
 export const NO_MACHINES_TEXT =
-  "No machine is connected to this bb server. A machine has to be enrolled before commands can run or files can be read.";
+  "This agent can use no machine. Either none is connected to this bb server, or somebody who can write in this thread may not use the machines. For the second case, the owner chooses the machines of this thread in its Share dialog, or with `bb people machines <name> --thread <id>`.";
 
-function describeMachines(machines: readonly Machine[]): string {
-  return machines.length === 0
-    ? NO_MACHINES_TEXT
-    : `The machines are: ${machines
-        .map(
-          (machine) =>
-            `${machine.name} (id ${machine.id}, ${machine.online ? "online" : "offline"})`,
-        )
-        .join(", ")}.`;
+export function hiddenText(hidden: number): string {
+  return hidden === 1
+    ? "1 sandbox this thread did not make is not listed; it can still be named."
+    : `${hidden} sandboxes this thread did not make are not listed; they can still be named.`;
+}
+
+function describeMachines({ shown, hidden }: MachineList): string {
+  if (shown.length === 0 && hidden === 0) {
+    return NO_MACHINES_TEXT;
+  }
+  return [
+    ...(shown.length === 0
+      ? []
+      : [
+          `The machines are: ${shown
+            .map(
+              (machine) =>
+                `${machine.name} (id ${machine.id}, ${machine.online ? "online" : "offline"})`,
+            )
+            .join(", ")}.`,
+        ]),
+    ...(hidden === 0 ? [] : [hiddenText(hidden)]),
+  ].join(" ");
+}
+
+function listOf(
+  machines: readonly Machine[],
+  threadId: string | undefined,
+): MachineList {
+  const shown = machines.filter(
+    (machine) =>
+      !machine.sandbox ||
+      (threadId !== undefined && machine.ownerThreadId === threadId),
+  );
+  return { shown, hidden: machines.length - shown.length };
 }
 
 export function createMachines(
   listRecords: () => Promise<readonly MachineRecord[]>,
 ): Machines {
-  async function list(): Promise<Machine[]> {
+  async function all(): Promise<Machine[]> {
     return (await listRecords()).map((record) => ({
       id: record.id,
       name: record.name,
       online: record.status === "connected",
       permissionCeiling: record.maxPermissionMode,
+      sandbox: record.type === "ephemeral",
       ownerThreadId: record.ownerThreadId ?? null,
     }));
   }
 
   return {
-    list,
+    async listFor(threadId) {
+      return listOf(await all(), threadId);
+    },
 
-    async resolve(name) {
-      const machines = await list();
+    async resolve(name, threadId) {
+      const machines = await all();
       const wanted = name.trim();
       const byId = machines.find((machine) => machine.id === wanted);
-      const named = machines.filter(
+      const sameName = machines.filter(
         (machine) => machine.name.toLowerCase() === wanted.toLowerCase(),
       );
+      const listed = listOf(sameName, threadId).shown;
+      const named = listed.length > 0 ? listed : sameName;
       if (byId === undefined && named.length > 1) {
         throw new Error(
-          `More than one machine is named "${wanted}": name it by id. ${describeMachines(machines)}`,
+          `More than one machine is named "${wanted}": name it by id. ${describeMachines(listOf(machines, threadId))}`,
         );
       }
       const machine = byId ?? named[0];
       if (machine === undefined) {
         throw new Error(
-          `There is no machine "${wanted}". ${describeMachines(machines)}`,
+          `There is no machine "${wanted}". ${describeMachines(listOf(machines, threadId))}`,
         );
       }
       if (!machine.online) {

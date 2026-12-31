@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
-import { Navigate } from "@get-bb/plugin";
+import { Ui, Navigate } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -238,7 +237,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
                 {phase.kind === "starting"
                   ? "Opening…"
                   : `Sign in with ${label}`}
-                <Icon name="ExternalLink" className="size-3.5" />
+                <Ui.Icon name="ExternalLink" className="size-3.5" />
               </Button>
             ) : null}
             {status.configured && status.signedIn ? (

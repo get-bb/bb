@@ -144,6 +144,11 @@ export async function applyThreadExecutionOverride(
     modelOverride: next.modelOverride,
     reasoningLevelOverride: next.reasoningLevelOverride,
   });
+  if (next.modelOverride !== existing.modelOverride) {
+    deps.hub.notifyThread(thread.id, ["title-changed"], {
+      projectId: thread.projectId,
+    });
+  }
 }
 
 export async function recoverThreadModelOverride(

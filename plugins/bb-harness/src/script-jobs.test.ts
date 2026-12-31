@@ -7,7 +7,7 @@ import {
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import type { ThreadDelta } from "@get-bb/plugin/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import {
@@ -37,6 +37,9 @@ import {
   IGNORED_YIELD_NOTE,
   NOTICE_GRACE_MS,
   NOTICE_PREFIX,
+  NOTICE_RESULT_CHARS,
+  notStoredYetText,
+  storedKeysIn,
   SCRIPT_JOB_TOOL_NAME,
   type ScriptJobRecord,
   type ScriptJobs,
@@ -74,6 +77,7 @@ interface ServerOptions {
   graceMs?: number;
   wakeEveryMs?: number;
   busy?: boolean;
+  held?: () => boolean;
   deliver?: "bridge" | "record";
 }
 
@@ -144,6 +148,7 @@ function startServer(
         }
       },
       busy: () => options.busy ?? bridgeOf?.working(THREAD) === true,
+      held: () => options.held?.() === true,
     },
   });
   const jobTools = createJobTools(jobs);
@@ -465,6 +470,75 @@ describe("a script that is a job of its thread from its first instruction", () =
     );
   });
 
+  it("finds the keys a script stores by name, and none it deletes or puts together", () => {
+    expect(
+      storedKeysIn(
+        `store("a", 1); store('b', { c: 2 }); store("a", 3); store("gone", undefined); store("maybe", undefined ?? 1); store("part" + n, 1); store(name, 1); restore("x", 1); db.store("y", 1); store(\`plain\`, 1); store(\`t\${n}\`, 1);`,
+      ),
+    ).toEqual(["a", "b", "maybe", "plain"]);
+  });
+
+  it("tells a script that loads what a running script is still to store which script that is, and lets it load it once that ended", async () => {
+    const server = boot();
+    await say(
+      server,
+      script(
+        `const made = await tools.mark({ label: "a", seconds: 6 }); store("env", made); return "made it";`,
+        0,
+      ),
+    );
+    await until("the first turn to end", () => boundaries(server) === 1);
+    expect(scriptResult(server)).toContain(
+      'What it stores ("env") can be loaded once it has ended, not before.',
+    );
+    const jobId = jobIdIn(scriptResult(server));
+    await say(server, script(`return load("env").id;`, null));
+    await until("the second turn to end", () => boundaries(server) === 2);
+    expect(scriptResult(server)).toContain(
+      notStoredYetText("env", { id: jobId, description: null }),
+    );
+    await say(
+      server,
+      script(
+        `let held = false; try { load("env"); } catch { held = true; } store("env", "mine"); return JSON.stringify([held, load("other") === undefined, load("env")]);`,
+        null,
+      ),
+    );
+    await until("the third turn to end", () => boundaries(server) === 3);
+    expect(scriptResult(server)).toContain('[true,true,"mine"]');
+    await endOf(server, jobId);
+    await say(server, script(`return "has " + load("env");`, null));
+    await until("the last turn to end", () =>
+      scriptResult(server).includes("has marked a"),
+    );
+  });
+
+  it("answers load the same way when a script is run again after a crash, though the script that stores has ended by then", async () => {
+    const first = boot();
+    await say(
+      first,
+      script(`store("env", await tools.mark({ label: "a", seconds: 4 }));`, 0),
+    );
+    await until("the first turn to end", () => boundaries(first) === 1);
+    const storing = jobIdIn(scriptResult(first));
+    await say(
+      first,
+      script(
+        `let said = "free"; try { load("env"); } catch { said = "held"; } await tools.mark({ label: "b", seconds: 6 }); return "was " + said;`,
+        0,
+      ),
+    );
+    await until("the second turn to end", () => boundaries(first) === 2);
+    const loading = jobIdIn(scriptResult(first));
+    await until("the second call to start", () => marks.includes("b"));
+    await endOf(first, storing);
+    await crash(first);
+
+    const second = boot();
+    await second.bridge.recoverThreads?.({ threads: [] } as never);
+    expect(textOf((await endOf(second, loading)).result)).toContain("was held");
+  });
+
   it("does not run a call again that a crash cut off and that may not be repeated: the script is told it was interrupted", async () => {
     const first = boot();
     await say(
@@ -525,10 +599,26 @@ describe("a script that is a job of its thread from its first instruction", () =
         (await server.jobs.read(harness, stopped?.id ?? ""))?.status ===
         "stopped",
     );
+    const here = await server.harness.conversationOf(THREAD);
+    const other = await server.harness.ensureConversation("thr_other", {
+      provider: "echo",
+      modelId: "echo-1",
+    });
+    if (!here || !stopped) throw Error("Missing script");
     expect(
-      server.jobs.stopRequested(stopped?.callId ?? ""),
+      server.jobs.stopRequested(here.id, stopped.callId),
       "its commands are told to stop",
     ).toBe(true);
+    expect(server.jobs.stopRequested(other.id, stopped.callId)).toBeUndefined();
+    expect(await server.jobs.list(other.id)).toEqual([]);
+    expect(await server.jobs.stop(other.id, kept.id)).toBeUndefined();
+    expect(
+      await server.jobs.output(other.id, kept.id, {
+        offset: 0,
+        maxBytes: 100,
+        waitMs: 0,
+      }),
+    ).toBeUndefined();
     await until(
       "the kept job to end",
       async () =>
@@ -847,9 +937,13 @@ describe(
       seam().crashOnClose = false;
     }
 
-    async function background(server: Server, code: string): Promise<string> {
+    async function background(
+      server: Server,
+      code: string,
+      yieldAfterMs = 0,
+    ): Promise<string> {
       const before = boundaries(server);
-      await say(server, script(code, 0));
+      await say(server, script(code, yieldAfterMs));
       await until("the turn to end", () => boundaries(server) === before + 1);
       return jobIdIn(scriptResult(server));
     }
@@ -883,6 +977,74 @@ describe(
       await pauseTest(200);
       expect(boundaries(server)).toBe(2);
       expect(server.delivered).toHaveLength(1);
+    });
+
+    it("does not repeat in the notice what the call already showed", async () => {
+      const server = boot();
+      await say(
+        server,
+        script(
+          `text("shown one"); text("shown two\\nwith a line"); notify("on it"); await tools.mark({ label: "a", seconds: 2.5 }); text("new one"); console.log("logged"); return "all green";`,
+          1_000,
+        ),
+      );
+      await until("the turn to end", () => boundaries(server) === 1);
+      const shown = scriptResult(server);
+      expect(shown).toContain("shown one\nshown two\nwith a line\n");
+      await until("the notice", () =>
+        server.delivered.some((notice) => notice.key.endsWith(":ended")),
+      );
+      const said = server.delivered.find((notice) =>
+        notice.key.endsWith(":ended"),
+      )?.text;
+      expect(said).not.toContain("shown one");
+      expect(said).not.toContain("with a line");
+      expect(said).toContain("is not repeated. All of it: jobs_output(");
+      expect(said).toMatch(
+        /==> text 3\/4 <==\nnew one\n==> text 4\/4 <==\nall green\n<console_output>\nlogged\n<\/console_output>$/u,
+      );
+      const ended = await endOf(server, jobIdIn(shown));
+      expect(textOf(ended.result)).toContain("==> text 1/4 <==\nshown one\n");
+    });
+
+    it("says in the notice when nothing came after what the call showed", async () => {
+      const server = boot();
+      await background(
+        server,
+        `text("shown"); await tools.mark({ label: "a", seconds: 2.5 });`,
+        1_000,
+      );
+      await until("the notice", () => server.delivered.length === 1);
+      expect(server.delivered[0]?.text).toMatch(/\]\n\(nothing more\)$/u);
+    });
+
+    it("still gives the error of a script that failed after its output was shown", async () => {
+      const server = boot();
+      await background(
+        server,
+        `text("shown before"); await tools.mark({ label: "a", seconds: 2.5 }); throw new Error("it broke");`,
+        1_000,
+      );
+      await until("the notice", () => server.delivered.length === 1);
+      expect(server.delivered[0]?.text).not.toContain("shown before");
+      expect(server.delivered[0]?.text).toContain("Script failed\n");
+      expect(server.delivered[0]?.text).toContain("Error: it broke");
+    });
+
+    it("keeps the start and the end of a long result in the notice", async () => {
+      const server = boot();
+      const jobId = await background(
+        server,
+        `await tools.mark({ label: "a", seconds: 2.5 }); text("FIRST LINE\\n" + "x".repeat(9000) + "\\nTOTAL: 3 failed");`,
+      );
+      await until("the notice", () => server.delivered.length === 1);
+      const said = server.delivered[0]?.text ?? "";
+      expect(said).toContain("FIRST LINE\n");
+      expect(said).toMatch(/TOTAL: 3 failed$/u);
+      expect(said).toContain(
+        `characters are left out here. All of it: jobs_output({ id: "${jobId}" })]`,
+      );
+      expect(said.length).toBeLessThan(NOTICE_RESULT_CHARS + 400);
     });
 
     it("gives the notice to the turn that is running, without opening another", async () => {
@@ -1027,6 +1189,32 @@ describe(
       expect(server.delivered[1]?.text).toContain(
         'Before that it said (notify):\n- second\n- {"third":3}\n\nScript completed',
       );
+    });
+
+    it("keeps what its scripts have to say while the thread is held, also over a restart, and tells it once when it no longer is", async () => {
+      const first = boot({ held: () => true });
+      const jobId = await background(first, `return "kept";`);
+      await endOf(first, jobId);
+      await pauseTest(400);
+      expect(first.delivered).toEqual([]);
+      await crash(first);
+
+      let held = true;
+      const second = boot({ held: () => held });
+      await second.bridge.recoverThreads?.({ threads: [] } as never);
+      await pauseTest(400);
+      expect(second.delivered).toEqual([]);
+
+      held = false;
+      const conversation = (await second.harness.conversationOf(THREAD))!;
+      second.jobs.tellHeld(conversation.id);
+      second.jobs.tellHeld(conversation.id);
+      await until("the notice's turn to end", () => boundaries(second) === 1);
+      await pauseTest(400);
+      expect(second.delivered.map((notice) => notice.key)).toEqual([
+        `${jobId}:ended`,
+      ]);
+      expect(providerInputs(second)[0]).toContain("kept");
     });
 
     it("passes on what a script says at once while a turn is running", async () => {
@@ -1245,7 +1433,7 @@ describe(
         server,
         `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
       );
-      const stop = server.bridge.experimental_backgroundScriptStop;
+      const stop = server.bridge.backgroundScriptStop;
       expect(await stop?.({ threadId: THREAD, jobId })).toEqual({
         stopped: true,
       });
@@ -1370,14 +1558,23 @@ describe(
       const server = boot({ deliver: "record" });
       const jobId = await background(
         server,
-        `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
+        `text("temporary"); await tools.mark({ label: "long", seconds: 30 }); return "never";`,
+      );
+      await until(
+        "the script to print",
+        async () => (await server.spool.read(jobId, 0, 100)).size > 0,
       );
       const harness = await server.harness.current();
+      const conversation = await server.harness.conversationOf(THREAD);
+      if (!conversation) throw new Error("Missing conversation");
       await server.bridge.threadDeleted(THREAD);
       await until("the job to stop", async () => {
         const job = await server.jobs.read(harness, jobId);
         return job?.status === "stopped";
       });
+      await server.jobs.removeConversation(harness, conversation.id);
+      expect(await server.jobs.read(harness, jobId)).toBeUndefined();
+      expect((await server.spool.read(jobId, 0, 100)).size).toBe(0);
       expect(server.delivered).toEqual([]);
     });
   },

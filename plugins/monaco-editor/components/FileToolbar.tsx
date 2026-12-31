@@ -1,6 +1,7 @@
+import { useService } from "@get-bb/plugin/app";
+import { Device } from "@get-bb/plugin";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { ActivityMotion } from "@/components/ui/activity-motion";
 import { cn } from "@/lib/utils";
 
@@ -105,6 +106,7 @@ function SaveDot({ indicator }: { indicator: SaveIndicator }) {
 }
 
 function CopyablePath({ path }: { path: string }) {
+  const device = useService(Device);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -116,7 +118,7 @@ function CopyablePath({ path }: { path: string }) {
   );
 
   const copy = useCallback(() => {
-    void copyToClipboard({ text: path }).then((copiedPath) => {
+    void device.copyToClipboard({ text: path }).then((copiedPath) => {
       if (!copiedPath) {
         toast.error("Failed to copy file path");
         return;
@@ -126,7 +128,7 @@ function CopyablePath({ path }: { path: string }) {
       timerRef.current = setTimeout(() => setCopied(false), 1500);
       toast.success("File path copied");
     });
-  }, [path]);
+  }, [device, path]);
 
   return (
     <button

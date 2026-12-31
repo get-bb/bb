@@ -1,5 +1,5 @@
 import type { JsonValue } from "@get-bb/plugin/ui";
-import type { JsonObject } from "@get-bb/plugin-sdk/provider-bridge";
+import type { JsonObject } from "@get-bb/plugin/provider-bridge";
 import { fetchChatGpt, isCloudflareChallenge } from "./chatgpt-fetch.js";
 import type {
   CodexAiCompleteInput,
@@ -15,7 +15,7 @@ import {
   type CodexOpenAiApiKeyCredentials,
 } from "./codex-auth.js";
 import { AiServiceFailure } from "./failure.js";
-import { experimental_sliceUtf16Head as sliceUtf16Head } from "@get-bb/plugin-sdk/host";
+import { sliceUtf16Head } from "@get-bb/plugin";
 
 type InferenceCompleteCommand = CodexAiCompleteInput;
 type VoiceTranscribeCommand = CodexAiTranscribeInput;

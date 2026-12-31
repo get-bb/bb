@@ -2,8 +2,8 @@
 
 import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PluginThreadListProps } from "@get-bb/plugin-sdk/app";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import type { ThreadListProps } from "@get-bb/plugin/ui";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { makePluginProject, makeSidebarThread } from "./app/model/fixtures.js";
 import {
   resetPreferencesSyncForTest,
@@ -74,7 +74,7 @@ const onNavigate = (): void => undefined;
 
 const scrollElement = document.createElement("div");
 
-function props(activeThreadId: string): PluginThreadListProps {
+function props(activeThreadId: string): ThreadListProps {
   return {
     activeThreadId,
     activeProjectId: PERSONAL_PROJECT_ID,

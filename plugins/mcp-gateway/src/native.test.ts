@@ -1,11 +1,11 @@
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
-  makeThreadResponse,
   makePluginAgentConfigurationContext,
   startPlugin,
-} from "@get-bb/plugin/testing";
-import type { HttpCaller } from "@get-bb/plugin/experimental";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
+import type { HttpCaller } from "@get-bb/plugin";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -23,7 +23,7 @@ import {
   nativeMcpServer,
 } from "./native.js";
 import { loadSecretBox } from "./secrets.js";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import { firstText } from "./testing/harness.js";
 import {
@@ -42,8 +42,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function listenFakeServer(): Promise<string> {
-  const fake = createFakeServer({ mode: "modern" });
+async function listenFakeServer(
+  fake = createFakeServer({ mode: "modern" }),
+): Promise<string> {
   const server = serve({
     fetch: (request) => fake.fetch(request),
     port: 0,
@@ -58,11 +59,10 @@ async function listenFakeServer(): Promise<string> {
   return `http://127.0.0.1:${port}/mcp`;
 }
 
-async function loadPlugin(experiments: readonly string[] = [EXPERIMENT_KEY]) {
+async function loadPlugin() {
   const host = createFakePluginHost({
     pluginId: PLUGIN_ID,
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments,
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
@@ -133,21 +133,16 @@ async function initialize(
 }
 
 describe("handing the gateway to agents", () => {
-  it("contributes nothing while the experiment is off or no connection is enabled", async () => {
-    const off = await loadPlugin([]);
-    expect(off.harness.registrations.experimental_mcpServersProvider).toBe(
-      null,
-    );
-
-    const on = await loadPlugin();
-    const resolve = on.harness.behavior.experimental_resolveMcpServers;
+  it("contributes nothing while no connection is enabled", async () => {
+    const host = await loadPlugin();
+    const resolve = host.harness.behavior.experimental_resolveMcpServers;
     expect(await resolve(contextFor("thr_1", "claude-code"))).toEqual([]);
 
     const url = await listenFakeServer();
-    await on.harness.behavior.runCli(["add", url, "--slug", "fake"]);
+    await host.harness.behavior.runCli(["add", url, "--slug", "fake"]);
     expect(await resolve(contextFor("thr_1", "claude-code"))).toHaveLength(1);
 
-    await on.harness.behavior.runCli(["disable", "fake"]);
+    await host.harness.behavior.runCli(["disable", "fake"]);
     expect(await resolve(contextFor("thr_1", "claude-code"))).toEqual([]);
   });
 
@@ -422,6 +417,57 @@ describe("handing the gateway to agents", () => {
     } finally {
       time.mockRestore();
     }
+  });
+
+  it("tells a thread the same about its servers after a plugin reload, until the thread is deleted", async () => {
+    const fake = createFakeServer({ mode: "modern" });
+    const host = await loadPlugin();
+    await host.harness.behavior.runCli([
+      "add",
+      await listenFakeServer(fake),
+      "--slug",
+      "fake",
+    ]);
+    const told = async (current: Host, threadId: string): Promise<string> => {
+      const response = await current.harness.behavior.fetchHttp(
+        "POST",
+        "/mcp",
+        {
+          experimental_caller: machine,
+          headers: postHeaders(await nativeToken(current, threadId)),
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2025-11-25",
+              capabilities: {},
+              clientInfo: { name: "test", version: "1" },
+            },
+          }),
+        },
+      );
+      return /"instructions":"((?:[^"\\]|\\.)*)"/u.exec(
+        await response.text(),
+      )![1]!;
+    };
+    const first = await told(host, "a");
+    expect(first).toContain("> Instructions of fake.");
+    fake.introduces.instructions = "Second text.";
+    const reloaded = await host.harness.lifecycle.reload(async (bb) => {
+      await startPlugin(entry, { bb });
+    });
+    cleanups.push(() => reloaded.harness.lifecycle.dispose());
+    expect(await told(reloaded, "b")).toContain("> Second text.");
+    expect(await told(reloaded, "a")).toBe(first);
+    await reloaded.harness.behavior.emitThreadEvent("thread.archived", {
+      thread: makeThreadResponse({ id: "a" }),
+    });
+    expect(await told(reloaded, "a")).toBe(first);
+    await reloaded.harness.behavior.emitThreadEvent("thread.deleted", {
+      thread: makeThreadResponse({ id: "a" }),
+    });
+    expect(await told(reloaded, "a")).toContain("> Second text.");
   });
 
   it("hands a thread the same headers after a restart and never shows its token in logs, RPC answers, CLI output or storage", async () => {

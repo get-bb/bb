@@ -1,3 +1,4 @@
+import { requiredPluginReason } from "@bb/domain";
 import { serviceOwner } from "@get-bb/plugin-sdk/internal/graph-contract";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type { PluginUpdateJobs } from "../services/plugins/plugin-update-jobs.js";
@@ -47,6 +48,10 @@ import {
   UNAUTHENTICATED_MESSAGE,
 } from "../request-access.js";
 import { getGateOAuthScopes, getRequestUser } from "../request-context.js";
+import {
+  getCallerIfAny,
+  type Caller,
+} from "../services/access/access-check.js";
 import {
   hashedAssetCacheControl,
   pluginImageResponse,
@@ -342,6 +347,7 @@ function pluginWebSocketEvents(args: {
   owner: LoadedPlugin;
   plugins: PluginService;
   route: PluginWebSocketRouteRecord;
+  asker: Caller | null;
 }): WSEvents {
   const exposedSockets = new WeakMap<WSContext, ExperimentalPluginWebSocket>();
   const eventQueues = new WeakMap<WSContext, Promise<void>>();
@@ -366,6 +372,7 @@ function pluginWebSocketEvents(args: {
         await previous;
         await run();
       },
+      args.asker,
     );
     eventQueues.set(socket, current);
     void current.finally(() => {
@@ -480,6 +487,9 @@ export function registerPluginRoutes(
         `plugin "${id}" reloaded during the request — retry`,
       );
     }
+    const asker = auth === "local" ? getCallerIfAny(context) : null;
+    const closed = plugins.partProblem(fresh.owner, fresh.value, asker);
+    if (closed !== null) throw new ApiError(403, "access_denied", closed);
     const result = await plugins.invokeWebSocketRoute(
       fresh.owner,
       fresh.value,
@@ -488,6 +498,7 @@ export function registerPluginRoutes(
         url: new URL(context.req.url),
         headers: context.req.raw.headers,
       },
+      asker,
     );
     if (!result.ok) {
       throw new ApiError(
@@ -501,6 +512,7 @@ export function registerPluginRoutes(
       owner: fresh.owner,
       plugins,
       route: fresh.value,
+      asker,
     });
   });
 
@@ -508,12 +520,26 @@ export function registerPluginRoutes(
     const query = pluginRpcDiscoveryQuerySchema.safeParse(context.req.query());
     if (!query.success)
       return context.json({ error: "Invalid RPC discovery query" }, 400);
-    return context.json(plugins.discoverRpc(query.data));
+    const opens = opensFor(context);
+    return context.json(
+      plugins.discoverRpc(query.data).filter(({ pluginId }) => opens(pluginId)),
+    );
   });
 
-  app.get("/plugins/services", (context) =>
-    context.json({ services: plugins.listServices() }),
-  );
+  /** Which plugins this caller can use. Others look as if they weren't there. */
+  const opensFor = (context: Context): ((id: string) => boolean) =>
+    getCallerIfAny(context)?.limited
+      ? (id) => plugins.isOpenToEveryone(id)
+      : () => true;
+
+  app.get("/plugins/services", (context) => {
+    const opens = opensFor(context);
+    return context.json({
+      services: plugins
+        .listServices()
+        .filter(({ core, active }) => core || active === null || opens(active)),
+    });
+  });
 
   app.put("/plugins/services", async (context) => {
     const json: unknown = await context.req.json().catch(() => null);
@@ -532,18 +558,29 @@ export function registerPluginRoutes(
       : context.json({ ok: false, error: problem }, 422);
   });
 
-  app.get("/plugins", (context) => context.json({ plugins: plugins.list() }));
+  app.get("/plugins", (context) => {
+    const opens = opensFor(context);
+    return context.json({
+      plugins: plugins.list().filter(({ id }) => opens(id)),
+    });
+  });
 
-  app.get("/plugins/shell-summary", (context) =>
-    context.json(plugins.shellSummary()),
-  );
+  app.get("/plugins/shell-summary", (context) => {
+    const opens = opensFor(context);
+    const summary = plugins.shellSummary();
+    return context.json({
+      ...summary,
+      plugins: summary.plugins.filter(({ id }) => opens(id)),
+    });
+  });
 
-  app.get("/plugins/contributions", (context) =>
-    context.json({
-      cliCommands: plugins.listCliContributions(),
-      mentionProviders: plugins.listMentionProviderContributions(),
-    }),
-  );
+  app.get("/plugins/contributions", (context) => {
+    const caller = getCallerIfAny(context);
+    return context.json({
+      cliCommands: plugins.listCliContributions(caller),
+      mentionProviders: plugins.listMentionProviderContributions(caller),
+    });
+  });
 
   app.get("/plugins/mentions/search", async (context) => {
     const problem = localAuthProblem(context, deps);
@@ -577,6 +614,7 @@ export function registerPluginRoutes(
           projectId !== null && projectId.length > 0 ? projectId : null,
         threadId: threadId !== null && threadId.length > 0 ? threadId : null,
         signal: AbortSignal.any([context.req.raw.signal, cancel.signal]),
+        asker: getCallerIfAny(context),
       })
       [Symbol.asyncIterator]();
     const encoder = new TextEncoder();
@@ -627,9 +665,13 @@ export function registerPluginRoutes(
     if (typeof body?.cwd === "string") ctx.cwd = body.cwd;
     if (typeof body?.threadId === "string") ctx.threadId = body.threadId;
     if (typeof body?.projectId === "string") ctx.projectId = body.projectId;
+    const asker = getCallerIfAny(context);
+    // The body's thread is only a claim. An agent has proven which one is its own.
+    if (asker?.principal.kind === "agent" && asker.limited)
+      ctx.threadId = asker.principal.threadId;
     ctx.signal = context.req.raw.signal;
     return pluginCliResponse(
-      plugins.runCliCommand(context.req.param("id"), argv, ctx),
+      plugins.runCliCommand(context.req.param("id"), argv, ctx, asker),
       PLUGIN_CLI_KEEPALIVE_MS,
     );
   });
@@ -944,6 +986,9 @@ export function registerPluginRoutes(
   };
 
   app.get("/plugins/:id/settings", async (context) => {
+    // A plugin's app reads them too. Secrets are never in the answer.
+    if (!opensFor(context)(context.req.param("id")))
+      return context.json(NOT_RUNNING, 404);
     const view = await plugins.getSettings(context.req.param("id"));
     if (!view) return context.json(NOT_RUNNING, 404);
     return context.json({ ok: true, ...view });
@@ -985,7 +1030,9 @@ export function registerPluginRoutes(
       return context.json(
         {
           ok: false,
-          error: "Built-in plugins can be disabled, but not deleted.",
+          error:
+            requiredPluginReason({ id, provenance: "builtin" }) ??
+            "Built-in plugins can be disabled, but not deleted.",
         },
         409,
       );
@@ -1076,6 +1123,11 @@ export function registerPluginRoutes(
         503,
       );
     }
+    const closed =
+      auth === "local"
+        ? plugins.partProblem(fresh.owner, fresh.value, getCallerIfAny(context))
+        : null;
+    if (closed !== null) return context.json({ ok: false, error: closed }, 403);
     return plugins.invokeHttpRoute(fresh.owner, fresh.value, context);
   });
 
@@ -1181,6 +1233,7 @@ export function registerPluginRoutes(
       callerResolution.caller,
       { id: getRequestUser(context) },
       context.req.raw.signal,
+      getCallerIfAny(context),
     );
     if (!outcome.ok) {
       return context.json(

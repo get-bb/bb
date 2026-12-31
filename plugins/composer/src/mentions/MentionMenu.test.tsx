@@ -2,7 +2,7 @@
 
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ComposerMentionSuggestion } from "@get-bb/plugin/experimental-ui";
+import type { ComposerMentionSuggestion } from "@get-bb/plugin/ui";
 import { MentionMenu } from "./MentionMenu";
 
 afterEach(cleanup);

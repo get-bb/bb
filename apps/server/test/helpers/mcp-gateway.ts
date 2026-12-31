@@ -43,7 +43,6 @@ export async function startGatewayServer(
     return reply.json();
   }
   try {
-    await send("/api/v1/settings/experiments", { mcpGateway: true }, "PUT");
     if (restart === undefined) {
       const entry = await server.pluginService.install("builtin:mcp-gateway", {
         kind: "root",

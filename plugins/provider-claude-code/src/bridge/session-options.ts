@@ -1,10 +1,10 @@
-import { experimental_hostToolchain as hostToolchain } from "@get-bb/plugin-sdk/process";
+import { hostToolchain } from "@get-bb/plugin/process";
 import {
   type InstructionMode,
   type ReasoningLevel,
   type ServiceTier,
   type RuntimePermissionScope,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Options, Settings } from "@anthropic-ai/claude-agent-sdk";

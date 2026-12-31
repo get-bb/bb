@@ -42,6 +42,7 @@ import {
 } from "@/hooks/mutations/host-mutations";
 import { useHosts } from "@/hooks/queries/host-queries";
 import { useSystemMachineProviders } from "@/hooks/queries/machine-provider-queries";
+import { useManagedHostIds } from "@/hooks/queries/people-queries";
 import { useServerMoveStatus } from "@/hooks/queries/server-move-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
@@ -49,7 +50,7 @@ import { machineAttentionIssue } from "@/hooks/useMachineAttention";
 import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 import { SettingsInfoNote } from "./SettingsInfoNote";
 
 const PERMISSION_MODE_PRESENTATION: Record<
@@ -88,6 +89,7 @@ interface MachineRowProps {
   lifecycleActionPending: boolean;
   retryUpdatePending: boolean;
   machineProvider: SystemMachineProvider | null;
+  canManage?: boolean;
 }
 
 export function MachineRowContent({
@@ -111,12 +113,27 @@ export function MachineRowContent({
   lifecycleActionPending,
   retryUpdatePending,
   machineProvider,
+  canManage = true,
 }: MachineRowProps) {
   const navigate = useNavigate();
   const detailPath = getSettingsTargetPath({ machineId: host.id });
   const permission = PERMISSION_MODE_PRESENTATION[host.maxPermissionMode];
   const projectLabel = `${projectCount} ${projectCount === 1 ? "project" : "projects"}`;
   const connectionLabel = machineStatusLabel({ host, now });
+  if (!canManage)
+    return (
+      <SettingsRow className="justify-between">
+        <MachineLabel
+          host={host}
+          machineProvider={machineProvider}
+          nameClassName="text-sm font-medium text-foreground"
+        />
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-subtle-foreground">
+          <MachineStatusDot tone={machineStatusTone(host)} />
+          {connectionLabel}
+        </span>
+      </SettingsRow>
+    );
 
   return (
     <SettingsRow>
@@ -225,6 +242,7 @@ export function MachinesSettingsSection({
   const [moveServerTarget, setMoveServerTarget] = useState<Host | null>(null);
 
   const hosts = hostsQuery.data;
+  const managedHostIds = useManagedHostIds(hosts);
   const serverPrimaryHostId = systemConfig.data?.primaryHostId ?? null;
   const serverMoveEnabled = systemConfig.data?.experiments.serverMove ?? false;
   const serverMove = serverMoveStatus.data?.move ?? null;
@@ -274,6 +292,7 @@ export function MachinesSettingsSection({
         <MachineRowContent
           key={host.id}
           host={host}
+          canManage={managedHostIds?.has(host.id) ?? true}
           isPrimary={host.id === serverPrimaryHostId}
           isThisMachine={showThisMachineBadge && host.id === localDaemonHostId}
           showServerBadge={host.id === serverPrimaryHostId}
@@ -351,7 +370,6 @@ export function MachinesSettingsSection({
 
   return (
     <SettingsPage
-      section="machines"
       action={
         <Button
           size="sm"

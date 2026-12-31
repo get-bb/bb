@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
-import type { PendingInteractionProps } from "@get-bb/plugin/ui";
-import { Navigate } from "@get-bb/plugin";
+import { type PendingInteractionProps } from "@get-bb/plugin/ui";
+import { Ui, Navigate } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -342,7 +341,7 @@ export function SignInCard({
                   : organization !== null
                     ? `Sign in with ${organization.label}`
                     : `Sign in to ${payload.name}`}
-          <Icon name="ExternalLink" className="size-3.5" />
+          <Ui.Icon name="ExternalLink" className="size-3.5" />
         </Button>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { usePluginEnabledMutation } from "@/components/plugin/usePluginEnabledMutation";
 import { useState } from "react";
 import { EmptyState } from "@bb/shared-ui/empty-state";
-import { Switch } from "@bb/shared-ui/switch";
+import { PluginEnabledSwitch } from "@/components/plugin/PluginEnabledSwitch";
 import { ResourceIconFrame } from "@bb/shared-ui/resource-list";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import { pluginNeedsAttention } from "@/hooks/usePluginAttention";
@@ -172,11 +172,12 @@ export function InstalledPluginRow({
                 not running
               </span>
             ) : null}
-            <Switch
-              checked={enabled}
-              disabled={toggle.isPending}
-              onCheckedChange={(next) => toggle.mutate(next)}
-              aria-label={`${enabled ? "Disable" : "Enable"} ${plugin.id}${
+            <PluginEnabledSwitch
+              plugin={plugin}
+              enabled={enabled}
+              pending={toggle.isPending}
+              onChange={(next) => toggle.mutate(next)}
+              label={`${plugin.id}${
                 notRunning ? ` (${plugin.status}, not running)` : ""
               }`}
             />

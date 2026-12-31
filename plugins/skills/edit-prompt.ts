@@ -4,11 +4,11 @@ import { pathMentionResource } from "@bb/client-core";
 export function buildSkillEditThreadPrompt({
   id,
   name,
-  path,
+  filePath: path,
 }: {
   id: string;
   name: string;
-  path: string;
+  filePath: string;
 }): ComposerInsertPart[] {
   return [
     `Edit the bb skill ${JSON.stringify(name)} (ID ${id}) at `,

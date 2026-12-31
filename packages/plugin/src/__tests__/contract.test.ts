@@ -10,6 +10,8 @@ import {
   slot,
   state,
   Threads,
+  component,
+  reactHook,
 } from "../index.js";
 import { definePlugin as app } from "../app.js";
 import { definePlugin as host } from "../host.js";
@@ -29,7 +31,7 @@ describe("defineService", () => {
     "rejects the id %j",
     (id) => expect(() => defineService(id, { a: method() })).toThrow(/id/),
   );
-  it("gives a server service a version of its own", () => {
+  it("gives a service a version of its own", () => {
     const members = { now: method() };
     expect(defineService("clock", members).version).toBe("1.0");
     expect(defineService("clock", members, { version: "0.3" }).version).toBe(
@@ -39,9 +41,9 @@ describe("defineService", () => {
       expect(() => defineService("clock", members, { version })).toThrow(
         "Use two numbers",
       );
-    expect(() =>
-      defineService("clock", members, { on: "host", version: "1.0" } as never),
-    ).toThrow("Only a service that runs on the server has one");
+    expect(
+      defineService("clock/machine", members, { on: "host", version: "2.1" }),
+    ).toMatchObject({ on: "host", version: "2.1" });
   });
 
   it("accepts the ids that official plugins already have", () => {
@@ -52,6 +54,10 @@ describe("defineService", () => {
   it.each([
     ["a slot on the server", { a: slot() }, "server", /on: "app"/],
     ["a method in the app", { a: method() }, "app", /cannot run in the app/],
+    ["a component on the server", { A: component() }, "server", /on: "app"/],
+    ["a hook on a machine", { useA: reactHook() }, "host", /on: "app"/],
+    ["a component without a capital", { a: component() }, "app", /capital/],
+    ["a hook without use", { task: reactHook() }, "app", /starts with "use"/],
     [
       "a state on a machine",
       { a: state({ output: z.string() }) },
@@ -124,4 +130,10 @@ describe("definePlugin", () => {
 it("keeps local members off the wire", () => {
   const service = defineService("tasks", { format: local<() => string>() });
   expect(service.members.format).toEqual({ kind: "local" });
+});
+
+it("needs a title for a part that other plugins can replace", () => {
+  expect(() => slot({ replaceable: { title: " " } })).toThrow(
+    "A replaceable slot needs a title to show in Settings",
+  );
 });

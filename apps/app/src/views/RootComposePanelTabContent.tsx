@@ -27,6 +27,7 @@ import {
   PluginPanelTabContent,
   type PluginPanelActionEntry,
 } from "@/components/plugin/PluginPanelActions";
+import type { PluginTabContext } from "@/components/plugin/PluginTabs";
 import {
   createFileOpenerOriginalTab,
   parseFileOpenerParams,
@@ -67,6 +68,7 @@ interface RootComposePanelTabContentProps {
   pane: SecondaryPanelPaneRenderContext;
   primaryHostId: string | null;
   pluginActions: readonly PluginPanelActionEntry[];
+  pluginTabContext: PluginTabContext;
   projectSources: SidebarProject["sources"];
   projects: readonly SidebarProject[] | undefined;
   rootPanelEnvironmentId: string | null;
@@ -140,6 +142,7 @@ export function RootComposePanelTabContent({
   pane,
   primaryHostId,
   pluginActions,
+  pluginTabContext,
   projectSources,
   projects,
   rootPanelEnvironmentId,
@@ -244,15 +247,7 @@ export function RootComposePanelTabContent({
       const fileOpenerFile = parseFileOpenerParams(tab.paramsJson);
       const originalTab = createFileOpenerOriginalTab(tab);
       if (originalTab === null) {
-        return (
-          <PluginPanelTabContent
-            tab={tab}
-            context={{
-              kind: "new-thread",
-              projectId: isProjectless ? null : currentProjectId,
-            }}
-          />
-        );
+        return <PluginPanelTabContent tab={tab} context={pluginTabContext} />;
       }
       return (
         <RootComposeFilePreviewTabContent

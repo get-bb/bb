@@ -1,26 +1,33 @@
-import { join } from "node:path";
-import type { ConversationId } from "@earendil-works/pi-durable";
+import { BrowserAutomation } from "bb-plugin-browser-automation/contract";
+import { browserTool, delegationTools } from "./src/agent-actions.js";
+import { createAgentRuntime } from "./src/agent-runtime.js";
+import { HarnessAgents } from "./contract.js";
+import { agentBridge, type ActiveAgent } from "./src/agent-bridge.js";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
+  type Client,
   Agents,
   Environments,
   Hosts,
+  People,
   Providers,
   Storage,
   Threads,
+  AiServices,
+  Skills,
 } from "@get-bb/plugin";
-import { AiServices, Plugins, Sdk, Skills } from "@get-bb/plugin/experimental";
+import { AgentSkills, Sdk } from "@get-bb/plugin/bb-only";
 import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";
-import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
+import { type PiBridge } from "./src/bridge.js";
 import {
   EXPERIMENT_KEY,
   PROVIDER_ID,
   providerDeclaration,
   SDK_SKILL,
 } from "./src/declaration.js";
-import { largeWindowOverrides } from "./src/compact-at.js";
-import { CACHE_RETENTION } from "./src/cache-lifetimes.js";
 import {
   createIdleCompaction,
   IDLE_AFTER_MS,
@@ -29,6 +36,9 @@ import {
   type Rest,
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
+import { PoolRoute } from "bb-plugin-account-pool/contract";
+import { UsageSources } from "bb-plugin-bb--provider-usage/contract";
+import { createGoogleUsage } from "./src/google-usage.js";
 import { followCatalog, liveCatalog } from "./src/remote-catalog.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
@@ -36,52 +46,51 @@ import { SIGN_INS_TAG, SignInsService } from "./src/sign-ins/contract.js";
 import { createSignIns, signInsService } from "./src/sign-ins/service.js";
 import { systemPromptFor } from "./src/system-prompt.js";
 import { createBbTool } from "./src/bb-tool.js";
-import {
-  createServerHarness,
-  testSeam,
-  type ServerHarness,
-} from "./src/harness.js";
+import { testSeam } from "./src/harness.js";
 import { MachineHost } from "./src/machine-contract.js";
 import { createMachineTools, createStopLedger } from "./src/machine-tools.js";
 import { createMachines } from "./src/machines.js";
 import {
   codeModeSettings,
-  createCodeMode,
-  createScriptLedger,
+  createScriptWorkers,
   SCRIPT_PRESENTER,
   SCRIPT_TOOL_NAME,
-  SCRIPT_WORKERS,
   toCodeMode,
 } from "./src/code-mode.js";
-import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
-import { createJobTools } from "./src/job-tools.js";
-import { createScriptJobs } from "./src/script-jobs.js";
-import { createScriptOutputs } from "./src/script-outputs.js";
-import { createScriptSpool } from "./src/script-spool.js";
-import { createPluginTools } from "./src/plugin-tools.js";
-import { createPromptSections } from "./src/prompt-sections.js";
+import {
+  createScriptRuntime,
+  type ScriptMachineBindings,
+} from "./src/script-runtime.js";
+import {
+  createPictureShrinker,
+  pictureWorkerUrl,
+} from "./src/picture-shrinker.js";
+import { pictureSight } from "./src/read-pictures.js";
 import { createShownPictures } from "./src/shown-pictures.js";
 import { createSkillTool } from "./src/skill-tool.js";
-import { waitTool, type AgentTool } from "./src/tools.js";
+import { asAgentOf, waitTool, type AgentTool } from "./src/tools.js";
 import { createWebSearchTool } from "./src/web-search.js";
-
-const SCRIPT_JOBS_DIRECTORY = "script-jobs";
-const SCRIPT_OUTPUTS_DIRECTORY = "script-outputs";
 
 const inject = [
   Agents,
   Environments,
   Hosts,
   MachineHost,
-  Plugins,
+  People,
   Providers,
   Sdk,
   Skills,
   Storage,
   Threads,
 ] as const;
-const optional = [AiServices] as const;
-const provides = [SignInsService] as const;
+const optional = [
+  BrowserAutomation,
+  AgentSkills,
+  AiServices,
+  PoolRoute,
+  UsageSources,
+] as const;
+const provides = [SignInsService, HarnessAgents] as const;
 const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
 
 export default definePlugin({
@@ -101,13 +110,20 @@ function apply(
     typeof settings
   >,
 ): void {
-  ctx.on("agents/configure", (context) => ({
-    tools: [],
-    skills: context.provider.id === PROVIDER_ID ? [SDK_SKILL] : [],
-  }));
+  const toolMode = () => toCodeMode(ctx.settings.toolMode);
   const directory = ctx.storage.directory();
   const echo = createEchoModels();
-  const machines = createMachines(() => ctx.hosts.list());
+  const machines = createMachines(async () => {
+    const all = await ctx.hosts.list();
+    if ((await ctx.people.role("bb")) === "admin") return all;
+    const roles = await Promise.all(
+      all.map(({ id }) => ctx.people.role({ machine: id })),
+    );
+    return all.filter((_, index) => {
+      const role = roles[index];
+      return role === "editor" || role === "admin";
+    });
+  });
   const log = (message: string, detail?: unknown): void => {
     ctx.log.warn(
       detail === undefined
@@ -121,7 +137,7 @@ function apply(
     directory,
     agentName: "bb",
     log,
-    accountPool: accountPoolFrom(ctx.plugins),
+    accountPool: accountPoolFrom(ctx),
   });
   const provided = ctx.provide(SignInsService, signInsService(signIns));
   signIns.store.onChange(() => provided.refreshTags([SIGN_INS_TAG]));
@@ -133,6 +149,15 @@ function apply(
   });
   ctx.inject([AiServices], ({ aiServices }) => {
     aiServices.register(aiServiceDeclaration(agentModels));
+  });
+  const googleUsage = createGoogleUsage({
+    store: signIns.store,
+    credentialOfAccount: agentModels.credentialOfAccount,
+    fetch: (url, init) => (testSeam().fetch ?? fetch)(url, init),
+  });
+  ctx.inject([UsageSources], (child) => {
+    child.on("bb--provider-usage/list", googleUsage.list);
+    child.on("bb--provider-usage/read", googleUsage.read);
   });
   const stops = createStopLedger();
   const readIdleTokens = async (): Promise<number> =>
@@ -155,146 +180,98 @@ function apply(
       ? "busy"
       : "resting";
   };
-  const scripts = createScriptLedger();
-  const nested = createNestedCalls();
-  const jobs = createScriptJobs({
-    spool: createScriptSpool(join(directory, SCRIPT_JOBS_DIRECTORY)),
-    harness: async (conversationId) => {
-      for (const harness of harnesses) {
-        if ((await harness.threadOf(conversationId)) !== undefined) {
-          return harness.current();
-        }
-      }
-      throw new Error(
-        `Conversation ${conversationId} is in no storage of this server`,
-      );
-    },
-    stopRequested: (conversationId) => stops.requested(conversationId),
-    stopLeftover: (memos) => machineTools.stopLeftover(memos),
-    log,
-    notices: {
-      deliver: async (conversationId, key, text) => {
-        const threadId = await threadOf(conversationId);
-        if (threadId === undefined) {
-          return;
-        }
-        let failure: unknown = new Error(`No bridge holds thread ${threadId}`);
-        for (const bridge of bridges) {
-          try {
-            await bridge.notice(threadId, key, text);
-            return;
-          } catch (error) {
-            failure = error;
-          }
-        }
-        throw failure;
-      },
-      busy: async (conversationId) => {
-        const threadId = await threadOf(conversationId);
-        return (
-          threadId !== undefined &&
-          [...bridges].some((bridge) => bridge.working(threadId))
-        );
-      },
-    },
-    views: {
-      show: async (conversationId, view, opening) => {
-        const threadId = await threadOf(conversationId);
-        if (threadId === undefined) {
-          return;
-        }
-        let failure: unknown = new Error(`No bridge holds thread ${threadId}`);
-        for (const bridge of bridges) {
-          try {
-            await bridge.showJob(threadId, view, opening);
-            return;
-          } catch (error) {
-            failure = error;
-          }
-        }
-        throw failure;
-      },
-    },
-  });
-  const outputs = createScriptOutputs({
-    directory: join(directory, SCRIPT_OUTPUTS_DIRECTORY),
-  });
-  let scriptWorkers = SCRIPT_WORKERS;
-  const codeMode = createCodeMode({
-    hooks: nested.hooks,
-    scripts,
-    jobs,
-    outputs,
-    maxWorkers: () => scriptWorkers,
-  });
-  const attachments = createAttachments({
-    threadOf: (conversationId) => threadOf(conversationId),
-    models: () => agentModels.models,
-  });
-  const machineTools = createMachineTools({
-    attachments,
-    client: ctx.bbHarnessMachine,
-    machines,
+  const workers = createScriptWorkers(() => ctx.settings.scriptWorkers);
+  const held = async (threadId: string) =>
+    (await ctx.threads.get(threadId)).archivedAt !== null;
+  const scripts = createScriptRuntime({
+    directory,
+    backgroundJobs: true,
+    workers,
     stops,
-    threadOf: (conversationId) => threadOf(conversationId),
-    projectOf: async (threadId) => (await ctx.threads.get(threadId)).projectId,
-    made: {
-      machines: (threadId) =>
-        ctx.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
-      environments: (threadId) =>
-        ctx.environments.list({
-          heldBy: `thread:${threadId}`,
-          limit: 100,
-        }),
-      machineName: async (hostId) =>
-        (await ctx.hosts.get(hostId).catch(() => null))?.name ?? hostId,
-    },
-    log: (message, detail) => {
-      log(message, detail);
-    },
-    waits: testSeam,
-    callerEnded: (callId) => {
-      const parent = parentCallIdOf(callId);
-      return parent !== undefined && scripts.hasEnded(parent);
-    },
-    scriptStopped: (callId) => {
-      const parent = parentCallIdOf(callId);
-      return parent === undefined ? undefined : jobs.stopRequested(parent);
-    },
-    scriptDeadline: (callId) => {
-      const parent = parentCallIdOf(callId);
-      const life = parent === undefined ? undefined : jobs.lifetimeOf(parent);
-      return life?.limit === "job" ? life.deadline : undefined;
-    },
+    stopLeftover: (memos) => machineTools.stopLeftover(memos),
+    held,
+    log,
   });
-  const harnesses = new Set<ServerHarness>();
-  const threadOf = async (
-    conversationId: ConversationId,
-  ): Promise<string | undefined> => {
-    for (const harness of harnesses) {
-      const threadId = await harness.threadOf(conversationId);
-      if (threadId !== undefined) {
-        return threadId;
-      }
-    }
-    return undefined;
-  };
+  const { threadOf } = scripts;
+  const pictureShrinker = createPictureShrinker(
+    pictureWorkerUrl(dirname(fileURLToPath(import.meta.url))),
+  );
+  const attachments = createAttachments({
+    threadOf,
+    sight: (model) => pictureSight(agentModels.models, model),
+    shrink: (bytes, limits) => pictureShrinker.shrink(bytes, limits),
+  });
+  function machineSet(
+    bindings: Pick<
+      Parameters<typeof createMachineTools>[0],
+      "attachments" | "stops" | "threadOf"
+    > &
+      ScriptMachineBindings,
+  ) {
+    return createMachineTools({
+      ...bindings,
+      client: ctx.bbHarnessMachine,
+      machines,
+      projectOf: async (threadId) =>
+        (await ctx.threads.get(threadId)).projectId,
+      made: {
+        machines: (threadId) =>
+          ctx.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
+        environments: (threadId) =>
+          ctx.environments.list({
+            heldBy: `thread:${threadId}`,
+            limit: 100,
+          }),
+        machineName: async (hostId) =>
+          (await ctx.hosts.get(hostId).catch(() => null))?.name ?? hostId,
+      },
+      log: (message, detail) => {
+        log(message, detail);
+      },
+      waits: testSeam,
+    });
+  }
+  const machineTools = machineSet({
+    attachments,
+    stops,
+    threadOf,
+    ...scripts.machine,
+  });
   const bbTool = createBbTool({
     sdk: () => ctx.sdk,
     threadOf,
     providerId: PROVIDER_ID,
   });
-  const skillTool = createSkillTool({
-    skills: () => ctx.skills,
-    projectOf: async (conversationId) => {
-      const threadId = await threadOf(conversationId);
-      return threadId === undefined
-        ? undefined
-        : (await ctx.threads.get(threadId)).projectId;
-    },
-    machines,
-    client: ctx.bbHarnessMachine,
+  let agentsGetSkills = false;
+  ctx.inject([AgentSkills], () => {
+    agentsGetSkills = true;
+    return () => {
+      agentsGetSkills = false;
+    };
   });
+  let browser: Client<typeof BrowserAutomation> | undefined;
+  ctx.inject([BrowserAutomation], ({ browserAutomation }) => {
+    browser = browserAutomation;
+    return () => {
+      browser = undefined;
+    };
+  });
+  const skillFor = (
+    threadOf: Parameters<typeof createSkillTool>[0]["threadOf"],
+  ) =>
+    createSkillTool({
+      enabled: () => agentsGetSkills,
+      skills: () => ctx.skills,
+      threadOf,
+      projectOf: async (conversationId) => {
+        const threadId = await threadOf(conversationId);
+        return threadId === undefined
+          ? undefined
+          : (await ctx.threads.get(threadId)).projectId;
+      },
+      machines,
+      client: ctx.bbHarnessMachine,
+    });
   const webSearch = createWebSearchTool({
     signIn: (providerId, signal) =>
       agentModels.credentialFor(providerId, signal),
@@ -304,11 +281,13 @@ function apply(
     waitTool,
     webSearch,
     ...machineTools.tools,
-    ...createJobTools(jobs),
-    outputs.tool,
+    ...scripts.tools,
     bbTool,
-    skillTool,
-  ];
+    skillFor(threadOf),
+  ].map((entry) => ({
+    ...entry,
+    tool: asAgentOf(threadOf, ctx.people.actAs, entry.tool),
+  }));
   const shownPictures = createShownPictures({
     write: (conversationId, picture) =>
       attachments.write(conversationId, picture),
@@ -321,6 +300,58 @@ function apply(
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
+  const agents = new Map<string, ActiveAgent>();
+  ctx.on("agents/configure", (context) => {
+    const id = context.provider.id;
+    const shared = id === PROVIDER_ID || agents.get(id)?.usesHarnessTools;
+    return { tools: [], skills: shared ? [SDK_SKILL] : [] };
+  });
+  ctx.provide(HarnessAgents, (caller) => ({
+    async runProgram(threadId, program) {
+      const agent = await agents.get(caller.plugin)?.ready;
+      caller.signal.throwIfAborted();
+      if (!agent) throw new Error("No mounted agent for this plugin.");
+      return agent.runProgram(threadId, program);
+    },
+    createBridge(host, profile) {
+      const providerId = caller.plugin;
+      const signal = AbortSignal.any([caller.signal, ctx.signal]);
+      return agentBridge({
+        providerId,
+        signal,
+        directory,
+        models: agentModels,
+        host,
+        profile,
+        actAs: ctx.people.actAs,
+        shrink: (bytes, limits) => pictureShrinker.shrink(bytes, limits),
+        search: webSearch,
+        sdk: () => ctx.sdk,
+        workers,
+        toolMode,
+        held,
+        resources(bindings) {
+          return {
+            machines: machineSet(bindings),
+            skills: skillFor(bindings.threadOf),
+            browser: browserTool(() => browser, machines),
+            subagents: delegationTools(ctx.threads),
+          };
+        },
+        log,
+        pickers,
+        active: agents,
+        async check(threadId) {
+          const thread = await ctx.threads.get(threadId);
+          if (thread.providerId !== providerId || thread.archivedAt !== null)
+            throw new Error("Not an active thread of this provider");
+          await ctx.people.actAs({ thread: threadId }, () =>
+            ctx.people.requireOwner(),
+          );
+        },
+      });
+    },
+  }));
   const refreshModels = () => {
     for (const refresh of pickers) {
       refresh();
@@ -342,6 +373,8 @@ function apply(
     });
   }
   ctx.on("threads/deleted", async ({ thread }) => {
+    const agent = agents.get(thread.providerId);
+    if (agent) await (await agent.ready)?.threadDeleted(thread.id);
     if (thread.providerId !== providerDeclaration.id) {
       return;
     }
@@ -352,6 +385,12 @@ function apply(
         }),
       ),
     );
+  });
+  ctx.on("threads/unarchived", async ({ thread }) => {
+    const agent = agents.get(thread.providerId);
+    if (agent) await (await agent.ready)?.unarchived(thread.id);
+    if (thread.providerId === providerDeclaration.id)
+      await scripts.unarchived(thread.id);
   });
   const registered = ctx.providers.register({
     ...providerDeclaration,
@@ -374,103 +413,36 @@ function apply(
         ...toolsExtension,
         hooks: [...toolsExtension.hooks, ...idle.hooks],
       };
-      const promptSections = createPromptSections({
-        harness: () => server.current(),
-        resolveModel: (ref) =>
-          agentModels.models.getModel(ref.provider, ref.modelId),
-        install: (extension) => {
-          server.install(extension);
-        },
-      });
-      const server = createServerHarness({
+      const { server, bridge } = createAgentRuntime({
         directory,
-        extensions: [
-          ownTools,
-          ...codeMode.extensions,
-          promptSections.coreExtension,
-        ],
-        resolveModels: () => agentModels.models,
-        compaction: {
-          modelOverrides: largeWindowOverrides(() => agentModels.models),
-          ...(testSeam().keepRecentTokens === undefined
-            ? {}
-            : { keepRecentTokens: testSeam().keepRecentTokens }),
-        },
-        stream: { cacheRetention: CACHE_RETENTION },
-        onReport: reportProblem(log),
-        onReopenedLate: () => {
-          void bridge.reconcileAfterLateReopen().catch((error: unknown) => {
-            log(
-              "leftover work was not stopped after the storage came back",
-              error,
-            );
-          });
-        },
-        log,
-      });
-      harnesses.add(server);
-      attachments.use(host);
-      const bridge: PiBridge = createPiBridge({
-        harness: server,
         host,
+        models: agentModels,
+        attachments,
         log,
-        presenters: new Map([
-          ...tools.map((entry) => [entry.tool.name, entry.presenter] as const),
-          [SCRIPT_TOOL_NAME, SCRIPT_PRESENTER],
-        ]),
-        stops,
-        stopLeftover: machineTools.stopLeftover,
-        agent: {
-          settingsFor: (options, current) =>
-            agentModels.settingsFor(options, current),
-          contextWindowOf: agentModels.contextWindowOf,
-          sessionOptionsFor: (model) => agentModels.accountOptionsFor(model),
-        },
-        nested,
-        idle,
-        jobs,
-        outputs,
-        messageFor: attachments.messageFor,
-        pluginTools: createPluginTools({
-          callTool: (request) => host.callTool(request),
-          threadOf: (conversationId) => server.threadOf(conversationId),
-          install: (extension) => {
-            server.install(extension);
-          },
-          ownToolNames: new Set([
-            ...tools.map((entry) => entry.tool.name),
-            SCRIPT_TOOL_NAME,
+        signal: ctx.signal,
+        extensions: [ownTools],
+        scripts,
+        keepRecentTokens: testSeam().keepRecentTokens,
+        pluginCall: (request) => host.callTool(request),
+        bridge: {
+          presenters: new Map([
+            ...tools.map(
+              (entry) => [entry.tool.name, entry.presenter] as const,
+            ),
+            [SCRIPT_TOOL_NAME, SCRIPT_PRESENTER],
           ]),
-          log,
-        }),
-        restorePrompt: (harness, conversationId) =>
-          promptSections.restore(harness, conversationId),
-        agentChange: async ({
-          conversation,
-          model,
-          pluginToolExtensions,
-          instructions,
-        }) => {
-          const mode = toCodeMode(ctx.settings.toolMode);
-          scriptWorkers = ctx.settings.scriptWorkers;
+          stops,
+          stopLeftover: machineTools.stopLeftover,
+          idle,
+        },
+        async prepare({ pluginToolExtensions, instructions }) {
+          const mode = toolMode();
           const toolExtensions = [ownTools, ...pluginToolExtensions];
-          const codeChange = codeMode.agentChange(mode, toolExtensions);
-          const prompt = await promptSections.prepareTurn({
-            conversation,
-            model,
-            mode,
-            core: systemPromptFor(mode, { webSearch: true }),
-            more: instructions,
-            toolExtensions,
-          });
-          const baseExtensions = Array.isArray(codeChange.extensions)
-            ? codeChange.extensions
-            : [];
           return {
-            ...codeChange,
-            extensions: [...baseExtensions, ...prompt.extensions],
-            instructions: null,
-            environmentUpdate: prompt.environmentUpdate,
+            mode,
+            toolExtensions,
+            more: instructions,
+            core: systemPromptFor(mode, { webSearch: true }),
           };
         },
       });
@@ -483,7 +455,6 @@ function apply(
         dispose: async () => {
           pickers.delete(refreshPickers);
           bridges.delete(bridge);
-          harnesses.delete(server);
           await bridge.dispose?.();
         },
       };
@@ -493,7 +464,7 @@ function apply(
     machineTools.dispose();
     signIns.dispose();
     registered.dispose();
-    jobs.dispose();
-    void codeMode.close().catch(() => undefined);
+    void scripts.close().catch(() => undefined);
+    void pictureShrinker.close().catch(() => undefined);
   });
 }

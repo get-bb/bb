@@ -1,8 +1,8 @@
 # Exclusive slots
 
-The composer, thread list, sidebar navigation, diff renderer, source code
-renderer, thread header title and thread outline each show one plugin. File
-openers (per extension), code fence renderers (per language) and message
+The composer, thread list, sidebar navigation, terminal, diff renderer,
+source code renderer, thread header title and thread outline each show one
+plugin. File openers (per extension), code fence renderers (per language) and message
 directives (per name) show one plugin per key. Which one wins is a user setting, stored as a
 synced UI preference whose value is `<pluginId>/<registrationId>`,
 `__automatic__` or `__builtin__` (bb's own view, where bb has one):
@@ -14,12 +14,18 @@ synced UI preference whose value is `<pluginId>/<registrationId>`,
 | `experimental_sidebarNavigation`  | `sidebar.navigationProvider`                  |
 | `experimental_diffRenderer`       | `diff.provider`                               |
 | `experimental_sourceCodeRenderer` | `sourceCode.provider`                         |
+| `experimental_terminalRenderer`   | `terminal.provider`                           |
 | `experimental_threadHeaderTitle`  | `threadHeader.titleProvider`                  |
 | `experimental_threadRailOutline`  | `threadRail.outlineProvider`                  |
 | `fileOpener`                      | `fileOpener.byExtension` (`{ ext: pick }`)    |
 | `fileOpener` (file names)         | `fileOpener.byFilename` (`{ name: pick }`)    |
 | `experimental_codeFenceRenderer`  | `codeFence.byLanguage` (`{ language: pick }`) |
 | `messageDirective`                | `messageDirective.byName` (`{ name: pick }`)  |
+| a plugin's replaceable slot       | `pluginPart.byName` (`{ part: pick }`)        |
+
+A plugin on `@get-bb/plugin` declares its own exclusive slot with
+`slot({ replaceable: { title } })`. Its part is named `<pluginId>:<slot>`, such as
+`tasks:view_header`, and `__builtin__` means the owner's own part.
 
 The user's pick wins while that plugin is installed and enabled. Otherwise
 Automatic picks the first plugin the user installed (by plugin id), then
@@ -27,7 +33,8 @@ bb's own (bundled or from bb's official marketplace), then bb's built-in view; a
 Automatic. bb's own plugins go through the same rule. While plugins are still
 loading, a surface waits for its picked plugin instead of drawing another one.
 A crashing composer or thread list is replaced by the bundled one, with a
-Reload in the toast; the pick does not change.
+Reload in the toast; the pick does not change. A crashing terminal is replaced by
+the bundled one too.
 
 A message directive claimed by more than one plugin has no automatic winner:
 it shows a plugin picker in the message, with the directive text, until the

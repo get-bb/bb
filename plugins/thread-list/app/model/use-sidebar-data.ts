@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo } from "react";
 import { useAtomValue } from "jotai";
 import {
-  sidebarThreadLifecyclesAtom,
+  sidebarShowArchivedAtom,
   sidebarOrganizationModeAtom,
   sidebarGroupThreadsByEnvironmentAtom,
   sidebarGroupByReadStatusAtom,
@@ -9,12 +9,12 @@ import {
   sidebarSortDirectionAtom,
 } from "../preferences/atoms.js";
 import { usePreferencesReady } from "../preferences/PreferencesSync.js";
-import { useSidebarThreads } from "@get-bb/plugin/experimental-ui";
-import type {
-  SidebarProject as PluginSidebarProject,
-  SidebarSection,
-  SidebarThread as PluginSidebarThread,
-  SidebarThreadsState,
+import { ThreadsView } from "@get-bb/plugin";
+import {
+  type SidebarProject as PluginSidebarProject,
+  type SidebarSection,
+  type SidebarThread as PluginSidebarThread,
+  type SidebarThreadsState,
 } from "@get-bb/plugin/ui";
 import type { SidebarThread } from "./sidebar-thread.js";
 
@@ -172,7 +172,7 @@ let sidebarDataCache: SidebarDataCacheEntry | null = null;
 
 export function getSidebarData(state: SidebarThreadsState): SidebarData {
   const cached = sidebarDataCache;
-  const hosts = state.experimental_hosts ?? EMPTY_HOSTS;
+  const hosts = state.hosts ?? EMPTY_HOSTS;
   if (
     cached !== null &&
     cached.status === state.status &&
@@ -217,35 +217,45 @@ export function useSidebarProjectName(
   return projectId === null ? undefined : projectNamesById.get(projectId);
 }
 
-export function useSidebarData() {
-  const lifecycles = useAtomValue(sidebarThreadLifecyclesAtom);
-  const preferencesReady = usePreferencesReady();
+function usePaginatesActiveThreads(): boolean {
   const mode = useAtomValue(sidebarOrganizationModeAtom);
   const groupEnvironments = useAtomValue(sidebarGroupThreadsByEnvironmentAtom);
   const groupUnread = useAtomValue(sidebarGroupByReadStatusAtom);
   const sort = useAtomValue(sidebarChronologicalSortAtom);
   const direction = useAtomValue(sidebarSortDirectionAtom);
-  const paginate =
+  return (
     mode === "chronological" &&
     (sort === "updated" || sort === "none") &&
     direction !== "ascending" &&
     !groupEnvironments &&
-    !groupUnread &&
-    lifecycles.length === 1 &&
-    lifecycles[0] === "active";
-  const state = useSidebarThreads({
-    experimental_lifecycles: lifecycles,
-    experimental_enabled: preferencesReady,
-    experimental_paginateActive: paginate,
+    !groupUnread
+  );
+}
+
+export function useSidebarData() {
+  const preferencesReady = usePreferencesReady();
+  const paginateActive = usePaginatesActiveThreads();
+  const state = ThreadsView.useSidebar({
+    enabled: preferencesReady,
+    paginateActive,
   });
   return useMemo(
-    () => ({
-      ...getSidebarData(state),
-      archived: state.experimental_archived,
-      page: state.experimental_page,
-    }),
+    () => ({ ...getSidebarData(state), page: state.page }),
     [state],
   );
+}
+
+const ARCHIVED_LIFECYCLE = ["archived"] as const;
+
+export function useSidebarArchivedThreads(): SidebarThreadsState {
+  const open = useAtomValue(sidebarShowArchivedAtom);
+  const preferencesReady = usePreferencesReady();
+  const paginateActive = usePaginatesActiveThreads();
+  return ThreadsView.useSidebar({
+    lifecycles: ARCHIVED_LIFECYCLE,
+    enabled: open && preferencesReady,
+    paginateActive,
+  });
 }
 
 export function useSidebarMachineHosts(

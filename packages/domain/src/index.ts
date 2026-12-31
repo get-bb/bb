@@ -31,6 +31,7 @@ export * from "./pending-interactions.js";
 export * from "./legacy-thread-events.js";
 export * from "./plugin-icon.js";
 export * from "./plugin-metadata.js";
+export * from "./required-plugins.js";
 export * from "./plugin-catalog-category.js";
 export * from "./plugin-marketplace-entry.js";
 export * from "./plugin-id.js";
@@ -86,3 +87,4 @@ export * from "./mobile-app.js";
 export * from "./environment-removal.js";
 
 export const ARCHIVE_UNDO_GRACE_MS = 30_000;
+export * from "./people.js";

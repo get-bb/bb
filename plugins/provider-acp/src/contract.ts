@@ -1,9 +1,9 @@
 import { defineService, method } from "@get-bb/plugin";
 import {
-  experimental_nativeRootsResolveInputSchema,
-  experimental_nativeRootsResolveOutputSchema,
-} from "@get-bb/plugin-sdk/host";
-import { experimental_acpAgentProbeSchema } from "@get-bb/plugin-sdk/provider-bridge/acp";
+  nativeRootsResolveInputSchema,
+  nativeRootsResolveOutputSchema,
+} from "@get-bb/plugin/host";
+import { acpAgentProbeSchema } from "@get-bb/plugin/provider-bridge/acp";
 import { z } from "zod";
 
 export const AcpMachine = defineService(
@@ -17,11 +17,11 @@ export const AcpMachine = defineService(
           env: z.record(z.string(), z.string()),
         })
         .strict(),
-      output: experimental_acpAgentProbeSchema,
+      output: acpAgentProbeSchema,
     }),
     resolveNativeRoots: method({
-      input: experimental_nativeRootsResolveInputSchema,
-      output: experimental_nativeRootsResolveOutputSchema,
+      input: nativeRootsResolveInputSchema,
+      output: nativeRootsResolveOutputSchema,
       alias: "resolveNativeRoots",
     }),
   },

@@ -1,5 +1,4 @@
-import { Storage } from "@get-bb/plugin";
-import { PromptHistory } from "@get-bb/plugin/experimental";
+import { Storage, PromptHistory } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import { GitHubStar, type ClaimOutcome } from "./contract.js";
 

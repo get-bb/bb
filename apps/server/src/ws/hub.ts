@@ -5,6 +5,7 @@ import {
 import { Buffer } from "node:buffer";
 import {
   realtimeSubscriptionTargetKey as subscriptionKey,
+  type AccessRole,
   type RealtimeSubscriptionTarget,
   type ChangedMessage,
   type EnvironmentChangeKind,
@@ -25,6 +26,7 @@ import type {
   HostDaemonSessionCloseReason,
 } from "@bb/host-daemon-contract";
 import {
+  ACCESS_CHANGED_CLOSE_CODE,
   pluginSignalSchema,
   serverMessageSchema,
   terminalServerMessageSchema,
@@ -61,6 +63,22 @@ interface TerminalSocketSendQueue {
   bytes: number;
   payloads: string[];
   timeout: ReturnType<typeof setTimeout> | null;
+}
+
+/** Whose window a socket is, and what may be sent to it. */
+export interface ClientViewer {
+  userId: string;
+  /** False for the owner, who gets everything. */
+  limited: boolean;
+  has(
+    role: AccessRole,
+    on: "thread" | "project" | "environment" | "host",
+    id: string,
+  ): boolean;
+  sees(
+    entity: "thread" | "project" | "environment" | "host" | "plugin",
+    id: string,
+  ): boolean;
 }
 
 export type ServerChangedMessage =
@@ -187,6 +205,30 @@ function encodeTerminalServerMessage(message: TerminalServerMessage): string {
   );
 }
 
+function subjectOf(
+  message: ServerChangedMessage,
+): Parameters<ClientViewer["sees"]> | null {
+  switch (message.entity) {
+    case "system":
+      return null;
+    case "plugin":
+      return ["plugin", message.pluginId];
+    default:
+      return [message.entity, message.id];
+  }
+}
+
+function subjectOfTarget(
+  target: RealtimeSubscriptionTarget,
+): Parameters<ClientViewer["sees"]> | null {
+  if ("threadId" in target) return ["thread", target.threadId];
+  if ("projectId" in target) return ["project", target.projectId];
+  if ("environmentId" in target) return ["environment", target.environmentId];
+  if ("hostId" in target) return ["host", target.hostId];
+  if ("pluginId" in target) return ["plugin", target.pluginId];
+  return null;
+}
+
 type SessionTimers = Map<string, ReturnType<typeof setTimeout>>;
 
 function cancelTimer(timers: SessionTimers, sessionId: string): void {
@@ -284,6 +326,8 @@ export class NotificationHub implements DbNotifier {
   >();
   private readonly clientSocketsByKey = new Map<string, Set<HubSocket>>();
   private readonly hiddenClients = new Set<HubSocket>();
+  private readonly viewersBySocket = new Map<HubSocket, ClientViewer>();
+  private presenceListener: (() => void) | null = null;
   private readonly timelineTagsBySocket = new Map<
     HubSocket,
     Map<string, string | null>
@@ -351,10 +395,14 @@ export class NotificationHub implements DbNotifier {
     string,
     PendingThreadListEventsAppended
   >();
-  private clientChangeNotificationsStopped = false;
+  private shuttingDown = false;
 
-  stopClientChangeNotifications(): void {
-    this.clientChangeNotificationsStopped = true;
+  isShuttingDown(): boolean {
+    return this.shuttingDown;
+  }
+
+  beginShutdown(): void {
+    this.shuttingDown = true;
   }
 
   notifyPluginChanged(pluginId: string, tags: readonly string[] | null): void {
@@ -370,10 +418,67 @@ export class NotificationHub implements DbNotifier {
     return this.clientKeysBySocket.size > 0;
   }
 
+  /** Says whose socket this is. A terminal's socket has no subscriptions. */
+  identify(socket: HubSocket, viewer: ClientViewer): void {
+    this.viewersBySocket.set(socket, viewer);
+    this.presenceListener?.();
+  }
+
+  forget(socket: HubSocket): void {
+    this.viewersBySocket.delete(socket);
+  }
+
   registerClient(socket: HubSocket): void {
     if (!this.clientKeysBySocket.has(socket)) {
       this.clientKeysBySocket.set(socket, new Map());
     }
+  }
+
+  private maySee(
+    socket: HubSocket,
+    subject: Parameters<ClientViewer["sees"]> | null,
+  ): boolean {
+    if (subject === null) return true;
+    return this.viewersBySocket.get(socket)?.sees(...subject) ?? true;
+  }
+
+  private belongsTo(socket: HubSocket, userId: string): boolean {
+    const viewer = this.viewersBySocket.get(socket);
+    return viewer === undefined || viewer.userId === userId;
+  }
+
+  /**
+   * Closes the windows and terminals of a person, so they connect again with
+   * the rights they have now. Without a person: of everyone but the owner.
+   */
+  closeWindows(filter: { userId: string } | { except: string }): void {
+    for (const [socket, viewer] of [...this.viewersBySocket]) {
+      const affected =
+        "userId" in filter
+          ? viewer.userId === filter.userId
+          : viewer.userId !== filter.except;
+      if (!affected) continue;
+      this.unregisterClient(socket);
+      try {
+        socket.close(ACCESS_CHANGED_CLOSE_CODE, "access changed");
+      } catch {}
+    }
+  }
+
+  /** Called each time somebody opens, shows, hides or leaves a thread. */
+  onPresence(listener: (() => void) | null): void {
+    this.presenceListener = listener;
+  }
+
+  listViewers(): { viewer: ClientViewer; threadIds: Set<string> }[] {
+    return [...this.viewersBySocket].flatMap(([socket, viewer]) => {
+      const targets = this.clientKeysBySocket.get(socket);
+      if (targets === undefined || this.hiddenClients.has(socket)) return [];
+      const threadIds = new Set<string>();
+      for (const target of targets.values())
+        if (target.kind === "thread-timeline") threadIds.add(target.threadId);
+      return [{ viewer, threadIds }];
+    });
   }
 
   setClientVisible(socket: HubSocket, visible: boolean): void {
@@ -381,6 +486,7 @@ export class NotificationHub implements DbNotifier {
     if (visible !== this.hiddenClients.has(socket)) {
       return;
     }
+    this.presenceListener?.();
     const targets = this.clientKeysBySocket.get(socket) ?? new Map();
     if (visible) {
       this.hiddenClients.delete(socket);
@@ -407,6 +513,7 @@ export class NotificationHub implements DbNotifier {
   }
 
   unregisterClient(socket: HubSocket): void {
+    if (this.viewersBySocket.delete(socket)) this.presenceListener?.();
     this.unregisterTerminalClientSocket(socket);
     const keys = this.clientKeysBySocket.get(socket);
     if (!keys) {
@@ -664,8 +771,10 @@ export class NotificationHub implements DbNotifier {
     timelineTag?: string | null,
   ): void {
     this.registerClient(socket);
+    if (!this.maySee(socket, subjectOfTarget(target))) return;
     const key = subscriptionKey(target);
     this.clientKeysBySocket.get(socket)?.set(key, target);
+    if (target.kind === "thread-timeline") this.presenceListener?.();
     if (target.kind === "thread-timeline" && timelineTag !== undefined) {
       const tags = this.timelineTagsBySocket.get(socket) ?? new Map();
       tags.set(key, timelineTag);
@@ -689,6 +798,7 @@ export class NotificationHub implements DbNotifier {
   unsubscribe(socket: HubSocket, target: RealtimeSubscriptionTarget): void {
     const key = subscriptionKey(target);
     this.clientKeysBySocket.get(socket)?.delete(key);
+    if (target.kind === "thread-timeline") this.presenceListener?.();
     this.timelineTagsBySocket.get(socket)?.delete(key);
 
     const sockets = this.clientSocketsByKey.get(key);
@@ -760,6 +870,7 @@ export class NotificationHub implements DbNotifier {
     this.notifyClientsByKeySet(
       subscribers.map(({ socket }) => socket),
       payload,
+      ["thread", signal.target.threadId],
     );
     return payload.length;
   }
@@ -1141,11 +1252,40 @@ export class NotificationHub implements DbNotifier {
     }
   }
 
+  /**
+   * Something about a thread that only one person sees, such as what they read.
+   * Plugins and other listeners of this server aren't told.
+   */
+  notifyPersonOfThread(
+    userId: string,
+    threadId: string,
+    changes: ThreadChangeKind[],
+  ): void {
+    this.notifyPerson(userId, {
+      type: "changed",
+      entity: "thread",
+      id: threadId,
+      changes,
+    });
+  }
+
+  notifyPerson(userId: string, message: ServerChangedMessage): void {
+    const payload = serializeServerMessage(message);
+    if (payload === null) return;
+    const sockets = new Set<HubSocket>();
+    for (const key of subscriptionKeysForMessage(message))
+      for (const socket of this.clientSocketsByKey.get(key) ?? [])
+        if (this.belongsTo(socket, userId)) sockets.add(socket);
+    this.notifyClientsByKeySet(sockets, payload, subjectOf(message));
+  }
+
   notifyThreadOpen(
     thread: { projectId: string; threadId: string },
     request: { split: ThreadOpenSplit; file: ThreadOpenFile | null },
+    userId: string,
   ): number {
-    return this.broadcastToAllClients(
+    return this.broadcastToPerson(
+      userId,
       JSON.stringify(
         threadOpenSignalSchema.parse({
           type: "thread-open",
@@ -1161,8 +1301,10 @@ export class NotificationHub implements DbNotifier {
   notifyThreadPaneAction(
     thread: { projectId: string; threadId: string },
     action: ThreadPaneAction,
+    userId: string,
   ): number {
-    return this.broadcastToAllClients(
+    return this.broadcastToPerson(
+      userId,
       JSON.stringify(
         threadPaneActionSignalSchema.parse({
           type: "thread-pane-action",
@@ -1174,12 +1316,21 @@ export class NotificationHub implements DbNotifier {
     );
   }
 
+  /** Without an audience, only people who may do everything get it. */
   notifyPluginSignal(
     pluginId: string,
     channel: string,
     payload: unknown,
+    audience?: (viewer: ClientViewer) => boolean,
   ): number {
-    return this.broadcastToAllClients(
+    return this.broadcast(
+      (socket) => {
+        const viewer = this.viewersBySocket.get(socket);
+        return (
+          viewer === undefined ||
+          (audience === undefined ? !viewer.limited : audience(viewer))
+        );
+      },
       JSON.stringify(
         pluginSignalSchema.parse({
           type: "plugin-signal",
@@ -1191,9 +1342,17 @@ export class NotificationHub implements DbNotifier {
     );
   }
 
-  private broadcastToAllClients(payload: string): number {
+  private broadcastToPerson(userId: string, payload: string): number {
+    return this.broadcast((socket) => this.belongsTo(socket, userId), payload);
+  }
+
+  private broadcast(
+    to: (socket: HubSocket) => boolean,
+    payload: string,
+  ): number {
     let delivered = 0;
     for (const socket of this.clientKeysBySocket.keys()) {
+      if (!to(socket)) continue;
       socket.send(payload, COMPRESSED_SEND);
       delivered += 1;
     }
@@ -1336,7 +1495,7 @@ export class NotificationHub implements DbNotifier {
       subscriptionKey({ kind: "thread-detail", threadId }),
     );
     if (detailSockets) {
-      this.notifyClientsByKeySet(detailSockets, payload);
+      this.notifyClientsByKeySet(detailSockets, payload, ["thread", threadId]);
     }
     this.notifyChangedMessageListeners(message);
     return payload;
@@ -1423,7 +1582,10 @@ export class NotificationHub implements DbNotifier {
     }
     const detailKey = subscriptionKey({ kind: "thread-detail", threadId });
     for (const socket of listSockets) {
-      if (this.clientKeysBySocket.get(socket)?.has(detailKey)) {
+      if (
+        this.clientKeysBySocket.get(socket)?.has(detailKey) ||
+        !this.maySee(socket, ["thread", threadId])
+      ) {
         continue;
       }
       socket.send(payload, COMPRESSED_SEND);
@@ -1431,7 +1593,7 @@ export class NotificationHub implements DbNotifier {
   }
 
   private notifyClients(message: ServerChangedMessage): void {
-    if (this.clientChangeNotificationsStopped) {
+    if (this.shuttingDown) {
       this.notifyChangedMessageListeners(message);
       return;
     }
@@ -1450,15 +1612,17 @@ export class NotificationHub implements DbNotifier {
     if (payload === null) {
       return;
     }
-    this.notifyClientsByKeySet(sockets, payload);
+    this.notifyClientsByKeySet(sockets, payload, subjectOf(message));
     this.notifyChangedMessageListeners(message);
   }
 
   private notifyClientsByKeySet(
     sockets: Iterable<HubSocket>,
     payload: string,
+    subject: Parameters<ClientViewer["sees"]> | null,
   ): void {
     for (const socket of sockets) {
+      if (!this.maySee(socket, subject)) continue;
       socket.send(payload, COMPRESSED_SEND);
     }
   }

@@ -15,6 +15,7 @@ import {
   listPendingInteractionsByThread,
   setPendingInteractionInterrupted,
   setPendingInteractionResolved,
+  setPendingInteractionResolvedBy,
   setPendingInteractionResolving,
   type CreatePendingInteractionInput,
   type PendingInteractionRow,
@@ -110,6 +111,8 @@ interface RegisterPendingInteractionArgs {
 }
 
 interface ResolvePendingInteractionArgs {
+  /** The person who answers; absent when nobody in particular does. */
+  answeredBy?: string | undefined;
   interactionId: string;
   resolution: PendingInteractionResolution;
   threadId: string;
@@ -141,7 +144,11 @@ export type PluginInteractionCancelReason =
   | "timeout";
 
 export type PluginInteractionResult =
-  | { outcome: "submitted"; value: JsonValue }
+  | {
+      outcome: "submitted";
+      value: JsonValue;
+      experimental_personId?: string;
+    }
   | { outcome: "cancelled"; reason: PluginInteractionCancelReason };
 
 type DescribePluginSubmission = NonNullable<
@@ -385,6 +392,7 @@ export class PendingInteractionLifecycle {
       threadTokens: args.threadTokens,
       providerRegistry: args.providerRegistry,
       pluginHostArtifacts: args.pluginHostArtifacts,
+      agentSkills: args.agentSkills,
       aiServices: args.aiServices,
       skillTreeRegistry: args.skillTreeRegistry,
       telemetry: args.telemetry,
@@ -669,7 +677,17 @@ export class PendingInteractionLifecycle {
     );
   }
 
+  private recordAnswer(
+    row: PendingInteractionRow,
+    userId: string | undefined,
+  ): PendingInteractionRow {
+    if (userId === undefined) return row;
+    setPendingInteractionResolvedBy(this.deps.db, { id: row.id, userId });
+    return { ...row, resolvedByUserId: userId };
+  }
+
   async respondToInteraction(args: {
+    answeredBy?: string | undefined;
     interactionId: string;
     threadId: string;
     value: JsonValue;
@@ -677,6 +695,7 @@ export class PendingInteractionLifecycle {
     const current = this.getThreadInteraction(args);
     if (isPluginExtensionPendingInteraction(current)) {
       return this.resolvePendingInteraction({
+        answeredBy: args.answeredBy,
         interactionId: args.interactionId,
         threadId: args.threadId,
         resolution: { kind: "request_answer", value: args.value },
@@ -686,6 +705,7 @@ export class PendingInteractionLifecycle {
   }
 
   async respondToPluginInteraction(args: {
+    answeredBy?: string | undefined;
     interactionId: string;
     threadId: string;
     value: JsonValue;
@@ -730,16 +750,22 @@ export class PendingInteractionLifecycle {
     });
     if (!updated)
       throw buildResolveConflictError(this.requireInteraction(current.id));
-    const interaction = toPendingInteraction(updated);
+    const interaction = toPendingInteraction(
+      this.recordAnswer(updated, args.answeredBy),
+    );
     this.settlePluginWaiter(interaction.id, {
       outcome: "submitted",
       value: args.value,
+      ...(args.answeredBy === undefined
+        ? {}
+        : { experimental_personId: args.answeredBy }),
     });
     this.settlePluginInteractionTerminalSideEffects(interaction);
     return interaction;
   }
 
   cancelPluginInteraction(args: {
+    answeredBy?: string | undefined;
     interactionId: string;
     threadId: string;
     reason: PluginInteractionCancelReason;
@@ -763,7 +789,9 @@ export class PendingInteractionLifecycle {
     });
     if (!updated)
       throw buildResolveConflictError(this.requireInteraction(current.id));
-    const interaction = toPendingInteraction(updated);
+    const interaction = toPendingInteraction(
+      this.recordAnswer(updated, args.answeredBy),
+    );
     this.settlePluginWaiter(interaction.id, {
       outcome: "cancelled",
       reason: args.reason,
@@ -846,7 +874,9 @@ export class PendingInteractionLifecycle {
       throw buildResolveConflictError(latest);
     }
 
-    const interaction = toPendingInteraction(updated);
+    const interaction = toPendingInteraction(
+      this.recordAnswer(updated, args.answeredBy),
+    );
     this.settleInteractionTerminalState(interaction);
     return interaction;
   }

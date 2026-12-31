@@ -2,14 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { CREATE_AUTOMATION_PROMPT } from "./composer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import {
-  InfoList,
-  InfoListRow,
-  InfoSection,
-  type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
-import type { NavPanelProps } from "@get-bb/plugin/ui";
-import { Composer, Navigate } from "@get-bb/plugin";
+import { type ThreadInfoProps, type NavPanelProps } from "@get-bb/plugin/ui";
+import { Ui, Composer, Navigate } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";
 import { Automations } from "./src/contract.js";
@@ -180,7 +174,7 @@ function AutomationThreadInfoRow({
     ? automationProblemLabel(automation)
     : formatScheduleStatusLabel(automation);
   return (
-    <InfoListRow
+    <Ui.InfoListRow
       leading={
         <Icon
           name={
@@ -216,8 +210,8 @@ export function AutomationsThreadInfoSection({ threadId }: ThreadInfoProps) {
   const automations = useTargetThreadAutomations(threadId);
   if (automations.length === 0) return null;
   return (
-    <InfoSection label="Automations" count={automations.length}>
-      <InfoList
+    <Ui.InfoSection label="Automations" count={automations.length}>
+      <Ui.InfoList
         items={automations}
         getKey={(automation) => automation.id}
         limit={THREAD_INFO_AUTOMATION_LIMIT}
@@ -225,7 +219,7 @@ export function AutomationsThreadInfoSection({ threadId }: ThreadInfoProps) {
           <AutomationThreadInfoRow automation={automation} />
         )}
       />
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 

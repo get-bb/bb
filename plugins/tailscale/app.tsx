@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Shell } from "@get-bb/plugin";
+import { Ui, Shell } from "@get-bb/plugin";
 import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
-import { UrlLink, useRealtimeConnectionState } from "@get-bb/plugin/ui";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -180,7 +179,7 @@ function StatusDot({ tone }: { tone: Tone }) {
 
 function useTailscaleStatus() {
   const service = useService(TailscaleService);
-  const connectionState = useRealtimeConnectionState();
+  const connectionState = Shell.useConnection();
   const [status, setStatus] = useState<TailscaleStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const latest = useRef(0);
@@ -322,9 +321,9 @@ function PrimaryButton({
     case "link":
       return (
         <Button size="sm" asChild>
-          <UrlLink href={action.href} target="_blank" rel="noreferrer">
+          <Ui.UrlLink href={action.href} target="_blank" rel="noreferrer">
             {action.label}
-          </UrlLink>
+          </Ui.UrlLink>
         </Button>
       );
   }
@@ -371,14 +370,14 @@ function TailscaleSettingsSection() {
         </div>
         {serve !== null ? (
           <div className="flex min-w-0 items-center gap-1.5">
-            <UrlLink
+            <Ui.UrlLink
               href={serve.url}
               target="_blank"
               rel="noreferrer"
               className="truncate font-mono text-sm text-foreground hover:underline"
             >
               {serve.url}
-            </UrlLink>
+            </Ui.UrlLink>
             <CopyAddressButton url={serve.url} />
           </div>
         ) : null}
@@ -419,7 +418,7 @@ function TailscaleSettingsSection() {
 }
 
 export default definePlugin({
-  inject: [Shell, TailscaleService],
+  inject: [Ui, Shell, TailscaleService],
   apply(ctx) {
     ctx.shell.settingsSection.add({
       id: "tailscale",

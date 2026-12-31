@@ -37,7 +37,7 @@ export interface FakeIdpOptions {
   user?: { sub: string; email: string };
   idTokenTtlSeconds?: number;
   idJagTtlSeconds?: number;
-  refresh?: "rotate" | "none";
+  refresh?: "rotate" | "google" | "none";
   clientAt?: Record<string, string>;
   issOnRedirect?: boolean;
   nonceOverride?: string;
@@ -226,7 +226,7 @@ export function createFakeIdp(options: FakeIdpOptions): FakeIdp {
         return oauthError(400, "invalid_grant", "the session ended");
       if (options.refresh === "rotate" || options.refresh === undefined)
         refreshTokens.delete(params.refresh_token ?? "");
-      return tokens(client.clientId, null, true);
+      return tokens(client.clientId, null, options.refresh !== "google");
     }
     if (params.grant_type === TOKEN_EXCHANGE_GRANT) {
       if (failWith !== null)
@@ -322,9 +322,11 @@ export function createFakeIdp(options: FakeIdpOptions): FakeIdp {
       redirectUri,
       challenge: params.get("code_challenge") ?? "",
       nonce: params.get("nonce"),
-      offline: (params.get("scope") ?? "")
-        .split(" ")
-        .includes("offline_access"),
+      offline:
+        options.refresh === "google"
+          ? params.get("access_type") === "offline" &&
+            params.get("prompt") === "consent"
+          : (params.get("scope") ?? "").split(" ").includes("offline_access"),
     });
     const back = new URL(redirectUri);
     back.searchParams.set("code", code);

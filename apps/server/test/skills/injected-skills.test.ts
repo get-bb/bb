@@ -16,11 +16,11 @@ import {
   discoverPluginSkillIds,
   resolveProjectSkillSourceFromContent,
   resolveServerOwnedSkillCatalogEntries,
-  resolveSkillCatalogEntries,
   SkillTreeRegistry,
   type ResolveInjectedSkillSourcesArgs,
 } from "../../src/services/skills/injected-skills.js";
 import type { ServerLogger } from "../../src/types.js";
+import { resolveSkillCatalogEntries } from "../helpers/agent-skills.js";
 
 interface CapturedLog {
   context: object;
@@ -28,7 +28,6 @@ interface CapturedLog {
 }
 
 interface CapturingLogger {
-  debugs: CapturedLog[];
   infos: CapturedLog[];
   logger: ServerLogger;
   warnings: CapturedLog[];
@@ -53,7 +52,6 @@ async function resolveInjectedSkillSources(
 }
 
 function createCapturingLogger(): CapturingLogger {
-  const debugs: CapturedLog[] = [];
   const infos: CapturedLog[] = [];
   const warnings: CapturedLog[] = [];
   function captureTo(target: CapturedLog[]) {
@@ -73,11 +71,10 @@ function createCapturingLogger(): CapturingLogger {
     };
   }
   return {
-    debugs,
     infos,
     warnings,
     logger: {
-      debug: captureTo(debugs),
+      debug: () => undefined,
       error: () => undefined,
       info: captureTo(infos),
       warn: captureTo(warnings),
@@ -434,7 +431,7 @@ describe("injected skill source discovery", () => {
       name: "stories",
       description: "Local stories skill.",
     });
-    const { logger, debugs, warnings } = createCapturingLogger();
+    const { logger, warnings } = createCapturingLogger();
 
     const sources = await resolveInjectedSkillSources(logger, {
       additionalSkillsRootPaths: [inheritedSkillsRootPath],
@@ -450,12 +447,6 @@ describe("injected skill source discovery", () => {
       }),
     ]);
     expect(warnings).toEqual([]);
-    expect(debugs).toEqual([
-      expect.objectContaining({
-        message:
-          "Lower-priority injected skill overridden by higher-priority skill",
-      }),
-    ]);
   });
 
   it("lets earlier inherited skill roots override later inherited roots", async () => {
@@ -472,7 +463,7 @@ describe("injected skill source discovery", () => {
       name: "stories",
       description: "Prod stories skill.",
     });
-    const { logger, debugs, warnings } = createCapturingLogger();
+    const { logger, warnings } = createCapturingLogger();
 
     const sources = await resolveInjectedSkillSources(logger, {
       additionalSkillsRootPaths: [parentSkillsRootPath, prodSkillsRootPath],
@@ -488,12 +479,6 @@ describe("injected skill source discovery", () => {
       }),
     ]);
     expect(warnings).toEqual([]);
-    expect(debugs).toEqual([
-      expect.objectContaining({
-        message:
-          "Lower-priority injected skill overridden by higher-priority skill",
-      }),
-    ]);
   });
 
   it("lets a project skill override global skills with the same name", async () => {

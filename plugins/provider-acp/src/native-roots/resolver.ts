@@ -1,4 +1,4 @@
-import type { ExperimentalNativeRootsResolveAnswer } from "@get-bb/plugin-sdk/host";
+import type { NativeRootsResolveAnswer } from "@get-bb/plugin/host";
 
 export type AcpNativeRootsEnvironment = Readonly<
   Record<string, string | undefined>
@@ -11,9 +11,9 @@ export interface AcpNativeRootsResolverArgs {
 }
 
 export type AcpResolvedSkillRoot = NonNullable<
-  ExperimentalNativeRootsResolveAnswer["skills"]
+  NativeRootsResolveAnswer["skills"]
 >[number];
 
 export type AcpNativeRootsResolver = (
   args: AcpNativeRootsResolverArgs,
-) => Promise<ExperimentalNativeRootsResolveAnswer>;
+) => Promise<NativeRootsResolveAnswer>;

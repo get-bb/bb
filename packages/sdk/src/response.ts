@@ -11,6 +11,7 @@ export interface RequestTimeoutFetchOptions {
 
 interface RequestTimeoutContext {
   requestSignal: AbortSignal;
+  detach?: () => void;
   timeoutSignal: AbortSignal;
   timeoutMs: number;
 }
@@ -73,26 +74,60 @@ export class BbRequestTimeoutError extends Error {
   }
 }
 
+function createRequestTimeoutContext(
+  timeoutMs: number,
+  caller: AbortSignal | null | undefined,
+): RequestTimeoutContext {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!caller) {
+    return { requestSignal: timeoutSignal, timeoutSignal, timeoutMs };
+  }
+
+  const controller = new AbortController();
+  const context: RequestTimeoutContext = {
+    requestSignal: controller.signal,
+    timeoutSignal,
+    timeoutMs,
+    detach() {
+      caller.removeEventListener("abort", onCallerAbort);
+      timeoutSignal.removeEventListener("abort", onTimeout);
+      delete context.detach;
+    },
+  };
+  function abort(signal: AbortSignal) {
+    context.detach?.();
+    controller.abort(signal.reason);
+  }
+  const onCallerAbort = () => abort(caller);
+  const onTimeout = () => abort(timeoutSignal);
+  if (caller.aborted) {
+    onCallerAbort();
+  } else {
+    caller.addEventListener("abort", onCallerAbort, { once: true });
+    timeoutSignal.addEventListener("abort", onTimeout, { once: true });
+  }
+  return context;
+}
+
 export function createRequestTimeoutFetch(
   options: RequestTimeoutFetchOptions,
 ): FetchImplementation {
   validateRequestTimeoutMs(options.timeoutMs);
 
   return async (input, init) => {
-    const timeoutSignal = AbortSignal.timeout(options.timeoutMs);
-    const requestSignal = init?.signal
-      ? AbortSignal.any([init.signal, timeoutSignal])
-      : timeoutSignal;
-    const context: RequestTimeoutContext = {
-      requestSignal,
-      timeoutSignal,
-      timeoutMs: options.timeoutMs,
-    };
-
+    const context = createRequestTimeoutContext(
+      options.timeoutMs,
+      init?.signal,
+    );
     try {
-      const response = await fetch(input, { ...init, signal: requestSignal });
+      const response = await fetch(input, {
+        ...init,
+        signal: context.requestSignal,
+      });
+      if (response.body === null) context.detach?.();
       return wrapRequestTimeoutResponse({ context, response });
     } catch (error) {
+      context.detach?.();
       if (isRequestTimeoutError(context, error)) {
         throw new BbRequestTimeoutError(options.timeoutMs);
       }
@@ -140,6 +175,8 @@ async function readResponseBodyWithTimeoutMapping<TBody>(
       throw new BbRequestTimeoutError(args.context.timeoutMs);
     }
     throw error;
+  } finally {
+    args.context.detach?.();
   }
 }
 
@@ -154,11 +191,15 @@ function wrapRequestTimeoutResponse(
       if (RESPONSE_BODY_READER_METHODS.has(property)) {
         const read = Reflect.get(target, property, target);
         if (typeof read === "function") {
-          return () =>
-            readResponseBodyWithTimeoutMapping({
+          return () => {
+            if (target.bodyUsed || target.body?.locked) {
+              return read.call(target);
+            }
+            return readResponseBodyWithTimeoutMapping({
               context,
               read: read.bind(target),
             });
+          };
         }
       }
 
@@ -191,6 +232,7 @@ function wrapRequestTimeoutBody(
   args: WrapRequestTimeoutBodyArgs,
 ): ReadableStream<Uint8Array> {
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let cancelled = false;
   const getReader = () => {
     reader ??= args.stream.getReader();
     return reader;
@@ -200,12 +242,15 @@ function wrapRequestTimeoutBody(
     async pull(controller) {
       try {
         const result = await getReader().read();
+        if (cancelled) return;
         if (result.done) {
+          args.context.detach?.();
           controller.close();
           return;
         }
         controller.enqueue(result.value);
       } catch (error) {
+        if (reader && !cancelled) args.context.detach?.();
         if (isRequestTimeoutError(args.context, error)) {
           controller.error(new BbRequestTimeoutError(args.context.timeoutMs));
           return;
@@ -213,8 +258,14 @@ function wrapRequestTimeoutBody(
         controller.error(error);
       }
     },
-    cancel(reason) {
-      return getReader().cancel(reason);
+    async cancel(reason) {
+      cancelled = true;
+      const current = getReader();
+      try {
+        await current.cancel(reason);
+      } finally {
+        args.context.detach?.();
+      }
     },
   });
 }

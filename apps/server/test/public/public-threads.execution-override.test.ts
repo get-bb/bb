@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getThreadExecutionOverride } from "@bb/db";
+import { threadListEntrySchema } from "@bb/domain";
+import { appendClientTurnEvent } from "../../src/services/threads/thread-events.js";
 import { registerProviderHostRpcResponder } from "../helpers/host-rpc.js";
 import { readJson } from "../helpers/json.js";
+import { textInput } from "../helpers/prompt-input.js";
 import {
   seedEnvironment,
   seedHostSession,
@@ -109,6 +112,62 @@ describe("PATCH /threads/:id execution override", () => {
       });
     });
   }
+
+  it("lists the model of the last turn, then the one chosen for the thread", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session, thread } = seedProviderThread(harness, "codex");
+      stubProviderCatalog(harness, host.id, session.id, "codex", "gpt-5.6-sol");
+      const listedModel = async () => {
+        const response = await harness.app.request(
+          `/api/v1/threads?projectId=${thread.projectId}`,
+        );
+        const entries = threadListEntrySchema
+          .array()
+          .parse(await readJson(response));
+        return entries.find((entry) => entry.id === thread.id)?.model;
+      };
+      const notifyThread = vi.spyOn(harness.hub, "notifyThread");
+      const requestTurn = (model: string) =>
+        appendClientTurnEvent(harness.deps, {
+          type: "client/turn/requested",
+          threadId: thread.id,
+          environmentId: thread.environmentId,
+          input: textInput("Go"),
+          execution: {
+            model,
+            serviceTier: "default",
+            reasoningLevel: "medium",
+            permissionMode: "full",
+            source: "client/turn/requested",
+          },
+          initiator: "user",
+          originPluginId: null,
+          senderThreadId: null,
+          senderUserId: null,
+          requestMethod: "turn/start",
+          source: "tell",
+          target: { kind: "new-turn" },
+        });
+
+      expect(await listedModel()).toBeNull();
+      requestTurn("gpt-5");
+      expect(await listedModel()).toBe("gpt-5");
+      expect(notifyThread.mock.lastCall?.[1]).toContain("title-changed");
+      requestTurn("gpt-5");
+      expect(notifyThread.mock.lastCall?.[1]).not.toContain("title-changed");
+
+      const response = await patchThread(harness, thread.id, {
+        model: "gpt-5.6-sol",
+      });
+      expect(response.status).toBe(200);
+      expect(await listedModel()).toBe("gpt-5.6-sol");
+      expect(notifyThread).toHaveBeenLastCalledWith(
+        thread.id,
+        ["title-changed"],
+        { projectId: thread.projectId },
+      );
+    });
+  });
 
   it("rejects a model that is not in the provider's catalog", async () => {
     await withTestHarness(async (harness) => {

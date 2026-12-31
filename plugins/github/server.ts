@@ -1,14 +1,10 @@
-import { experimental_execHostFileCallback as execFile } from "@get-bb/plugin-sdk/process";
-import {
-  experimental_runVcsProcess as runVcsProcess,
-  type ExperimentalVcsProcessPriority as VcsProcessPriority,
-} from "@get-bb/plugin-sdk/host";
+import { execHostFileCallback as execFile } from "@get-bb/plugin/process";
+import { runVcsProcess, type VcsProcessPriority } from "@get-bb/plugin/host";
 import {
   CliError,
   cliCommand,
   defineCli,
   definePlugin,
-  sliceUtf16Head,
   type ServerContext,
   type SettingDescriptors,
 } from "@get-bb/plugin/server";
@@ -19,8 +15,10 @@ import {
   Projects,
   Storage,
   Threads,
+  type Client,
+  sliceUtf16Head,
 } from "@get-bb/plugin";
-import { Plugins } from "@get-bb/plugin/experimental";
+import { PullRequestStatus } from "@get-bb/plugins/github-pr-status";
 import { z } from "zod";
 import {
   GitHub,
@@ -121,17 +119,6 @@ function describeIgnoredExtraRepos(ignored: string[]): string {
     `that ${ignored.length === 1 ? "is" : "are"} not "owner/repo": ${ignored.join(", ")}`
   );
 }
-
-const environmentPullRequestUrlsSchema = z.record(
-  z.string(),
-  z.union([
-    z.object({
-      outcome: z.literal("available"),
-      pullRequest: z.object({ url: z.string() }),
-    }),
-    z.object({ outcome: z.enum(["absent", "unavailable"]) }),
-  ]),
-);
 
 function run(
   file: string,
@@ -340,18 +327,12 @@ const settings = {
     live: true,
   },
 } as const satisfies SettingDescriptors;
-const inject = [
-  Background,
-  Cli,
-  Mentions,
-  Plugins,
-  Projects,
-  Storage,
-  Threads,
-] as const;
+const inject = [Background, Cli, Mentions, Projects, Storage, Threads] as const;
+const optional = [PullRequestStatus] as const;
 const provides = [GitHub] as const;
 export default definePlugin({
   inject,
+  optional,
   provides,
   settings,
   apply: githubPlugin,
@@ -361,10 +342,17 @@ async function githubPlugin(
   ctx: ServerContext<
     typeof inject,
     typeof provides,
-    readonly [],
+    typeof optional,
     typeof settings
   >,
 ) {
+  let pullRequestStatus: Client<typeof PullRequestStatus> | null = null;
+  ctx.inject([PullRequestStatus], ({ bbGithubPrStatus }) => {
+    pullRequestStatus = bbGithubPrStatus;
+    return () => {
+      pullRequestStatus = null;
+    };
+  });
   let ghPath: string | null = null;
   type GhState = "ready" | "needs_configuration" | "unavailable";
   let ghState: GhState = "unavailable";
@@ -1282,20 +1270,17 @@ async function githubPlugin(
         environmentId = thread.environmentId;
         const candidates =
           environmentId === null ? thread.workEnvironmentIds : [environmentId];
-        if (candidates.length > 0) {
-          const rows = await ctx.plugins.callRpc({
-            pluginId: "bb--github-pr-status",
-            method: "pullRequests",
-            input: { keys: [...candidates] },
-            outputSchema: environmentPullRequestUrlsSchema,
+        if (candidates.length > 0 && pullRequestStatus !== null) {
+          const rows = await pullRequestStatus.pullRequests({
+            keys: [...candidates],
           });
           for (const candidate of candidates) {
             const result = rows[candidate];
-            const url =
-              result?.outcome === "available" ? result.pullRequest.url : null;
             const match =
-              typeof url === "string"
-                ? url.match(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/)
+              result?.outcome === "available"
+                ? result.pullRequest.url.match(
+                    /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/,
+                  )
                 : null;
             if (match !== null) {
               return {

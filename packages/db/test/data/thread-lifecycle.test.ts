@@ -45,7 +45,19 @@ describe("writeThreadLifecycleStateInTransaction", () => {
       requests: [
         {
           hostId: host.id,
-          kind: "new-turn",
+          kind: "steer",
+          messages: [
+            {
+              content: [{ type: "text", text: "hello", mentions: [] }],
+              senderUserId: null,
+              model: "model-1",
+              reasoningLevel: "medium",
+              permissionMode: "full",
+              serviceTier: "default",
+              payload: { kind: "inline" },
+              systemNotice: null,
+            },
+          ],
           phase: "sent",
           requestId: "req-1",
           sentAt: 10,

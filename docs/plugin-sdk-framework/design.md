@@ -1,8 +1,10 @@
 # One service graph for bb and its plugins
 
-**Proposal for review · BB-92 / BB-204.** Based on Sawyer Hood's _bb plugin
-system redesign_. This describes a target, not a shipped SDK. For code that
-runs today see [Context authoring](authoring.md) and the [current decisions](decisions.md).
+**Proposal · BB-92 / BB-204.** Based on Sawyer Hood's _bb plugin
+system redesign_. This is the proposal that `@get-bb/plugin` was built from, and
+the two differ in places. For the API that runs today, read the
+[authoring reference](../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md)
+and the [decisions](decisions.md).
 The [roadmap](roadmap.md) defines what would prove this design.
 
 A plugin that asks for `Threads` should not have to know whether it is using
@@ -15,23 +17,21 @@ author can extend another plugin without changing bb.
 
 ## What needs a decision
 
-| Question                               | Recommendation                                                                                                                                                                                                               |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who can implement a contract?          | Separate the contract from the installed plugin. Allow competing implementations, explicit selection and one active binding per scope. Limit core substitutions to reviewed built-ins initially.                             |
-| Where does core live?                  | Put product services in the same graph, initially as built-in wrappers. Keep boot, identity, transport and recovery in the kernel.                                                                                           |
-| What happens to the preview migration? | Review the existing Git and PR Status stack separately. Pause further syntax-only conversions. Keep compatibility work and fixes moving.                                                                                     |
-| How do we deliver the API?             | Target a separate `@get-bb/plugin` package, prereleases first. Keep `@get-bb/plugin-sdk` available to V1 and compiled preview consumers. Verify package ownership and loader support before committing to a name or release. |
+| Question                      | Recommendation                                                                                                                                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who can implement a contract? | Separate the contract from the installed plugin. Allow competing implementations, explicit selection and one active binding per scope. Limit core substitutions to reviewed built-ins initially.      |
+| Where does core live?         | Put product services in the same graph, initially as built-in wrappers. Keep boot, identity, transport and recovery in the kernel.                                                                    |
+| How do we deliver the API?    | Target a separate `@get-bb/plugin` package, prereleases first. Keep `@get-bb/plugin-sdk` available to V1 plugins. Verify package ownership and loader support before committing to a name or release. |
 
 ## What changes in the graph
 
-Today [the server resolver](../../apps/server/src/services/plugins/context-services.ts)
-skips built-in capabilities when constructing dependency edges. It also
-derives a service's provider from the prefix of `plugin-id:service`. The
-[client projection](../../packages/plugin-sdk/src/service.ts) derives a
-destination from that prefix too. Changing just the server lookup would leave
-the app talking to the old owner.
+A plugin should not depend on who provides a service. So the provider cannot come
+from the name of the service, neither on the server nor in the app: changing only
+the server's lookup would leave the app talking to the old owner.
 
-Keep bb's [native loader](native-loader.md). Borrow named services, dependency
+Keep bb's own loader. It prepares a replacement while the old version still
+serves, limits what each plugin can reach, and knows which plugin makes a call.
+Borrow named services, dependency
 lifetimes and scoped effects from [Cordis](https://github.com/cordiverse/cordis/blob/2d9c081/packages/core/src/reflect.ts),
 and the separation of contract, provider and consumer from
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/5cbf6b8d614020bb10f4c1343b0f26c61a40767f/docs/capability-seams.md).
@@ -40,7 +40,7 @@ Neither requires a new runtime, decorators, generated clients or a package per r
 ```text
 bb controls, routes and jobs ─┐
 third-party plugins ──────────┼─> contract + scope ─> selected provider ─> implementation
-V1 and preview adapters ──────┘                        │
+V1 adapters ──────────────────┘                        │
                                                     wrapper today,
                                                     extracted plugin later
 ```
@@ -101,8 +101,7 @@ broadcasts or make authors discover transport endpoints.
 
 ## Writing a plugin
 
-Examples below are proposed syntax, not runnable examples for the current
-preview. Import `definePlugin` from `@get-bb/plugin/server`,
+Examples below are proposed syntax. Some differ from the API that shipped. Import `definePlugin` from `@get-bb/plugin/server`,
 `@get-bb/plugin/app` or `@get-bb/plugin/host`. Export one definition per
 entry. Declare `inject`, `optional`, `provides` and settings beside `apply`,
 not in a separate export that a build could drop. Keep React helpers out
@@ -215,9 +214,8 @@ export default definePlugin({
 
 The Threads provider iterates live listeners in order. Dispatch collects
 waits, stops on rejection and fails the attempt on an invalid answer. Queue
-rechecks schedule work rather than waiting on the dispatch lock. Preserve
-the [different decision policies](dispatch-inventory.md); don't expose a
-menu of dispatch modes. Hook results are not events to replay.
+rechecks schedule work rather than waiting on the dispatch lock. Each core hook
+keeps its own rule for how answers count. Hook results are not events to replay.
 
 Settings are validated, scoped and live by default. A capacity change
 must also schedule a queue recheck. Keep the old value on invalid input.
@@ -353,7 +351,7 @@ Only then can provider substitution be meaningful. It is **extracted** when
 the implementation lives in a plugin. Extraction alone does not prove
 replaceability: require a caller audit, behavior suite and recovery test.
 For example, changing the AI provider must affect bb's
-[task execution](../../apps/server/src/services/ai/ai-tasks.ts) as well as
+[task execution](../../plugins/ai-services/tasks.ts) as well as
 plugin callers, not just a new wrapper.
 
 The [delivery plan](roadmap.md) separates those proofs from package launch,

@@ -2,6 +2,7 @@ import {
   defaultAppSettings,
   defaultAppTheme,
   defaultExperiments,
+  graduatedExperiments,
   defaultFeatureFlags,
 } from "@bb/domain";
 import type { SystemConfigResponse } from "@bb/server-contract";
@@ -26,7 +27,7 @@ export function makeSystemConfig(
     keybindings: [],
     defaultKeybindings: [],
     keybindingOverrides: [],
-    experiments: defaultExperiments,
+    experiments: { ...defaultExperiments, ...graduatedExperiments },
     requireSignIn: false,
     performanceDiagnosticsAvailable: false,
     appearance: defaultAppTheme,

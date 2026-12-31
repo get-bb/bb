@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import plugin from "./server";
 
 const fake = vi.hoisted(() => ({
@@ -8,8 +11,8 @@ const fake = vi.hoisted(() => ({
   latency: 0,
 }));
 
-vi.mock("@get-bb/plugin-sdk/process", () => ({
-  experimental_execHostFileCallback(
+vi.mock("@get-bb/plugin/process", () => ({
+  execHostFileCallback(
     file: string,
     args: string[],
     _options: object,

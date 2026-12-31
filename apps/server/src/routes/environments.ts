@@ -23,6 +23,7 @@ import {
 } from "@bb/server-contract";
 import type { Hono } from "hono";
 import type { AppDeps } from "../types.js";
+import { viewDeps } from "../services/access/access-check.js";
 import { COMMAND_TIMEOUT_MS } from "../constants.js";
 import {
   readCommitInputs,
@@ -107,7 +108,7 @@ export function registerEnvironmentRoutes(
     return context.json(
       toEnvironmentResponses(
         deps.db,
-        listEnvironments(deps.db, {
+        listEnvironments(viewDeps(context, deps).db, {
           ...(query?.projectId ? { projectId: query.projectId } : {}),
           ...(query?.hostId ? { hostId: query.hostId } : {}),
           ...(query?.environmentProviderId

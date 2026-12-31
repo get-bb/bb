@@ -1,10 +1,9 @@
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-  makeHostResponse,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeHostResponse, makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import plugin from "./server.js";
 import { sessionSchema, sessionsSchema } from "./contracts.js";
@@ -67,7 +66,11 @@ async function setup() {
   }));
   host.harness.sdk.stub(
     "experimental_desktopBrowsers.acquireControl",
-    async () => ({ leaseId: "lease", expiresAt: Date.now() + 60_000 }),
+    async ({ tabIds }: { tabIds: string[] }) => {
+      for (const tab of desktopTabs)
+        if (tabIds.includes(tab.tabId)) tab.control = leased;
+      return { leaseId: "lease", expiresAt: Date.now() + 60_000 };
+    },
   );
   host.harness.sdk.stub(
     "experimental_desktopBrowsers.openConnection",
@@ -87,6 +90,7 @@ async function setup() {
         "leaseId",
         "threadId",
       ]);
+      for (const tab of desktopTabs) tab.control = null;
       return { ok: true };
     },
   );
@@ -140,6 +144,18 @@ async function setup() {
       .sort();
   }
   return { ...host, worker, open, setTabs, closedTabIds, tabChangeListeners };
+}
+
+const ownedBy = (sessionId: string) => ({
+  threadId: "thread-test",
+  sessionId,
+});
+
+async function listed(h: Awaited<ReturnType<typeof setup>>, id: string) {
+  const sessions = sessionsSchema.parse(
+    await h.harness.behavior.callRpc("list", { threadId: "thread-test" }),
+  );
+  return sessions.find((entry) => entry.id === id);
 }
 
 it.each([
@@ -211,6 +227,96 @@ describe("server session ownership", () => {
       }
     },
   );
+
+  it("routes approved Chrome to the selected machine without desktop access, preview or a persisted endpoint", async () => {
+    const h = await setup();
+    try {
+      const result = await h.harness.behavior.runCli(
+        [
+          "open",
+          "--backend",
+          "chrome",
+          "--machine",
+          "Lab workstation",
+          "--port",
+          "9222",
+          "--json",
+        ],
+        { threadId: "thread-test" },
+      );
+      expect(result.exitCode, result.stderr).toBe(0);
+      const session = sessionSchema.parse(JSON.parse(result.stdout));
+      expect(session).toMatchObject({
+        backend: "chrome",
+        hostId: "local-host",
+      });
+      expect(result.stdout).not.toMatch(/"port"|previewDirective|ws:\/\//);
+      expect(await listed(h, session.id)).toEqual(session);
+      expect(h.worker).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "open",
+          hostId: "local-host",
+          input: {
+            sessionId: session.id,
+            chromePort: 9222,
+            expiresAt: session.expiresAt,
+            idleTimeoutMs: expect.any(Number),
+          },
+        }),
+      );
+      expect(
+        h.harness.sdk.callsTo("experimental_desktopBrowsers.listInstances"),
+      ).toHaveLength(0);
+      await expect(
+        h.harness.behavior.callRpc("pages", {
+          threadId: "other",
+          sessionId: session.id,
+        }),
+      ).rejects.toThrow();
+      expect(
+        await h.harness.behavior.callRpc("preview", ownedBy(session.id)),
+      ).toMatchObject({ frame: null });
+      await h.harness.behavior.callRpc("pages", ownedBy(session.id));
+      await h.harness.behavior.callRpc("close", ownedBy(session.id));
+      expect(h.worker.mock.calls.map(([call]) => call.method)).toEqual([
+        "prepare",
+        "open",
+        "run",
+        "close",
+      ]);
+      expect(h.closedTabIds()).toEqual([]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+
+  it("requires machine admin for both opening Chrome and using an approved session", async () => {
+    const h = await setup();
+    const people = h.harness.experimental_people;
+    const editor = people.add("Editor", { bb: "editor" });
+    const open = () =>
+      h.harness.behavior.callRpc("open", {
+        threadId: "thread-test",
+        selection: { backend: "chrome", hostId: "local-host", port: 9222 },
+      });
+    try {
+      await expect(people.as(editor, open)).rejects.toThrow("admin");
+      expect(h.worker).not.toHaveBeenCalled();
+      const session = sessionSchema.parse(await open());
+      await expect(
+        people.as(editor, () =>
+          h.harness.behavior.callRpc("pages", ownedBy(session.id)),
+        ),
+      ).rejects.toThrow("admin");
+      expect(h.worker.mock.calls.map(([call]) => call.method)).toEqual([
+        "prepare",
+        "open",
+      ]);
+      expect((await listed(h, session.id))?.state).toBe("ready");
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
 
   it("prefers an exact machine ID over a matching name", async () => {
     const h = await setup();
@@ -367,41 +473,127 @@ describe("server session ownership", () => {
       await h.harness.lifecycle.dispose();
     }
   });
-  it("remembers leased pages after the lease is lost so close still disposes them", async () => {
+  it.each(["close", "archive", "reload"] as const)(
+    "keeps the tabs that the user took over when the session ends by %s",
+    async (end) => {
+      const h = await setup();
+      let disposed = false;
+      try {
+        const session = await h.open();
+        const [onChange] = h.tabChangeListeners;
+        onChange({
+          tabs: [
+            { tabId: "created", control: leased },
+            { tabId: "popup", control: leased },
+          ],
+        });
+        h.setTabs([
+          { tabId: "created", control: null },
+          { tabId: "popup", control: null },
+        ]);
+        onChange({ tabs: [{ tabId: "created", control: null }] });
+        await vi.waitFor(async () =>
+          expect((await listed(h, session.id))?.state).toBe("stopped"),
+        );
+        if (end === "close")
+          await h.harness.behavior.callRpc("close", ownedBy(session.id));
+        else if (end === "archive")
+          await h.harness.behavior.emitThreadEvent("thread.archived", {
+            thread: makeThreadResponse({ id: "thread-test" }),
+          });
+        else {
+          disposed = true;
+          await h.harness.lifecycle.dispose();
+        }
+        expect(h.closedTabIds()).toEqual([]);
+      } finally {
+        if (!disposed) await h.harness.lifecycle.dispose();
+      }
+    },
+  );
+  it("keeps the tabs that the user took over during a run", async () => {
     const h = await setup();
     try {
       const session = await h.open();
-      const [onChange] = h.tabChangeListeners;
-      onChange({
-        tabs: [
-          { tabId: "created", control: leased },
-          { tabId: "popup", control: leased },
-        ],
+      h.worker.mockImplementation(async ({ method }) => {
+        if (method === "run") throw new Error("Connection lost");
+        return null;
+      });
+      h.setTabs([{ tabId: "created", control: null }]);
+      await expect(
+        h.harness.behavior.callRpc("run", {
+          ...ownedBy(session.id),
+          script: "1",
+        }),
+      ).rejects.toThrow("Connection lost");
+      await h.harness.behavior.callRpc("close", ownedBy(session.id));
+      expect(h.closedTabIds()).toEqual([]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it("hands its tabs to the user on stop and says which one to resume", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open();
+      h.setTabs([
+        { tabId: "created", control: leased },
+        { tabId: "popup", control: leased },
+      ]);
+      const stopped = await h.harness.behavior.callRpc(
+        "stop",
+        ownedBy(session.id),
+      );
+      expect(stopped).toMatchObject({ state: "stopped", tabId: "created" });
+      h.setTabs([
+        { tabId: "created", control: null },
+        { tabId: "popup", control: null },
+      ]);
+      await h.harness.behavior.callRpc("close", ownedBy(session.id));
+      expect(h.closedTabIds()).toEqual([]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it("closes its tabs after a run that timed out", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open();
+      h.worker.mockImplementation(async ({ method }) =>
+        method === "run" ? { text: "", images: [], exitCode: 124 } : null,
+      );
+      h.setTabs([
+        { tabId: "created", control: leased },
+        { tabId: "popup", control: leased },
+      ]);
+      await h.harness.behavior.callRpc("run", {
+        ...ownedBy(session.id),
+        script: "1",
       });
       h.setTabs([
         { tabId: "created", control: null },
         { tabId: "popup", control: null },
-        { tabId: "user", control: null },
       ]);
-      onChange({ tabs: [] });
-      await vi.waitFor(async () => {
-        const sessions = sessionsSchema.parse(
-          await h.harness.behavior.callRpc("list", {
-            threadId: "thread-test",
-          }),
-        );
-        expect(sessions.find((entry) => entry.id === session.id)?.state).toBe(
-          "stopped",
-        );
-      });
-      expect(h.closedTabIds()).toEqual([]);
-      await h.harness.behavior.callRpc("close", {
-        threadId: "thread-test",
-        sessionId: session.id,
-      });
+      await h.harness.behavior.callRpc("close", ownedBy(session.id));
       expect(h.closedTabIds()).toEqual(["created", "popup"]);
     } finally {
       await h.harness.lifecycle.dispose();
+    }
+  });
+  it("closes its tabs when the control lease runs out", async () => {
+    vi.useFakeTimers();
+    const h = await setup();
+    try {
+      const session = await h.open();
+      await vi.advanceTimersByTimeAsync(session.expiresAt - Date.now());
+      h.setTabs([{ tabId: "created", control: null }]);
+      h.tabChangeListeners[0]({ tabs: [] });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect((await listed(h, session.id))?.state).toBe("closed");
+      expect(h.closedTabIds()).toEqual(["created"]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+      vi.useRealTimers();
     }
   });
   it("denies cross-thread RPC and CLI access before calling the worker", async () => {
@@ -534,10 +726,6 @@ describe("server session ownership", () => {
 });
 describe("server session cleanup", () => {
   const ready = { status: "ready", version: "1.0.0-test", source: "release" };
-  const ownedBy = (sessionId: string) => ({
-    threadId: "thread-test",
-    sessionId,
-  });
   async function openLocal(
     h: Awaited<ReturnType<typeof setup>>,
     hostId = "local-host",
@@ -548,12 +736,6 @@ describe("server session cleanup", () => {
         selection: { backend: "local", hostId },
       }),
     );
-  }
-  async function listed(h: Awaited<ReturnType<typeof setup>>, id: string) {
-    const sessions = sessionsSchema.parse(
-      await h.harness.behavior.callRpc("list", { threadId: "thread-test" }),
-    );
-    return sessions.find((entry) => entry.id === id);
   }
   const hostCalls = (h: Awaited<ReturnType<typeof setup>>, method: string) =>
     h.worker.mock.calls.filter(([call]) => call.method === method);

@@ -411,6 +411,7 @@ function QuestionInputBlock({
       {state.otherSelected ? (
         <VoiceInputTextarea
           ref={freeTextRef}
+          name={question.id}
           aria-label={freeTextLabel}
           value={state.otherText}
           rows={1}

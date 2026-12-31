@@ -3,6 +3,7 @@ import {
   Cli,
   Files,
   Hosts,
+  People,
   Projects,
   Providers,
   Server,
@@ -11,8 +12,13 @@ import {
   Threads,
 } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
-import { ProviderRetry } from "bb-plugin-provider-retry/contract";
-import { listRunningAutomationRuns, migrations } from "./data.js";
+import { ProviderRetry } from "@get-bb/plugins/provider-retry";
+import { accessibleService } from "./access.js";
+import {
+  listRunningAutomationRuns,
+  migrations,
+  setAutomationRunFailedRequest,
+} from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
 import { Automations, type AutomationChange } from "./contract.js";
@@ -33,6 +39,7 @@ export default definePlugin({
     Cli,
     Files,
     Hosts,
+    People,
     Projects,
     Providers,
     Server,
@@ -50,6 +57,7 @@ export default definePlugin({
       threads: ctx.threads,
       projects: ctx.projects,
       server: ctx.server,
+      actAs: ctx.people.actAs,
       changed(event: AutomationChange) {
         if (ctx.signal.aborted) return;
         void provided.emit("changed", event).catch((error: unknown) => {
@@ -72,7 +80,7 @@ export default definePlugin({
     const scriptRuns = createScriptRunScope();
     ctx.effect(() => () => scriptRuns.stop());
 
-    const service = createAutomationService({
+    const everything = createAutomationService({
       system: ctx.system,
       projects: ctx.projects,
       providers: ctx.providers,
@@ -83,8 +91,11 @@ export default definePlugin({
       scriptRuns,
     });
 
+    const service = accessibleService(ctx.people, db, everything);
+
     const provided = ctx.provide(Automations, {
       ...service,
+      create: (input) => service.create(input),
       list: async (input) => service.list(input),
       pause: async (input) => service.pause(input),
       resume: async (input) => service.resume(input),
@@ -101,8 +112,17 @@ export default definePlugin({
         ).read({ path }),
     });
 
+    const failedRunIds = new Map<string, string[]>();
     ctx.on("threads/settled", (event) => {
-      settleAutomationRunsForThread(bb, db, event);
+      const settled = settleAutomationRunsForThread(bb, db, event);
+      if (event.outcome === "failed" && settled.length > 0)
+        failedRunIds.set(event.thread.id, settled);
+      else failedRunIds.delete(event.thread.id);
+    });
+    ctx.on("threads/turnFailed", ({ threadId, requestId }) => {
+      for (const runId of failedRunIds.get(threadId) ?? [])
+        setAutomationRunFailedRequest(db, { runId, requestId });
+      failedRunIds.delete(threadId);
     });
 
     ctx.background.service("automation-sweep", async (run) => {
@@ -126,6 +146,7 @@ export default definePlugin({
             pluginDataDir,
             serverHostId,
             scriptRuns,
+            signal: run.signal,
           });
         } catch (error) {
           ctx.log.error(`Automation sweep failed: ${errorMessage(error)}`);

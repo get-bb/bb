@@ -29,7 +29,6 @@ import {
   showMutationErrorToast,
 } from "@/lib/mutation-errors";
 import type { QueuedMessageReorderRequest } from "@/lib/queued-message-reorder";
-import { BbHttpError } from "@/lib/sdk";
 import type { InlineQueuedMessageEditState } from "./useInlineQueuedMessageEditing";
 
 type QueuedMessageSendGuard = "current-head" | "exists" | "none";
@@ -47,8 +46,11 @@ interface UseQueuedMessageActionsArgs {
   onSendSuccess?: () => void;
   onSaveSuccess?: () => void;
   inlineEditingQueuedMessage: InlineQueuedMessageEditState | null;
-  dismissInlineQueuedMessageEditor: () => void;
   abandonInlineQueuedMessageEdit: () => void;
+  settleInlineQueuedMessageSave: (
+    savedEdit: InlineQueuedMessageEditState,
+    save: Promise<unknown>,
+  ) => Promise<void>;
   activeComposerDraftInput: PromptInput[];
 }
 
@@ -149,8 +151,7 @@ async function saveInlineQueuedMessage({
   input,
   updateQueuedMessage,
   onSaveSuccess,
-  dismissInlineQueuedMessageEditor,
-  abandonInlineQueuedMessageEdit,
+  settleInlineQueuedMessageSave,
   setProcessingQueuedMessage,
 }: {
   edit: InlineQueuedMessageEditState;
@@ -161,26 +162,27 @@ async function saveInlineQueuedMessage({
     "mutateAsync"
   >;
   onSaveSuccess: (() => void) | undefined;
-  dismissInlineQueuedMessageEditor: () => void;
-  abandonInlineQueuedMessageEdit: () => void;
+  settleInlineQueuedMessageSave: (
+    savedEdit: InlineQueuedMessageEditState,
+    save: Promise<unknown>,
+  ) => Promise<void>;
   setProcessingQueuedMessage: SetProcessingQueuedMessage;
 }): Promise<void> {
   const { expectedUpdatedAt, ownerThreadId, queuedMessageId } = edit;
   setProcessingQueuedMessage({ id: queuedMessageId, action: "edit" });
   try {
-    await updateQueuedMessage.mutateAsync({
-      expectedUpdatedAt,
-      id: ownerThreadId,
-      input,
-      queuedMessageId,
-      ...changedExecutionFields(edit, queuedMessage),
-    });
+    await settleInlineQueuedMessageSave(
+      edit,
+      updateQueuedMessage.mutateAsync({
+        expectedUpdatedAt,
+        id: ownerThreadId,
+        input,
+        queuedMessageId,
+        ...changedExecutionFields(edit, queuedMessage),
+      }),
+    );
     onSaveSuccess?.();
-    dismissInlineQueuedMessageEditor();
   } catch (error) {
-    if (error instanceof BbHttpError && error.status === 404) {
-      abandonInlineQueuedMessageEdit();
-    }
     showMutationErrorToast({
       error,
       fallbackMessage: "Failed to update queued message",
@@ -200,8 +202,8 @@ export function useQueuedMessageActions({
   onSendSuccess,
   onSaveSuccess,
   inlineEditingQueuedMessage,
-  dismissInlineQueuedMessageEditor,
   abandonInlineQueuedMessageEdit,
+  settleInlineQueuedMessageSave,
   activeComposerDraftInput,
 }: UseQueuedMessageActionsArgs): UseQueuedMessageActionsResult {
   const updateQueuedMessage = useUpdateThreadQueuedMessage();
@@ -285,17 +287,16 @@ export function useQueuedMessageActions({
       input: activeComposerDraftInput,
       updateQueuedMessage,
       onSaveSuccess,
-      dismissInlineQueuedMessageEditor,
-      abandonInlineQueuedMessageEdit,
+      settleInlineQueuedMessageSave,
       setProcessingQueuedMessage,
     });
   }, [
     abandonInlineQueuedMessageEdit,
     activeComposerDraftInput,
-    dismissInlineQueuedMessageEditor,
     inlineEditingQueuedMessage,
     onSaveSuccess,
     threadId,
+    settleInlineQueuedMessageSave,
     updateQueuedMessage,
   ]);
 

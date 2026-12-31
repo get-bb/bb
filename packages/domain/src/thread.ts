@@ -66,6 +66,8 @@ export const threadQueuedMessageSchema = z.object({
   originPluginId: z.string().nullable(),
   initiator: z.enum(["user", "agent", "system"]),
   senderThreadId: z.string().nullable(),
+  /** The person who wrote it. */
+  senderUserId: z.string().optional(),
   /**
    * The thread this row is waiting on. Redundant on the thread-scoped list
    * route that first served this DTO, and load-bearing everywhere else it is
@@ -192,5 +194,6 @@ export const threadListEntrySchema = threadWithRuntimeSchema.extend({
   environmentIsWorktree: z.boolean().nullable(),
   environmentWorkspaceDisplayKind: environmentWorkspaceDisplayKindSchema,
   workEnvironmentIds: threadWorkEnvironmentIdsSchema,
+  model: z.string().nullable(),
 });
 export type ThreadListEntry = z.infer<typeof threadListEntrySchema>;

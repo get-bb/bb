@@ -1,4 +1,4 @@
-import { Shell } from "@get-bb/plugin";
+import { Workspace, Shell } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,11 +24,10 @@ import {
 } from "@bb/shared-ui/option-display";
 import { blurActiveKeyboardInputWithin } from "@bb/shared-ui/overlay-trigger";
 import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
-import { useBranches, useCheckoutState } from "@get-bb/plugin/experimental-ui";
-import type {
-  CheckoutState,
-  JsonValue,
-  EnvironmentProviderInputsProps,
+import {
+  type CheckoutState,
+  type JsonValue,
+  type EnvironmentProviderInputsProps,
 } from "@get-bb/plugin/ui";
 import type { CheckoutBranchSelection } from "./contract.js";
 import { PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
@@ -317,7 +316,7 @@ function CheckoutInputsControl({
 }: EnvironmentProviderInputsProps) {
   const hostId = target.kind === "existing-host" ? target.hostId : null;
   const inputs = useMemo(() => readCheckoutInputs(value), [value]);
-  const checkout = useCheckoutState({ hostId, projectId });
+  const checkout = Workspace.useCheckout({ hostId, projectId });
   const selectedCheckoutIntent = resolveCheckoutIntent(inputs.branch);
   const [checkoutIntent, setCheckoutIntent] = useState<CheckoutIntent>(
     selectedCheckoutIntent,
@@ -325,7 +324,7 @@ function CheckoutInputsControl({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const branchState = useBranches({
+  const branchState = Workspace.useBranches({
     hostId,
     projectId,
     query: deferredQuery.trim().toLowerCase(),
@@ -631,7 +630,7 @@ function CheckoutInputsControl({
 }
 
 export default definePlugin({
-  inject: [Shell],
+  inject: [Workspace, Shell],
   apply(ctx) {
     ctx.shell.environmentProviderInputs.add({
       environmentProviderId: PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,

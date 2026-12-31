@@ -12,7 +12,6 @@ export interface PluginSdkInstallImport {
   entry: PluginEntryKind;
   file: string;
   specifier: string;
-  nextHelpers?: string[];
 }
 
 const SOURCE_FILE_PATTERN = /\.[cm]?[jt]sx?$/u;
@@ -51,7 +50,7 @@ export async function findPluginSdkInstallImports(
       if (file === null || visited.has(file.path)) continue;
       visited.add(file.path);
       const relativeFile = relative(pluginRoot, file.path).split(sep).join("/");
-      const reported = new Map<string, PluginSdkInstallImport>();
+      const reported = new Set<string>();
       for (const { specifier, names } of sourceImports(file.source)) {
         if (names.length === 0) continue;
         if (specifier.startsWith("./") || specifier.startsWith("../")) {
@@ -61,22 +60,9 @@ export async function findPluginSdkInstallImports(
         if (!/^@(?:get-)?bb\/plugin-sdk(?:\/|$)/u.test(specifier)) continue;
         const sdkSpecifier = specifier.replace(/^@bb\//u, "@get-bb/");
         if (isPluginSdkImportProvided(entry, sdkSpecifier, names)) continue;
-        let item = reported.get(specifier);
-        if (!item) {
-          item = { entry, file: relativeFile, specifier };
-          reported.set(specifier, item);
-          found.push(item);
-        }
-        if (
-          sdkSpecifier === "@get-bb/plugin-sdk/next" ||
-          sdkSpecifier === "@get-bb/plugin-sdk/next/app" ||
-          sdkSpecifier === "@get-bb/plugin-sdk/next/realtime" ||
-          sdkSpecifier === "@get-bb/plugin-sdk/next/system"
-        ) {
-          item.nextHelpers = [
-            ...new Set([...(item.nextHelpers ?? []), ...names]),
-          ].sort();
-        }
+        if (reported.has(specifier)) continue;
+        reported.add(specifier);
+        found.push({ entry, file: relativeFile, specifier });
       }
     }
   }

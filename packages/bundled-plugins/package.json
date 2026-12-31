@@ -22,6 +22,7 @@
     "bb-plugin-custom-instructions": "workspace:*",
     "bb-plugin-drafts": "workspace:*",
     "bb-plugin-bulk-reply": "workspace:*",
+    "bb-plugin-bb--share": "workspace:*",
     "bb-plugin-environment-git-worktree": "workspace:*",
     "bb-plugin-environment-modal-sandbox": "workspace:*",
     "bb-plugin-environment-personal-workspace": "workspace:*",
@@ -29,6 +30,8 @@
     "bb-plugin-github": "workspace:*",
     "bb-plugin-bb--github-star": "workspace:*",
     "bb-plugin-bb--server-switcher": "workspace:*",
+    "bb-plugin-bb--local-network": "workspace:*",
+    "bb-plugin-bb--terminals": "workspace:*",
     "bb-plugin-bb--git": "workspace:*",
     "bb-plugin-bb--ai-services": "workspace:*",
     "bb-plugin-bb--github-pr-status": "workspace:*",
@@ -36,6 +39,8 @@
     "bb-plugin-keep-awake": "workspace:*",
     "bb-plugin-memory": "workspace:*",
     "bb-plugin-bb--skills": "workspace:*",
+    "bb-plugin-bb--prompt-history": "workspace:*",
+    "bb-plugin-bb--skills-marketplace": "workspace:*",
     "bb-plugin-navigation": "workspace:*",
     "bb-plugin-monaco-editor": "workspace:*",
     "bb-plugin-pdf-preview": "workspace:*",
@@ -61,6 +66,8 @@
     "bb-plugin-theme-preview": "workspace:*",
     "bb-plugin-thread-list": "workspace:*",
     "bb-plugin-workflows": "workspace:*",
-    "bb-plugin-bb--storage-retention": "workspace:*"
+    "bb-plugin-bb--storage-retention": "workspace:*",
+    "bb-plugin-bb--bots": "workspace:*",
+    "bb-plugin-bb--dots": "workspace:*"
   }
 }

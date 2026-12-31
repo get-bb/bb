@@ -1,3 +1,4 @@
+import { isProviderInputRow } from "@bb/thread-view";
 import { performance } from "node:perf_hooks";
 import {
   MAX_INLINE_OUTPUT_CHARS,
@@ -25,6 +26,8 @@ import type { ThreadTimelineSubscriber } from "../../ws/hub.js";
 import { observeTimelinePushTrace } from "../system/turn-trace.js";
 import {
   buildThreadTimelineWithProfile,
+  type BuildThreadTimelineOptions,
+  type ThreadTimelineWindow,
   resolveThreadTimelineSurface,
   THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
   THREAD_TIMELINE_SEGMENT_LIMIT_MAX,
@@ -38,6 +41,7 @@ import {
 import { forgetTimelineGroupingContexts } from "./timeline-context-order.js";
 import { forgetTimelineProjectionFolds } from "./timeline-projection-fold.js";
 import { forgetLatestTimelineSelections } from "./timeline-selection-memo.js";
+import { readKeptTimelinePage } from "./stored-timeline-pages.js";
 import { createTimelineServedWindowsCache } from "./timeline-served-windows-cache.js";
 import { timelineRowHash, timelineWindowTag } from "./timeline-window-tag.js";
 import { resolveThreadHeadStateOptions } from "./thread-head-state.js";
@@ -46,7 +50,7 @@ import type { ThreadTimelinePageRequest } from "./timeline-pagination.js";
 
 type ThreadTimelineWindowDeps = Pick<
   AppDeps,
-  "config" | "db" | "hub" | "logger" | "providerRegistry"
+  "config" | "db" | "hub" | "logger" | "providerRegistry" | "storedTimelines"
 >;
 
 export interface ThreadTimelineWindowRequest {
@@ -56,6 +60,11 @@ export interface ThreadTimelineWindowRequest {
 }
 
 const MAX_PUSH_PAUSE_MS = 1_000;
+
+interface BuiltThreadTimelinePage {
+  expiresAt: number | null;
+  response: ThreadTimelineWindow;
+}
 
 interface TimelinePush {
   signal: ThreadTimelineSignal;
@@ -79,6 +88,15 @@ export interface ThreadTimelineWindows {
     request: ThreadTimelineWindowRequest,
     afterTag: string | undefined,
   ): ThreadTimelineReadResponse;
+}
+
+export function readsKeptRows(
+  request: Pick<
+    ThreadTimelineWindowRequest,
+    "deferContent" | "includeNestedRows"
+  >,
+): boolean {
+  return request.deferContent && !request.includeNestedRows;
 }
 
 export function resolveThreadProviderDisplayName(
@@ -141,6 +159,8 @@ export function createThreadTimelineWindows(
       settings,
       thread.providerId,
     );
+    const linked =
+      deps.providerRegistry.get(thread.providerId)?.visibility === "linked";
     const maxSeq = getLatestThreadSequence(deps.db, { threadId: thread.id });
     const surfaceOptions = {
       ...resolveThreadHeadStateOptions(deps, thread.providerId),
@@ -166,29 +186,69 @@ export function createThreadTimelineWindows(
         page: request.page,
         rewriteGeneration: getThreadEventRewriteGeneration(thread.id),
         status: thread.status,
-        surface: resolveThreadTimelineSurface(deps.db, thread, surfaceOptions)
-          .cacheKey,
+        surface:
+          (linked ? "linked:" : "") +
+          resolveThreadTimelineSurface(deps.db, thread, surfaceOptions)
+            .cacheKey,
       }),
       build: (previous) => {
-        const {
-          cost,
-          expiresAt,
-          profile,
-          response: built,
-        } = buildThreadTimelineWithProfile(deps.db, thread, {
+        const options = {
           ...surfaceOptions,
           eventBudget: deps.config.featureFlags.timelineWindowEventBudget,
           maxSeq,
           page: request.page,
-        });
-        slowTimelineBuildLogger.log({ cost, profile, threadId: thread.id });
-        const window = reuseUnchangedTimelineWindowParts(built, previous);
+        };
+        const { expiresAt, response } =
+          readKeptPage(thread, request, options) ?? buildPage(thread, options);
+        const author = linked
+          ? getThread(deps.db, thread.id)?.createdByUserId
+          : undefined;
+        const authored: ThreadTimelineWindow = linked
+          ? {
+              ...response,
+              rows: response.rows.map((row) =>
+                row.kind === "conversation" &&
+                row.role === "user" &&
+                isProviderInputRow(row)
+                  ? {
+                      ...row,
+                      initiator: "user",
+                      ...(author ? { senderUserId: author } : {}),
+                      turnRequest: { ...row.turnRequest, kind: "message" },
+                    }
+                  : row,
+              ),
+            }
+          : response;
+        const window = reuseUnchangedTimelineWindowParts(authored, previous);
         return {
           expiresAt,
           value: { ...window, tag: timelineWindowTag(window) },
         };
       },
     });
+  }
+
+  function readKeptPage(
+    thread: Thread,
+    request: ThreadTimelineWindowRequest,
+    options: BuildThreadTimelineOptions,
+  ): BuiltThreadTimelinePage | null {
+    return readsKeptRows(request)
+      ? deps.storedTimelines.answer(thread, (source) =>
+          readKeptTimelinePage(deps.db, thread, options, source),
+        )
+      : null;
+  }
+
+  function buildPage(
+    thread: Thread,
+    options: BuildThreadTimelineOptions,
+  ): BuiltThreadTimelinePage {
+    const { cost, expiresAt, profile, response } =
+      buildThreadTimelineWithProfile(deps.db, thread, options);
+    slowTimelineBuildLogger.log({ cost, profile, threadId: thread.id });
+    return { expiresAt, response };
   }
 
   function pushTarget(
@@ -299,7 +359,21 @@ export function createThreadTimelineWindows(
     }
   }
 
+  function catchUpBeforePush(threadId: string): Promise<void> | null {
+    return deps.hub
+      .listWatchedTargets("thread-timeline")
+      .some((target) => target.threadId === threadId && target.deferContent)
+      ? deps.storedTimelines.catchUp(threadId)
+      : null;
+  }
+
   function runScheduledPush(threadId: string): void {
+    const catchingUp = catchUpBeforePush(threadId);
+    if (catchingUp === null) pushNow(threadId);
+    else void catchingUp.then(() => pushNow(threadId));
+  }
+
+  function pushNow(threadId: string): void {
     const schedule = pushSchedulesByThreadId.get(threadId);
     if (schedule === undefined) {
       return;

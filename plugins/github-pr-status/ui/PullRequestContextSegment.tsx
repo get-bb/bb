@@ -4,13 +4,12 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { useSettings } from "@get-bb/plugin/ui";
-import type {
-  ThreadContextSegmentInput,
-  ThreadContextSegmentProps,
-  ThreadContextSegmentReference,
-} from "@get-bb/plugin/experimental-ui";
-import { Navigate } from "@get-bb/plugin";
+import {
+  type ThreadContextSegmentInput,
+  type ThreadContextSegmentProps,
+  type ThreadContextSegmentReference,
+} from "@get-bb/plugin/ui";
+import { Shell, Navigate } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { CONTEXT_CARD_SEGMENT_CLASS } from "@bb/shared-ui/chrome-style-tokens";
 import {
@@ -77,7 +76,8 @@ export function useOpenUrlClick(
 export function usePullRequestSegmentVisible(
   input: ThreadContextSegmentInput,
 ): boolean {
-  const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
+  const enabled =
+    Shell.useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   return useThreadPullRequests(input, { enabled }).length > 0;
 }
 

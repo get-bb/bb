@@ -8,7 +8,7 @@ import {
 import { useAtomValue } from "jotai";
 import { Panel } from "react-resizable-panels";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { preloadTerminalModules } from "@/components/thread/terminal/terminal-modules";
+import { usePreloadTerminal } from "@/components/thread/terminal/terminal-renderer";
 import { CHROME_ROW_HEIGHT_CLASS } from "@/lib/bb-desktop";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import type { ExperimentalThreadTabProps } from "@get-bb/plugin-sdk";
@@ -195,6 +195,7 @@ export const LazyThreadSecondaryPanel = Object.assign(
         for (const split of panelContentSplits) void split.preload();
       }
     }, [props.isOpen]);
+    usePreloadTerminal(props.isOpen);
     return <ThreadSecondaryPanelSplit {...props} />;
   },
   ThreadSecondaryPanelSplit,
@@ -206,12 +207,10 @@ export function preloadThreadSecondaryPanel(): void {
 
 export const LazyThreadTerminalPanel = defineSplit({
   id: "thread-terminal-panel",
-  load: () => {
-    preloadTerminalModules();
-    return import("@/components/thread/terminal/ThreadTerminalPanel").then(
+  load: () =>
+    import("@/components/thread/terminal/ThreadTerminalPanel").then(
       (module) => module.ThreadTerminalPanel,
-    );
-  },
+    ),
   loading: () => (
     <div role="status" aria-label="Loading terminal">
       <SecondaryPanelContentSkeleton />

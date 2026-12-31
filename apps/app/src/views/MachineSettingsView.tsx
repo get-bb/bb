@@ -68,9 +68,9 @@ import {
 } from "@/lib/mutation-errors";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { ProviderIconMark } from "@/components/settings/ProviderIconMark";
+import { ProviderIconMark } from "@/components/plugin/ProviderIconMark";
 import { getProviderIconInfo } from "@/lib/provider-icon";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 const PERMISSION_LIMIT_DESCRIPTION =
   "Highest permission mode any thread on the selected machine may run with. Threads that ask for more resolve down to it, and a provider that supports nothing this low can't run here.";

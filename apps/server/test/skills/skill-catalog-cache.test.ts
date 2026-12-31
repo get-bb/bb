@@ -2,11 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it, vi } from "vitest";
-import {
-  resolveSkillCatalogEntries,
-  SkillTreeRegistry,
-} from "../../src/services/skills/injected-skills.js";
+import { SkillTreeRegistry } from "../../src/services/skills/injected-skills.js";
 import type { ServerLogger } from "../../src/types.js";
+import { resolveSkillCatalogEntries } from "../helpers/agent-skills.js";
 
 const logger: ServerLogger = {
   debug: () => undefined,

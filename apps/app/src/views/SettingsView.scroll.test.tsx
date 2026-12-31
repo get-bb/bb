@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
   pluginShellSummaryQueryKey,
   systemMobileAppReleasesQueryKey,
@@ -9,12 +9,14 @@ import {
 import { SETTINGS_SECTION_ROUTE_PATH } from "@/lib/route-paths";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
+import { loadSettingsViews } from "@/settings-sections/parts";
 import { SettingsView } from "./SettingsView";
 
 vi.mock("@/lib/sdk", () => ({
   sdk: { system: { config: async () => makeSystemConfig() } },
 }));
 
+beforeAll(loadSettingsViews, 60_000);
 afterEach(cleanup);
 
 it("does not carry a settings page's scroll offset to another section or back", async () => {

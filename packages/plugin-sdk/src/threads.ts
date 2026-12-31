@@ -1,4 +1,5 @@
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
+import type { Plain } from "./internal/preview-names.js";
 
 type Api = PluginBbSdk["threads"];
 type Input<F> = F extends (arg: infer A) => unknown ? NonNullable<A> : never;
@@ -7,7 +8,30 @@ type Action<K extends keyof Api> = Api[K] extends (...args: never[]) => infer R
   ? (threadId: string, options?: Options<K>) => R
   : never;
 type Messages = Api["queuedMessages"];
-type Timeline = Awaited<ReturnType<Api["timeline"]>>;
+type V1Timeline = Awaited<ReturnType<Api["timeline"]>>;
+type V1Preview = {
+  experimental_fullOutputAvailability: string;
+  totalChars: number;
+};
+type RowField<T> = [NonNullable<T>] extends [V1Preview]
+  ? Plain<Pick<NonNullable<T>, keyof V1Preview>> | Extract<T, undefined>
+  : NonNullable<T> extends readonly { kind: string }[]
+    ? TimelineRow<NonNullable<T>[number]>[] | Extract<T, null | undefined>
+    : T;
+/** A row of the timeline, also inside another row. */
+export type TimelineRow<Row = V1Rows[number]> = Row extends unknown
+  ? { [K in keyof Row]: RowField<Row[K]> }
+  : never;
+type V1Rows = Extract<V1Timeline, { rows: unknown }>["rows"];
+type Rows<T> =
+  NonNullable<T> extends V1Rows
+    ? TimelineRow[] | Extract<T, null | undefined>
+    : T;
+type Around = "delta" | "fields" | "timelinePage";
+type WithRows<T> = T extends object
+  ? { [K in keyof T]: K extends Around ? WithRows<T[K]> : Rows<T[K]> }
+  : T;
+type Timeline = WithRows<V1Timeline>;
 export type RetryOptions = Omit<Parameters<Api["retry"]>[0], "threadId">;
 export type QueueRow = Awaited<ReturnType<Api["queue"]["list"]>>[number];
 export type QueueTarget = Pick<QueueRow, "threadId" | "id">;
@@ -193,7 +217,9 @@ export interface ThreadOperations {
     turnSummary(
       threadId: string,
       options: Options<"timelineTurnSummaryDetails">,
-    ): ReturnType<Api["timelineTurnSummaryDetails"]>;
+    ): Promise<
+      WithRows<Awaited<ReturnType<Api["timelineTurnSummaryDetails"]>>>
+    >;
   };
   readonly storage: {
     location: Action<"storageLocation">;

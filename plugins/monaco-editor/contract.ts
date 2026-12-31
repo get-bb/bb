@@ -18,6 +18,7 @@ const fileSchema = z
 export const MonacoEditor = defineService("monaco-editor", {
   assets: method({
     output: z.object({ baseUrl: z.string(), expiresAtMs: z.number() }),
+    access: "everyone",
     alias: "assets",
   }),
   read: method({
@@ -32,6 +33,7 @@ export const MonacoEditor = defineService("monaco-editor", {
       }),
       z.object({ kind: z.literal("unsupported"), reason: z.string() }),
     ]),
+    access: "everyone",
     alias: "read",
   }),
   tree: method({
@@ -46,6 +48,7 @@ export const MonacoEditor = defineService("monaco-editor", {
       ),
       truncated: z.boolean(),
     }),
+    access: "everyone",
     alias: "tree",
   }),
   write: method({
@@ -60,6 +63,7 @@ export const MonacoEditor = defineService("monaco-editor", {
         currentSha256: z.string().nullable(),
       }),
     ]),
+    access: "everyone",
     alias: "write",
   }),
 });

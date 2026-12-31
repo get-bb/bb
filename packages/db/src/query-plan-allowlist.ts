@@ -44,6 +44,10 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
     "MAX(sequence) on the unique thread/sequence index reads one entry, once per thread",
   ),
   boundedCorrelatedEvents(
+    `${EVENTS}#listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost`,
+    "MAX(sequence) on the thread/type/sequence index reads one entry, once per live thread, and keeps the outer search after the thread's last request",
+  ),
+  boundedCorrelatedEvents(
     `${QUEUED}#isThreadQueueAutoSendPaused`,
     "Runs per manual stop; the later-request EXISTS seeks the first request after the stop and the NOT EXISTS ends at the first later turn start; check:query-costs measures it",
   ),
@@ -63,6 +67,17 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
     `${EVENTS}#getStoredConversationOutlineProjectionState`,
     "LIMIT 1: the root-request search runs only for nested turns, and the first nested turn with a matching root ends the query; check:query-costs measures it",
   ),
+  ...[
+    "hydrateThreadSearchGroup",
+    "listActiveVisiblePinnedThreadRootsWithPendingInteractionState",
+    "listThreadsWithPendingInteractionState",
+    "listThreadsWithPendingInteractionStateForProjects",
+  ].map((caller) =>
+    boundedCorrelatedEvents(
+      `${THREADS}#${caller}`,
+      "Reads the model of each listed thread's last turn request: ORDER BY sequence DESC LIMIT 1 reads one index entry per thread; check:query-costs measures it",
+    ),
+  ),
   boundedCorrelatedEvents(
     `${THREADS}#listTurnStartDeadlineCandidates`,
     "Turn-start deadline sweep over active threads; reads each thread's turn/completed rows once per sweep, linear in turns",
@@ -74,15 +89,23 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
   {
     rule: "full-scan",
     table: "prompt_history_entries",
-    caller: "packages/db/src/data/prompt-history.ts#listPromptHistoryPage",
+    caller: "plugins/prompt-history/store.ts#page",
     reason: "Keyset page that walks the created_at index and stops at LIMIT",
   },
   {
     rule: "full-scan",
     table: "terminal_sessions",
-    caller: "packages/db/src/data/terminal-sessions.ts#listTerminalSessions",
+    caller:
+      "packages/db/src/data/terminal-sessions.ts#listTerminalSessionsChangedSince",
     reason:
-      "The unfiltered unscoped listing runs only in tests; production's unscoped caller filters by visible status through the status index",
+      "Runs once when the Terminals plugin starts, to copy what an older bb listed; exited rows go after seven days",
+  },
+  {
+    rule: "correlated-subquery",
+    table: "events",
+    caller: "packages/db/src/data/people.ts#listOpenQuestions",
+    reason:
+      "One indexed probe for each question that waits, at most 200; it runs only when several people use a bb",
   },
   {
     rule: "correlated-subquery",

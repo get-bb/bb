@@ -59,6 +59,11 @@ export interface DesktopWindowOpenDevToolsOptions {
   mode: "detach";
 }
 
+export interface DesktopWindowNavigationEvent {
+  readonly url: string;
+  preventDefault(): void;
+}
+
 export interface DesktopWindowWebContents extends DesktopContextMenuWebContents {
   id: number;
   on(...args: Parameters<DesktopContextMenuWebContents["on"]>): void;
@@ -71,7 +76,12 @@ export interface DesktopWindowWebContents extends DesktopContextMenuWebContents 
   getZoomFactor(): number;
   setZoomFactor(factor: number): void;
   ipc: { on(channel: string, listener: () => void): void };
+  readonly mainFrame: { readonly url: string };
   on(eventName: "dom-ready", listener: () => void): void;
+  on(
+    eventName: "will-navigate",
+    listener: (event: DesktopWindowNavigationEvent) => void,
+  ): void;
   on(eventName: "did-navigate", listener: () => void): void;
   off(eventName: "did-navigate", listener: () => void): void;
   stop(): void;
@@ -126,6 +136,7 @@ interface CreateDesktopWindowFactoryArgs {
   isQuitting(): boolean;
   shouldUseDarkColors(): boolean;
   openExternalUrl(args: OpenExternalUrlArgs): void;
+  leavesBbServer(args: { currentUrl: string; targetUrl: string }): boolean;
   onWindowCreated(browserWindow: DesktopBrowserWindow): void;
   shouldCloseWindow(): boolean;
   preloadPath: string;
@@ -455,6 +466,16 @@ export function createDesktopWindowFactory(
           args.openExternalUrl({ url });
         }
         return { action: "deny" };
+      });
+      browserWindow.webContents.on("will-navigate", (event) => {
+        const leaves = args.leavesBbServer({
+          currentUrl: browserWindow.webContents.mainFrame.url,
+          targetUrl: event.url,
+        });
+        if (!leaves) return;
+        event.preventDefault();
+        const url = resolveDesktopExternalUrl(event.url);
+        if (url !== null) args.openExternalUrl({ url });
       });
 
       args.onWindowCreated(browserWindow);

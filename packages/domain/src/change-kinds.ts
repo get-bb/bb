@@ -63,6 +63,12 @@ export const HOST_CHANGE_KINDS = [
 ] as const;
 export type HostChangeKind = (typeof HOST_CHANGE_KINDS)[number];
 
+export const PEOPLE_CHANGE_KINDS = [
+  "people-changed",
+  "presence-changed",
+] as const;
+export type PeopleChangeKind = (typeof PEOPLE_CHANGE_KINDS)[number];
+
 export const SYSTEM_CHANGE_KINDS = [
   "config-changed",
   "plugins-changed",
@@ -73,6 +79,7 @@ export const SYSTEM_CHANGE_KINDS = [
   "environment-availability-changed",
   "server-move-changed",
   "app-update-changed",
+  ...PEOPLE_CHANGE_KINDS,
 ] as const;
 export type SystemChangeKind = (typeof SYSTEM_CHANGE_KINDS)[number];
 

@@ -15,7 +15,7 @@ import { getAppSettings } from "@bb/db";
 import type { HostDaemonBridgeLaunch } from "@bb/host-daemon-contract";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
-import { getHostPermissionCeiling } from "../hosts/permission-ceiling.js";
+import { getPermissionCeilingFor } from "../hosts/permission-ceiling.js";
 import {
   requireConnectedHostSession,
   requireEnvironment,
@@ -454,6 +454,7 @@ export function appendCustomModels(
 export function resolveSystemExecutionOptions(
   deps: LoggedWorkSessionDeps,
   query: SystemExecutionOptionsRequest,
+  userId?: string,
 ): Promise<SystemExecutionOptionsResponse> {
   return resolveExecutionOptions(
     deps,
@@ -465,6 +466,7 @@ export function resolveSystemExecutionOptions(
           requiredModel: query.selectedModel ?? null,
           selectedModel: query.selectedModel,
         },
+    userId,
   );
 }
 
@@ -483,6 +485,7 @@ async function resolveExecutionOptions(
   deps: LoggedWorkSessionDeps,
   query: SystemExecutionOptionsRequest,
   access: ProviderModelCatalogAccess,
+  userId?: string,
 ): Promise<SystemExecutionOptionsResponse> {
   if (query.providerId === undefined) {
     await deps.providerRegistry.whenRegistrationsSettled();
@@ -538,7 +541,7 @@ async function resolveExecutionOptions(
         ? providers[0]
         : requestedProvider;
 
-  const permissionCeiling = getHostPermissionCeiling(deps, hostId);
+  const permissionCeiling = getPermissionCeilingFor(deps, hostId, userId);
 
   if (!modelsProvider) {
     return {

@@ -3,12 +3,14 @@ import {
   Background,
   Cli,
   Hosts,
+  People,
   Server,
   Storage,
   System,
   Threads,
+  ServerAccess,
 } from "@get-bb/plugin";
-import { HostConnections, ServerAccess } from "@get-bb/plugin/experimental";
+import { Sharing } from "@get-bb/plugin/bb-only";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createAccountClient,
@@ -19,6 +21,7 @@ import { Account, AccountSetup } from "bb-plugin-bb-account/src/contract.js";
 import { resolveDefaultConnectBaseUrl } from "@bb/connect-client";
 import { registerConnectCli } from "./cli.js";
 import { Connect } from "./contract.js";
+import { GateMembersSync } from "./gate-members.js";
 import { HostedConnectApi } from "./hosted.js";
 import { ShareHostResolver } from "./hosts.js";
 import {
@@ -46,10 +49,11 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
       Agents,
       Background,
       Cli,
-      HostConnections,
       Hosts,
+      People,
       Server,
       ServerAccess,
+      Sharing,
       Storage,
       System,
       Threads,
@@ -96,7 +100,7 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
 
       const shares = new ShareRegistry({
         kv: ctx.storage.kv,
-        hostConnections: ctx.hostConnections,
+        hosts: ctx.hosts,
         hostResolver,
         getLoopbackBaseUrl,
         getIdentity: () => tunnel.getIdentity(),
@@ -106,6 +110,16 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
         },
       });
       const recheckServerAccess = createServerAccessRecheck(ctx.serverAccess);
+      const members = new GateMembersSync({
+        kv: ctx.storage.kv,
+        serverId: () => tunnel.getIdentity()?.serverId ?? null,
+        members: () => ctx.sharing.tunnelAccounts(),
+        send: (next) => hosted.setMembers(next),
+        log: ctx.log,
+      });
+      ctx.effect(() => () => members.stop());
+      ctx.on("people/changed", () => void members.sync());
+      let wasConnected = false;
       const tunnel = new ConnectTunnel({
         shares,
         readCredential: () => account.connectCredential(),
@@ -114,11 +128,14 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
         defaultBaseUrl: resolveDefaultConnectBaseUrl(process.env),
         enabled: ctx.settings.remoteAccess,
         getLoopbackBaseUrl,
-        getTunnelMarker: () => ctx.hostConnections.tunnelMarker(),
+        getTunnelMarker: () => ctx.server.tunnelMarker,
         log: ctx.log,
         onStatusChange: (status) => {
           void connect.emit("changed", status);
           recheckServerAccess(status);
+          const isConnected = status.state === "connected";
+          if (isConnected && !wasConnected) void members.sync({ force: true });
+          wasConnected = isConnected;
         },
       });
       const remoteAccess: RemoteAccessSwitch = {

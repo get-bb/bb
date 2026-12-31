@@ -581,6 +581,33 @@ describe("thread-owned file preview fixed panel tabs", () => {
   });
 });
 
+describe("keyed plugin panel tabs", () => {
+  it("keeps each key's tab when the saved state is read again", () => {
+    const tabs = ["a:1/ä", "b"].map((key) =>
+      createPluginPanelFixedPanelTab({
+        actionId: "terminal",
+        key,
+        paramsJson: '{"n":1}',
+        pluginId: "demo",
+        title: key,
+      }),
+    );
+    expect(tabs[0]?.id).not.toBe(tabs[1]?.id);
+    const parsed = parseFixedPanelTabsState({
+      initialValue: EMPTY_FIXED_PANEL_TABS_STATE,
+      now: NOW,
+      storedValue: serializeFixedPanelTabsState({
+        state: createEmptyFixedPanelTabsState({
+          secondary: { activeTabId: tabs[1]?.id ?? null, isOpen: true, tabs },
+          lastUsedAt: NOW,
+        }),
+      }),
+    });
+    expect(parsed.secondary.tabs).toEqual(tabs);
+    expect(parsed.secondary.activeTabId).toBe(tabs[1]?.id);
+  });
+});
+
 describe("plugin file opener owner state", () => {
   it("persists native preview context while dropping transient line selection", () => {
     const tab = {

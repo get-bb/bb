@@ -9,9 +9,24 @@ const accountServerSchema = z.object({
   live: z.boolean(),
 });
 
-const accountServersResponseSchema = z.object({
-  servers: z.array(accountServerSchema),
-});
+/** What a gate answers. One that is older knows no `shared`. */
+export const accountServersResponseSchema = z
+  .object({
+    servers: z.array(accountServerSchema),
+    shared: z
+      .array(accountServerSchema.extend({ owner: z.string() }))
+      .default([]),
+  })
+  .transform(({ servers, shared }): AccountServer[] => [
+    ...servers,
+    ...shared.map(({ owner, name, ...server }) => ({
+      ...server,
+      name:
+        name === "default" || name === server.handle
+          ? `${owner}'s bb`
+          : `${owner}: ${name}`,
+    })),
+  ]);
 
 type AccountServer = z.infer<typeof accountServerSchema>;
 
@@ -74,7 +89,7 @@ async function fetchAccountServers(
     );
   }
   const base = deriveConnectBaseUrl(serverUrl);
-  return parsed.data.servers.map((server) => ({
+  return parsed.data.map((server) => ({
     ...server,
     url: serverUrlForHandle(base, server.handle),
   }));

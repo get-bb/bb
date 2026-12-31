@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Hosts, Storage } from "@get-bb/plugin";
-import { ServerAccess } from "@get-bb/plugin/experimental";
+import { Hosts, Storage, ServerAccess } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
   startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
 import {
   HOST_NAME_LOOKUP_TIMEOUT_MS,
   createServerAccessRecheck,
@@ -107,6 +106,7 @@ async function setup(
   const host = createFakePluginHost({
     pluginId: "connect",
     sdk: {
+      subscribe: () => () => {},
       hosts: {
         get:
           options.getHost ??

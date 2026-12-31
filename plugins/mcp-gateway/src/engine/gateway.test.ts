@@ -15,6 +15,7 @@ import {
   modernRequest,
 } from "../testing/harness.js";
 import type { TestRig } from "../testing/harness.js";
+import type { Principal } from "../tokens.js";
 import { TRACE_META_KEY } from "../testing/fake-server.js";
 
 let rig: TestRig | null = null;
@@ -610,6 +611,31 @@ describe("who answers a server's question", () => {
 });
 
 describe("calls from inside bb", () => {
+  it("keeps promise context overhead flat as legacy callers leave", async () => {
+    const promiseStoreCount = () =>
+      Object.getOwnPropertySymbols(Promise.resolve()).filter(
+        (key) => key.description === "kResourceStore",
+      ).length;
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    const { gateway } = rig;
+    async function callAndClose(tokenId: string) {
+      const result = await gateway.callTool({
+        name: "fake__echo",
+        arguments: { text: "hi" },
+        principal: { ...ANONYMOUS, tokenId },
+        signal: new AbortController().signal,
+      });
+      expect(firstText(result)).toBe("echo(legacy): hi");
+      await gateway.endToken(tokenId);
+    }
+
+    await callAndClose("warmup");
+    const baseline = promiseStoreCount();
+    await callAndClose("first");
+    await callAndClose("second");
+    expect(promiseStoreCount()).toBe(baseline);
+  });
+
   it("lists and calls tools without an MCP client", async () => {
     rig = createTestRig({
       servers: { fake: "legacy" },
@@ -915,6 +941,42 @@ describe("the state between a question and its answer", () => {
       );
     },
   );
+
+  it("is answered for a tool with an output schema, by the client and on bb's card", async () => {
+    rig = createTestRig({
+      servers: { fake: "modern" },
+      typedColor: true,
+      gateway: {
+        askUser: () =>
+          Promise.resolve({ action: "accept", content: { color: "indigo" } }),
+      },
+    });
+    const { gateway } = rig;
+    const { tools } = await gateway.listTools(null);
+    expect(
+      JSON.stringify(tools.find((tool) => tool.name === ask.name)),
+    ).toContain("outputSchema");
+    const call = (principal: Principal, answer: Record<string, unknown>) =>
+      modernRequest(gateway, {
+        view,
+        principal,
+        method: "tools/call",
+        params: { ...ask, ...answer },
+      });
+
+    const first = await call(alice, {});
+    expect(first.result?.resultType).toBe("input_required");
+    const done = await call(alice, {
+      requestState: String(first.result?.requestState),
+      inputResponses: {
+        color: { action: "accept", content: { color: "teal" } },
+      },
+    });
+    expect(done.result?.structuredContent).toEqual({ color: "teal" });
+
+    const carded = await call({ ...alice, threadId: "thr_1" }, {});
+    expect(carded.result?.structuredContent).toEqual({ color: "indigo" });
+  });
 
   it("ends a call to a legacy server whose question is never answered", async () => {
     rig = createTestRig({

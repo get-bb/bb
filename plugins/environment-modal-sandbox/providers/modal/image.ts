@@ -1,4 +1,4 @@
-import type { PluginMachineProviderProgress } from "@get-bb/plugin-sdk/machine-provider";
+import type { MachineProviderProgress } from "@get-bb/plugin";
 import { ModalClient, NotFoundError } from "modal";
 import { z } from "zod";
 import { readStandardImage } from "../../standard-image.js";
@@ -9,7 +9,7 @@ export interface ModalImageRequest {
   displayName: string;
   dockerfile: string;
   signal: AbortSignal;
-  report: PluginMachineProviderProgress;
+  report: MachineProviderProgress;
 }
 
 export async function ensureModalImage(

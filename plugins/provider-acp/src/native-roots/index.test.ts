@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { experimental_createHostEntryHarness } from "@get-bb/plugin/testing/host";
+import { startHost } from "@get-bb/plugin/testing/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { acpProviderDeclaration } from "../declaration.js";
 import hostEntry from "../host.js";
@@ -103,10 +103,10 @@ describe("resolveAcpNativeRoots", () => {
 describe("the ACP host entry", () => {
   it("answers the native-roots method the daemon calls by name", async () => {
     const cwd = path.join(tempRoot, "workspace");
-    const harness = experimental_createHostEntryHarness(hostEntry);
+    const harness = startHost(hostEntry);
     try {
       await expect(
-        harness.experimental_call("resolveNativeRoots", {
+        harness.call("resolveNativeRoots", {
           providerId: "acp-opencode",
           cwd,
         }),
@@ -116,7 +116,7 @@ describe("the ACP host entry", () => {
         ],
       });
     } finally {
-      await harness.experimental_dispose();
+      await harness.stop();
     }
   });
 });

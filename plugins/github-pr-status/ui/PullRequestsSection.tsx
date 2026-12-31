@@ -1,11 +1,8 @@
+import { ThreadsView, Ui, Shell } from "@get-bb/plugin";
 import {
-  InfoList,
-  InfoSection,
-  ThreadContextCardRow,
   type ThreadContextCardProps,
   type ThreadInfoProps,
-} from "@get-bb/plugin/experimental-ui";
-import { useSettings } from "@get-bb/plugin/ui";
+} from "@get-bb/plugin/ui";
 import { useMemo } from "react";
 import { SHOW_PULL_REQUEST_SETTING } from "../contract";
 import { listPullRequestLines } from "./pull-request-list";
@@ -39,7 +36,7 @@ function CardLine({ line }: { line: PullRequestLine }) {
   const handlers = usePullRequestRowHandlers(environmentId, pullRequest);
   return (
     <li className="list-none">
-      <ThreadContextCardRow
+      <ThreadsView.ThreadContextCardRow
         label={<PullRequestLineLabel line={line} />}
         title={usePullRequestLineTitle(line)}
         trailing={<PullRequestLineStatus pullRequest={pullRequest} />}
@@ -60,20 +57,21 @@ export function PullRequestsContextCardSection({
   threadId,
   environment,
 }: ThreadContextCardProps) {
-  const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
+  const enabled =
+    Shell.useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   const lines = usePullRequestLines(
     useThreadPullRequests({ threadId, environment }, { enabled }),
   );
   if (lines.length < 2) return null;
   return (
-    <InfoSection label="Pull requests" count={lines.length}>
-      <InfoList
+    <Ui.InfoSection label="Pull requests" count={lines.length}>
+      <Ui.InfoList
         items={lines}
         getKey={pullRequestLineKey}
         limit={LIST_LIMIT}
         renderItem={(line) => <CardLine line={line} />}
       />
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }
 
@@ -105,13 +103,13 @@ export function PullRequestsInfoSection({
   );
   if (lines.length < 2) return null;
   return (
-    <InfoSection label="Pull requests" count={lines.length}>
-      <InfoList
+    <Ui.InfoSection label="Pull requests" count={lines.length}>
+      <Ui.InfoList
         items={lines}
         getKey={pullRequestLineKey}
         limit={LIST_LIMIT}
         renderItem={(line) => <InfoLine line={line} />}
       />
-    </InfoSection>
+    </Ui.InfoSection>
   );
 }

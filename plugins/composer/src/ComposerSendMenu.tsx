@@ -11,10 +11,8 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { CONTROL_HOVER_TRANSITION } from "@/components/ui/motion";
 import { CompactLongPressMenu } from "@/components/ui/compact-long-press-menu";
-import {
-  useComposerContributions,
-  type ComposerAction,
-} from "@get-bb/plugin/experimental-ui";
+import { ComposerView } from "@get-bb/plugin";
+import { type ComposerAction } from "@get-bb/plugin/ui";
 
 const MODIFIER_LABELS: Record<ComposerAction["kind"], string> = {
   send: "Send",
@@ -39,7 +37,7 @@ export function ComposerSendMenu({
 }) {
   const isCompactViewport = useIsCompactViewport();
   const { sendMenuItems: contributions, MenuEntry } =
-    useComposerContributions();
+    ComposerView.useContributions();
   const [open, setOpen] = useState(false);
   const queue = modifierKind === "queue";
 

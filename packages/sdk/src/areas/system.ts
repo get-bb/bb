@@ -10,7 +10,7 @@ import type {
   AppSettings,
   AppSettingsUpdate,
   ExperimentUpdates,
-  Experiments,
+  ReportedExperiments,
   UiPreferenceKey,
   UiPreferenceValue,
 } from "@bb/domain";
@@ -128,7 +128,7 @@ export interface SystemCliSkillsStatusArgs {
 export type SystemCliSkillsStatusResult = SystemCliSkillsStatusResponse;
 export type SystemInstallCliSkillsResult = SystemInstallCliSkillsResponse;
 export type SystemVoiceTranscriptionResult = SystemVoiceTranscriptionResponse;
-export type SystemUpdateExperimentsResult = Experiments;
+export type SystemUpdateExperimentsResult = ReportedExperiments;
 export type SystemUpdateGeneralSettingsResult = AppSettings & {
   showUnhandledProviderEvents?: boolean;
 };

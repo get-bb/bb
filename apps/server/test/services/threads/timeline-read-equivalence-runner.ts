@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setExperiments } from "@bb/db";
 import { defaultFeatureFlags } from "@bb/domain";
 import type { ThreadTimelineResponse } from "@bb/server-contract";
 import {
   withTestHarness,
   type TestAppHarness,
 } from "../../helpers/test-app.js";
+import { paginateTimelineRows } from "../../../src/services/threads/timeline-pagination.js";
+import {
+  THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
+  THREAD_TIMELINE_EVENT_DATA_BYTE_LIMIT,
+} from "../../../src/services/threads/timeline.js";
 import {
   APP_SURFACE,
   buildUncachedFullTimeline,
@@ -26,6 +32,7 @@ import {
 
 export interface SeedRun {
   extensionStates: boolean;
+  keepsRows: boolean;
   seed: number;
   shape: EventLogShape;
 }
@@ -34,10 +41,11 @@ export const seedRange = (
   first: number,
   count: number,
   shape: EventLogShape,
-  extensionStates = false,
+  { extensionStates = false, keepsRows = false } = {},
 ): SeedRun[] =>
   Array.from({ length: count }, (_, index) => ({
     extensionStates,
+    keepsRows,
     seed: first + index,
     shape,
   }));
@@ -81,6 +89,7 @@ function withoutTag(timeline: ThreadTimelineResponse) {
 
 interface Run {
   harness: TestAppHarness;
+  keepsRows: boolean;
   log: ThreadLog;
   operations: string[];
   rng: Rng;
@@ -99,6 +108,10 @@ function expectHeldWindowMatchesUncachedBuild(
     run,
     `held latest window (segmentLimit ${client.surface.segmentLimit})`,
   );
+  if (run.keepsRows && !client.surface.includeNestedRows) {
+    expectKeptWindowMatchesFullBuild(run, client, label);
+    return;
+  }
   const expected = buildUncachedLatestWindow(
     run.harness,
     run.log.threadId,
@@ -109,6 +122,55 @@ function expectHeldWindowMatchesUncachedBuild(
     label,
   ).toBeNull();
   expect(withoutTag(client.latest()), label).toEqual(withoutTag(expected));
+}
+
+function expectKeptWindowMatchesFullBuild(
+  run: Run,
+  client: TimelineClient,
+  label: string,
+): void {
+  const held = client.latest();
+  const full = buildUncachedFullTimeline(
+    run.harness,
+    run.log.threadId,
+    client.surface,
+  );
+  const start = held.timelinePage.olderCursor?.anchorSeq ?? 0;
+  const segmentLimit =
+    client.surface.segmentLimit ?? THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT;
+  const { timelineWindowEventBudget } = run.harness.deps.config.featureFlags;
+  const page = paginateTimelineRows({
+    hasOlderSegments: start > 0,
+    maxBytes: THREAD_TIMELINE_EVENT_DATA_BYTE_LIMIT,
+    maxLeaves: timelineWindowEventBudget,
+    ownedSequenceEnd: full.maxSeq + 1,
+    ownedSequenceStart: start,
+    page: { kind: "latest", segmentLimit },
+    rows: full.rows,
+  });
+  const staleFrom = (sequence: number | null) =>
+    sequence !== null && sequence >= start ? sequence : null;
+  expect(describeRowDifference(held.rows, page.rows), label).toBeNull();
+  expect(
+    {
+      head: headFields(held),
+      olderRowUpdates: held.timelinePage.olderRowUpdates,
+      pendingSteers: held.pendingSteers,
+      segments: held.timelinePage.returnedSegmentCount,
+      snapshot: held.timelinePage.historySnapshot,
+      staleFrom: staleFrom(held.timelinePage.olderRowsSourceSeqEnd),
+    },
+    label,
+  ).toEqual({
+    head: headFields(full),
+    olderRowUpdates: page.olderRowUpdates,
+    pendingSteers: full.pendingSteers,
+    segments: page.returnedSegmentCount,
+    snapshot: full.timelinePage.historySnapshot,
+    staleFrom: staleFrom(page.olderRowsSourceSeqEnd),
+  });
+  const olderRows = full.rows.filter((row) => row.sourceSeqStart < start);
+  expect(olderRows.length > 0, label).toBe(start > 0);
 }
 
 async function expectFreshWalkMatchesFullBuild(
@@ -154,10 +216,13 @@ async function checkReads(run: Run, clients: TimelineClient[]): Promise<void> {
 
 async function runSeed({
   extensionStates,
+  keepsRows,
   seed,
   shape,
 }: SeedRun): Promise<void> {
   await withTestHarness(SMALL_WINDOWS, async (harness) => {
+    if (keepsRows) setExperiments(harness.db, { storedTimeline: true });
+    const answers = countKeptAnswers(harness);
     const rng = createRng(seed);
     const provider = extensionStates ? registerGuardProvider(harness) : null;
     const log = createThreadLog({
@@ -166,7 +231,7 @@ async function runSeed({
       rng,
       shape,
     });
-    const run: Run = { harness, log, operations: [], rng, seed };
+    const run: Run = { harness, keepsRows, log, operations: [], rng, seed };
     const declareStateKinds = async (target: GuardProvider) => {
       const kinds = pickStateKinds(rng);
       target.declareStateKinds(kinds);
@@ -239,7 +304,17 @@ async function runSeed({
     } finally {
       for (const client of clients) client.close();
     }
+    if (keepsRows) expect(answers()).toBeGreaterThan(100);
+    else expect(answers()).toBe(0);
   });
+}
+
+function countKeptAnswers({ deps }: TestAppHarness): () => number {
+  const answer = vi.spyOn(deps.storedTimelines, "answer");
+  return () =>
+    answer.mock.results.filter(
+      ({ type, value }) => type === "return" && value !== null,
+    ).length;
 }
 
 export function describeSeedRuns(runs: readonly SeedRun[]): void {

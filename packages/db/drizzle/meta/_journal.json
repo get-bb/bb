@@ -1268,6 +1268,55 @@
       "when": 1796793725040,
       "tag": "0180_users_required",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "6",
+      "when": 1798403885903,
+      "tag": "0181_thread_timelines",
+      "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "6",
+      "when": 1798491975670,
+      "tag": "0182_people",
+      "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "6",
+      "when": 1798497468189,
+      "tag": "0183_prompt_history_person",
+      "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "6",
+      "when": 1798507069258,
+      "tag": "0184_machine_limit_for_others",
+      "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "6",
+      "when": 1798531232508,
+      "tag": "0185_turn_request_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "6",
+      "when": 1798571335223,
+      "tag": "0186_mcp_connections_plugin_choice",
+      "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "6",
+      "when": 1798583329171,
+      "tag": "0187_thread_machine_lists",
+      "breakpoints": true
     }
   ]
 }

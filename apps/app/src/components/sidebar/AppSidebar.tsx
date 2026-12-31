@@ -76,7 +76,7 @@ import {
 
 import { NAV_RAIL_WIDTH_CLASS } from "./navRailWidth";
 import { openThread } from "@/lib/split-layout/openThread";
-import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { getSettingsTargetPath } from "@/lib/settings-sections";
 
 interface ThreadShortcuts {
   targets: readonly SidebarThreadShortcutTarget[];

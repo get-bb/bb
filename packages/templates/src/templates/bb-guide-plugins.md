@@ -206,6 +206,10 @@ Each bundled plugin documents its commands and behavior in its own skill.
 - Inline previews (builtin): shows an HTML page inline in a reply, from a
   fenced `inline-vis` code block or a `::inline-vis{file="demo.html"}`
   folder or thread-storage file; see the `inline-vis` skill.
+- MCP connections (builtin, off by default): connect an MCP server to bb once
+  and agents in any thread can use its tools. Run
+  `bb plugin enable bb--mcp-gateway`, then `bb mcp-gateway add <url>`; see the
+  `mcp-gateway` skill. Disabling it keeps the stored connections.
 - MCP server (builtin, disabled by default): `bb plugin enable bb--mcp` lets
   ChatGPT, Claude, or another MCP client control this bb; an approved app can
   run any `bb` command. `bb mcp status|clients|revoke`; see the `mcp` skill.
@@ -409,15 +413,16 @@ version tags such as `v1` and `v1.2.3` are always the literal tag.
 
 Authoring a plugin
 
-  bb plugin new <name>           Scaffold ./bb-plugin-<name> (service, sidebar
-                                 page, `bb <name>` command, skill, test) and
-                                 install its npm dependencies; no server
-                                 required
+  bb plugin new <name> [--preview-api]
+                                 Scaffold ./bb-plugin-<name> (backend, sidebar
+                                 page, `bb <name>` command, skill) and install
+                                 its npm dependencies; no server required.
+                                 --preview-api starts on @get-bb/plugin, the
+                                 new API, instead of @get-bb/plugin-sdk
   bb plugin doctor [path] [--json]  Check local entries, dependency placement
                                  and version floors
   bb plugin graph [--json]       Show active and waiting plugins, and the
                                  services they provide, need and lack
-  bb plugin graph --legacy       Filter to explicit @bb/legacy dependencies
   bb plugin install .            Register the directory in place
   bb plugin dev [path]           Watch sources, rebuild, and reload the
                                  installed plugin on every save
@@ -431,7 +436,7 @@ Authoring a plugin
   bb plugin migrate [path] [--yes]  Move a plugin that vendors types/ to the
                                  @get-bb/plugin-sdk npm package
   bb plugin migrate --api [path] [--yes] [--json]
-                                 Move a V1 plugin to the @get-bb/plugin API:
+                                 Move a V1 plugin to the new API preview:
                                  add the package, rewrite component imports
                                  that only changed name, and list every other
                                  call as file:line with its replacement
@@ -443,10 +448,12 @@ Authoring a plugin
                                  --offline skips the live catalog, GitHub,
                                  and npm lookups
 
-The plugin API
+The new plugin API (preview)
 
-Write plugins with @get-bb/plugin. A plugin names the services it needs, bb
-puts each one on ctx, and bb removes everything the plugin did when it stops:
+`bb plugin new` writes plugins on @get-bb/plugin-sdk (the bb.* API), and that is
+what to use. The next API, @get-bb/plugin, is a preview that still changes; try
+it with --preview-api. A plugin names the services it needs, bb puts each one on
+ctx, and bb removes everything the plugin did when it stops:
 
   import { Threads } from "@get-bb/plugin";
   import { definePlugin } from "@get-bb/plugin/server";
@@ -485,18 +492,19 @@ with a code and a message. A service with { on: "host" } runs on each
 connected machine and takes the machine ID first.
 
 App entries use definePlugin from @get-bb/plugin/app, with useService,
-useObserve, useMutation, useRefresh and Outlet. bb's components are in
-@get-bb/plugin/ui, and in @get-bb/plugin/experimental-ui while they may still
-change. Services that may still change are in @get-bb/plugin/experimental.
+useObserve, useMutation, useRefresh and Outlet. bb's components and hooks are in
+its services: inject Ui and draw <Ui.Markdown content={text} />. Your own service
+can have them too, with component and reactHook. bb refuses
+@get-bb/plugin/bb-only in an installed plugin.
 Test with startPlugin and fakeService from @get-bb/plugin/testing.
 
 Declare @get-bb/plugin in dependencies, because Git installs leave out
-devDependencies, and set engines.bbPluginSdk to >=0.6.330. Doctor, build and
+devDependencies, and set engines.bbPluginSdk to >=0.6.354. Doctor, build and
 publish --check test both.
 
-Plugins on the bb.* API and on the @get-bb/plugin-sdk/next preview keep
-working without a rebuild. `bb plugin graph` shows which services every
-server entry provides, needs and lacks; plugins.list in the SDK has the same.
+Plugins on the bb.* API keep working without a rebuild. `bb plugin graph` shows
+which services each server entry on @get-bb/plugin provides, needs and lacks;
+plugins.list in the SDK has the same.
 
 Getting listed on bb-community is self-service; there is no pull request.
 Fill in `bbMarketplace` (a category, recommended; secondaryCategories and

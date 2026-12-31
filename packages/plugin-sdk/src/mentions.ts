@@ -13,7 +13,7 @@ export type MentionContext = {
 };
 export interface MentionProvider extends Pick<
   Registration,
-  "id" | "label" | "triggers"
+  "id" | "label" | "triggers" | "access"
 > {
   search(call: MentionSearch): ReturnType<Registration["search"]>;
   resolve(id: string): MentionContext | Promise<MentionContext>;

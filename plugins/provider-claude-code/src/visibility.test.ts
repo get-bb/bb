@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { claudeCodeVisibilityMetadata } from "./visibility.js";
-import type { JsonRpcMessage } from "@get-bb/plugin-sdk/provider-bridge";
+import type { JsonRpcMessage } from "@get-bb/plugin/provider-bridge";
 
 describe("claude-code visibility raw events", () => {
   it("classifies shared handled non-sdk envelopes as normalized", () => {

@@ -56,6 +56,7 @@ export default definePlugin({ inject, provides, apply });
 async function apply(
   ctx: ServerContext<typeof inject, typeof provides>,
 ): Promise<void> {
+  const warnedUnsupportedHosts = new Set<string>();
   let reconcileRequested = true;
   let retryRequested = false;
   let wakeWaiter: (() => void) | null = null;
@@ -217,21 +218,24 @@ async function apply(
 
   async function reconcile(signal: AbortSignal): Promise<ReconcileOutcome> {
     try {
-      const desiredConfiguration = configuration;
+      const { enabled, selection } = configuration;
       const availableHosts = await ctx.hosts.list({ signal });
-      const selectedHostIds = new Set(
-        desiredConfiguration.selection.mode === "selected"
-          ? desiredConfiguration.selection.hostIds
-          : [],
-      );
+      const selectedHostIds =
+        selection.mode === "selected" ? new Set(selection.hostIds) : null;
+      const desiredHostIds = new Set<string>();
+      for (const { id } of availableHosts) {
+        if (enabled && (!selectedHostIds || selectedHostIds.has(id))) {
+          desiredHostIds.add(id);
+        }
+      }
+      for (const id of warnedUnsupportedHosts) {
+        if (!desiredHostIds.has(id)) warnedUnsupportedHosts.delete(id);
+      }
       const outcomes = await Promise.all(
         availableHosts
           .filter((availableHost) => availableHost.status === "connected")
           .map(async (availableHost): Promise<ReconcileOutcome> => {
-            const desired =
-              desiredConfiguration.enabled &&
-              (desiredConfiguration.selection.mode === "all" ||
-                selectedHostIds.has(availableHost.id));
+            const desired = desiredHostIds.has(availableHost.id);
             try {
               const actual = await ctx.keepAwakeMachine.setEnabled(
                 availableHost.id,
@@ -239,13 +243,15 @@ async function apply(
                 { signal },
               );
               if (!actual.supported) {
-                if (desired) {
+                if (desired && !warnedUnsupportedHosts.has(availableHost.id)) {
+                  warnedUnsupportedHosts.add(availableHost.id);
                   ctx.log.warn(
                     `Keep Awake is enabled but host ${availableHost.id} is not macOS or Windows`,
                   );
                 }
                 return "settled";
               }
+              warnedUnsupportedHosts.delete(availableHost.id);
               if (actual.enabled !== desired) {
                 ctx.log.warn(
                   `Keep Awake did not reach its configured state on host ${availableHost.id}; retrying`,

@@ -34,6 +34,7 @@ import {
   getLatestStoredConversationOutlineSequence,
   getLastStoredTurnRequestEvent,
   getLatestThreadSequence,
+  getLatestThreadStopAim,
   insertEvents,
   listContextWindowUsageRows,
   listLatestThreadStateEventRowsByKinds,
@@ -55,6 +56,7 @@ import {
   listActiveBackgroundTaskCountsByThreadIds,
   listLatestBackgroundTaskStateRowsByItemIds,
   listOpenBackgroundTaskItemRowsForHost,
+  listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost,
   listLatestOpenBackgroundTaskStateRowsForThread,
 } from "../../src/data/events.js";
 import type { ListStoredEventRowsArgs } from "../../src/data/events.js";
@@ -105,7 +107,7 @@ function setup() {
     projectId: project.id,
     providerId: "codex",
   });
-  return { db, project, thread };
+  return { db, host, project, thread };
 }
 
 function pruneThreadEvents(
@@ -3160,6 +3162,72 @@ describe("events", () => {
     expect(listEvents(db, { threadId: thread.id })).toHaveLength(3);
   });
 
+  it("keeps Stop aimed at the root after a delegated turn completes", () => {
+    const { db, thread } = setup();
+    const threadId = thread.id;
+    const requestId = encodeClientTurnRequestIdNumber({ value: 2 });
+    const request = (sequence: number, id: string): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "client/turn/requested",
+      ...threadEventFields,
+      data: clientTurnRequestData(id, "start"),
+    });
+    const start = (
+      sequence: number,
+      turnId: string,
+      parentToolCallId: string | null = null,
+    ): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "turn/started",
+      ...createTurnEventFields({ turnId }),
+      parentToolCallId,
+      data: JSON.stringify({
+        providerThreadId: "session",
+        parentToolCallId: parentToolCallId ?? undefined,
+      }),
+    });
+    const complete = (sequence: number, turnId: string): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "turn/completed",
+      ...createTurnEventFields({ turnId }),
+      data: JSON.stringify({ providerThreadId: "session", status: "completed" }),
+    });
+    const stop = (sequence: number): InsertEventInput => ({
+      threadId,
+      sequence,
+      type: "system/thread/interrupted",
+      ...threadEventFields,
+      data: JSON.stringify({ reason: "manual-stop" }),
+    });
+
+    insertEvents(db, noopNotifier, [
+      request(1, encodeClientTurnRequestIdNumber({ value: 1 })),
+      start(2, "previous"),
+      complete(3, "previous"),
+      request(4, requestId),
+      start(5, "root"),
+      start(6, "child", "delegation"),
+      complete(7, "child"),
+      stop(8),
+      complete(9, "root"),
+      start(10, "later"),
+    ]);
+
+    expect(getLatestThreadStopAim(db, { threadId })).toEqual({
+      turnId: "root",
+      requestIds: [requestId],
+    });
+
+    insertEvents(db, noopNotifier, [complete(11, "later"), stop(12)]);
+    expect(getLatestThreadStopAim(db, { threadId })).toEqual({
+      turnId: null,
+      requestIds: [],
+    });
+  });
+
   it("ignores delegated child turn starts when reconstructing the active stored turn", () => {
     const { db, thread } = setup();
 
@@ -4669,6 +4737,67 @@ describe("events", () => {
       listOpenBackgroundTaskItemRowsForHost(db, { hostId: host.id }),
     ).toEqual([]);
   });
+
+  it.each([10, 1_000])(
+    "finds owner-stopped background tasks without reading %i older completions",
+    (history) => {
+      const { db, host, project } = setup();
+      const environment = createEnvironment(db, noopNotifier, {
+        providerOwnsPath: false,
+        projectId: project.id,
+        hostId: host.id,
+      });
+      const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        status: "idle",
+        projectId: project.id,
+        environmentId: environment.id,
+        providerId: "codex",
+      });
+      const completed = (sequence: number, ownerStopped: boolean) => ({
+        threadId: thread.id,
+        sequence,
+        scope: threadScope(),
+        type: "item/backgroundTask/completed" as const,
+        itemId: `task-${sequence}`,
+        itemKind: "backgroundTask" as const,
+        parentToolCallId: null,
+        data: JSON.stringify({ item: { ownerStopped } }),
+      });
+      insertEvents(db, noopNotifier, [
+        ...Array.from({ length: history }, (_, index) =>
+          completed(index + 1, true),
+        ),
+        {
+          threadId: thread.id,
+          sequence: history + 1,
+          scope: threadScope(),
+          type: "client/turn/requested",
+          itemId: null,
+          itemKind: null,
+          parentToolCallId: null,
+          data: "{}",
+        },
+        completed(history + 2, false),
+        completed(history + 3, true),
+      ]);
+      let rowsRead = 0;
+      db.$client.function("json_extract", { varargs: true }, (data) => {
+        rowsRead += 1;
+        return data === JSON.stringify({ item: { ownerStopped: true } })
+          ? 1
+          : 0;
+      });
+
+      const rows = listOwnerStoppedBackgroundTaskRowsSinceLastRequestForHost(db, {
+        hostId: host.id,
+        settledSinceMs: 0,
+      });
+
+      expect(rowsRead).toBe(2);
+      expect(rows.map((row) => row.sequence)).toEqual([history + 3]);
+    },
+  );
 
   it("notifies on events-appended per thread", () => {
     const { db, project, thread } = setup();

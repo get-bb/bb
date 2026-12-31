@@ -1,4 +1,4 @@
-import { createFakePluginHost } from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
 import { randomBytes } from "node:crypto";
 import { createGateway } from "../engine/gateway.js";
 import type { Gateway, GatewayOptions } from "../engine/gateway.js";
@@ -247,7 +247,7 @@ export function createOAuthRig(
     organizationEnded,
     async setUpOrganization(secret = true) {
       await organization.configure({
-        issuer: IDP_ISSUER,
+        issuer: idp.issuer,
         clientId: IDP_CLIENT.id,
         ...(secret ? { clientSecret: IDP_CLIENT.secret } : {}),
       });

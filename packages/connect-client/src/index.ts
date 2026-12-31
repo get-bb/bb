@@ -9,6 +9,7 @@ export {
 } from "./urls.js";
 export { ConnectListError } from "./errors.js";
 export {
+  accountServersResponseSchema,
   listAccountServers,
   listAccountServersWithSession,
   type AccountServerWithUrl,

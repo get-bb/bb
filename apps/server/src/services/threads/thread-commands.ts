@@ -146,6 +146,7 @@ interface RuntimeExecutionOptionsArgs {
 interface BuildExecutionOptionsArgs {
   defaultModel?: string;
   hostId?: string | null;
+  senderUserId?: string | null;
   threadId: string;
 }
 
@@ -213,6 +214,7 @@ function toRuntimeExecutionOptions(
           hostId: host.id,
           permissionMode: args.execution.permissionMode,
           providerId: args.providerId,
+          threadId: args.threadId,
         });
   const promptMode = resolvePromptMode(args.deps.providerRegistry, {
     input: args.input,
@@ -324,6 +326,7 @@ export async function buildExecutionOptions(
     ...(args.hostId !== undefined ? { hostId: args.hostId } : {}),
     executionSource: "client/turn/requested",
     input: buildExistingThreadExecutionInput(request),
+    senderUserId: args.senderUserId,
     threadId: args.threadId,
   });
   return plan.resolvedExecution;

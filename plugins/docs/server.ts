@@ -11,6 +11,7 @@ import {
   Threads,
   type Client,
   type Implementation,
+  sliceUtf16Head,
 } from "@get-bb/plugin";
 import {
   CliError,
@@ -23,7 +24,6 @@ import {
   joinHostPath as joinPath,
   normalizeHostPath,
   resolveHostPath as resolvePath,
-  sliceUtf16Head,
   type CliContext,
   type ServerContext,
 } from "@get-bb/plugin/server";

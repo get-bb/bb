@@ -1,6 +1,6 @@
 ---
 name: add-contributor
-description: Approve a GitHub contributor to open PRs in get-bb/bb, then land the allowlist change with SlopCop and CI skipped. Use for requests such as "add @username to be able to open PRs" or an explicit add-contributor invocation.
+description: "Approves a GitHub account to open PRs in get-bb/bb and lands the allowlist change. Use for requests such as 'add @username to be able to open PRs'."
 ---
 
 # Add a contributor

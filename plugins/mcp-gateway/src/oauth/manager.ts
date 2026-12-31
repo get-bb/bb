@@ -40,6 +40,7 @@ import {
 import type { ServerOption } from "./errors.js";
 import { createAddressGuard, systemResolve } from "./guard.js";
 import type { AddressGuard, Resolve } from "./guard.js";
+import { requestOfflineAccess } from "./offline-access.js";
 import type { Organization } from "./org.js";
 import { clientSchema, serverMetadataSchema } from "./store.js";
 import type {
@@ -1526,6 +1527,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       const resource = draft.resource ?? canonicalResource(connection.url);
       if (!authorizationUrl.searchParams.has("resource"))
         authorizationUrl.searchParams.set("resource", resource);
+      requestOfflineAccess(authorizationUrl, issuer);
       const requestedScope =
         authorizationUrl.searchParams.get("scope") ?? undefined;
       if (

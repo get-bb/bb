@@ -203,9 +203,11 @@ function automationLifecycleSortRank(automation: AutomationResponse): number {
 
 function AutomationRowMetadata({
   automation,
+  person,
   project,
 }: {
   automation: ReadableOverviewAutomation | null;
+  person?: string;
   project: OverviewEntry["project"];
 }) {
   const projectLabel = automationProjectLabel(project);
@@ -232,6 +234,11 @@ function AutomationRowMetadata({
         >
           {projectLabel}
         </AutomationMetadataItem>,
+        person !== undefined ? (
+          <AutomationMetadataItem icon="User" iconLabel="Made by">
+            {person}
+          </AutomationMetadataItem>
+        ) : null,
         automation !== null ? (
           <AutomationMetadataItem icon="DateTime" iconLabel="Schedule">
             {formatAutomationTrigger(automation.trigger)}
@@ -262,6 +269,7 @@ function AutomationRowMetadata({
 
 export function OverviewRow({
   automation,
+  person,
   project,
   onNavigate,
   onEnabledChange,
@@ -269,6 +277,7 @@ export function OverviewRow({
   onDelete,
 }: {
   automation: AutomationResponse;
+  person?: string;
   project: OverviewEntry["project"];
   onNavigate: (route: AutomationDetailRoute) => void;
   onEnabledChange: (
@@ -294,7 +303,11 @@ export function OverviewRow({
       leading={<AutomationRowLeading automation={automation} />}
       title={automation.name}
       description={
-        <AutomationRowMetadata automation={automation} project={project} />
+        <AutomationRowMetadata
+          automation={automation}
+          person={person}
+          project={project}
+        />
       }
       muted={lifecycleLocked}
       onOpen={() => onNavigate(route)}
@@ -337,11 +350,13 @@ export function OverviewRow({
 
 function AutomationProblemRow({
   automation,
+  person,
   project,
   onNavigate,
   onDelete,
 }: {
   automation: AutomationReadProblem;
+  person?: string;
   project: OverviewEntry["project"];
   onNavigate: (
     route: AutomationDetailRoute,
@@ -379,7 +394,11 @@ function AutomationProblemRow({
         </span>
       }
       description={
-        <AutomationRowMetadata automation={repairTarget} project={project} />
+        <AutomationRowMetadata
+          automation={repairTarget}
+          person={person}
+          project={project}
+        />
       }
       className="items-start"
       onOpen={() =>
@@ -637,11 +656,12 @@ export function AutomationOverviewView({
     body = (
       <ResourceListPanel>
         {installedPagination.items.map((entry) => {
-          const { automation, project } = entry;
+          const { automation, person, project } = entry;
           return "problem" in automation ? (
             <AutomationProblemRow
               key={automation.id}
               automation={automation}
+              person={person}
               project={project}
               onNavigate={onOpenDetail}
               onDelete={onDelete}
@@ -650,6 +670,7 @@ export function AutomationOverviewView({
             <OverviewRow
               key={automation.id}
               automation={automation}
+              person={person}
               project={project}
               onNavigate={onOpenDetail}
               onEnabledChange={onEnabledChange}

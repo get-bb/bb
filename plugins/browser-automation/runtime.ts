@@ -1,4 +1,4 @@
-import { experimental_hostToolchain as hostToolchain } from "@get-bb/plugin-sdk/process";
+import { hostToolchain } from "@get-bb/plugin/process";
 import { constants } from "node:fs";
 import {
   access,
@@ -13,10 +13,11 @@ import { isAbsolute, join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { outputSchema, type RunOutput } from "./contracts.js";
+import { connectChrome } from "./chrome.js";
 import { createPreview, type PreviewSource } from "./preview.js";
 import { execute, OutputLimitError, supervise } from "./process.js";
 import type { ResolvedRuntime } from "./runtime-pin.js";
-import { experimental_sliceUtf16Head as sliceUtf16Head } from "@get-bb/plugin-sdk/host";
+import { sliceUtf16Head } from "@get-bb/plugin";
 
 const frameSchema = z.discriminatedUnion("type", [
   z.object({
@@ -185,13 +186,17 @@ export interface RuntimeSession {
   close(): Promise<void>;
 }
 
-export async function createRuntime(args: {
-  runtime: ResolvedRuntime;
-  dataDir: string;
-  tempDir: string;
-  connectionUrl?: string;
-  signal: AbortSignal;
-}): Promise<RuntimeSession> {
+export async function createRuntime(
+  args: {
+    runtime: ResolvedRuntime;
+    dataDir: string;
+    tempDir: string;
+    connectionUrl?: string;
+    chromePort?: number;
+    signal: AbortSignal;
+  },
+  attachChrome = connectChrome,
+): Promise<RuntimeSession> {
   const binary = args.runtime.binary;
   await mkdir(args.tempDir, { recursive: true, mode: 0o700 });
   const home = await mkdtemp(join(args.tempDir, "db-"));
@@ -199,6 +204,7 @@ export async function createRuntime(args: {
   const processes: ReturnType<typeof supervise>[] = [];
   let closed = false;
   let closing: Promise<void> | null = null;
+  let chromeConnection: Awaited<ReturnType<typeof connectChrome>> | undefined;
   let preview: PreviewSource | null = null;
   const stopped = new AbortController();
   let queue = Promise.resolve();
@@ -207,6 +213,7 @@ export async function createRuntime(args: {
     closed = true;
     stopped.abort();
     preview?.close();
+    chromeConnection?.close();
     const attempt = (async () => {
       await Promise.all(processes.map((child) => child.close()));
       await rm(home, { recursive: true, force: true });
@@ -217,7 +224,10 @@ export async function createRuntime(args: {
     closing = attempt;
     return attempt;
   };
-  const startup = AbortSignal.any([args.signal, AbortSignal.timeout(30_000)]);
+  const startup = AbortSignal.any([
+    args.signal,
+    AbortSignal.timeout(args.chromePort === undefined ? 30_000 : 90_000),
+  ]);
   async function waitForFile(path: string): Promise<string> {
     while (true) {
       startup.throwIfAborted();
@@ -234,7 +244,10 @@ export async function createRuntime(args: {
   }
   try {
     let connectionUrl = args.connectionUrl;
-    if (connectionUrl === undefined) {
+    if (args.chromePort !== undefined) {
+      chromeConnection = await attachChrome(home, args.chromePort, startup);
+      connectionUrl = chromeConnection.url;
+    } else if (connectionUrl === undefined) {
       const chrome = await findChrome(args.dataDir);
       const profile = join(home, "profile");
       processes.push(
@@ -267,8 +280,9 @@ export async function createRuntime(args: {
     }
     const endpoint = new URL(connectionUrl);
     if (
-      endpoint.protocol !== "ws:" ||
-      !["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname)
+      !chromeConnection &&
+      (endpoint.protocol !== "ws:" ||
+        !["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname))
     )
       throw new Error(
         "Desktop connection must be a private loopback WebSocket on the selected host",
@@ -285,12 +299,13 @@ export async function createRuntime(args: {
         const deadline = AbortSignal.any([
           signal,
           stopped.signal,
+          ...(chromeConnection ? [chromeConnection.disconnected] : []),
           AbortSignal.timeout(timeoutMs),
         ]);
-        deadline.throwIfAborted();
         if (closed || processes.some((child) => !child.alive()))
           throw new Error("Browser session stopped; open a new session");
         try {
+          deadline.throwIfAborted();
           const stdout = await execute(
             binary,
             [
@@ -315,6 +330,12 @@ export async function createRuntime(args: {
           if (output.exitCode === 124) await close();
           return output;
         } catch (error) {
+          if (chromeConnection?.disconnected.aborted && !closed) {
+            await close();
+            throw new Error(
+              "Chrome disconnected; open a new session with user approval",
+            );
+          }
           if (error instanceof OutputLimitError)
             return {
               text: `${error.message}, so the run was stopped. The session is still open; return or print less output.`,
@@ -331,8 +352,20 @@ export async function createRuntime(args: {
       );
       return result;
     };
-    await run("await browser.listPages()", 30_000, startup);
-    if (args.connectionUrl === undefined) preview = createPreview(url);
+    if (chromeConnection) {
+      const ready = await run(
+        'await browser.getPage("main"); undefined',
+        30_000,
+        startup,
+      );
+      if (ready.exitCode !== 0)
+        throw new Error(
+          "Chrome could not open a new automation page. Confirm the selected browser and approve the connection.",
+        );
+    } else {
+      await run("await browser.listPages()", 30_000, startup);
+      if (args.connectionUrl === undefined) preview = createPreview(url);
+    }
     return { run, preview, close };
   } catch (error) {
     await close();

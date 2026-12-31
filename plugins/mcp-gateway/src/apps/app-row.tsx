@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, useExperiment } from "@get-bb/plugin/experimental-ui";
-import type { TimelineRendererProps } from "@get-bb/plugin/ui";
+import { Ui } from "@get-bb/plugin";
+import { type TimelineRendererProps } from "@get-bb/plugin/ui";
 import type { Client } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,6 @@ import {
 type Contract = Client<typeof McpGateway, "app">;
 type AppView = NonNullable<Awaited<ReturnType<Contract["appsGet"]>>["app"]>;
 
-const EXPERIMENT = "mcpGateway";
 const GATEWAY_CALL_TOOL = "bb_mcp_call_tool";
 const MIN_HEIGHT = 120;
 const MAX_HEIGHT = 720;
@@ -274,7 +273,7 @@ function AppPanel({ app }: { app: AppView }) {
   return (
     <div className="mb-3" data-mcp-app-row="">
       <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Icon name="Plug02" className="size-3.5" aria-hidden />
+        <Ui.Icon name="Plug02" className="size-3.5" aria-hidden />
         <span>
           App from {app.connection.name} · {app.tool.title ?? app.tool.name}
         </span>
@@ -307,13 +306,12 @@ function AppPanel({ app }: { app: AppView }) {
 
 export function McpAppRow(props: TimelineRendererProps) {
   const { row, Original } = props;
-  const enabled = useExperiment(EXPERIMENT);
   const rpc = useService(McpGateway);
   const [app, setApp] = useState<AppView | null>(null);
   const callId: unknown = row.callId;
   const settled = row.status !== "pending";
   useEffect(() => {
-    if (!enabled || !settled || typeof callId !== "string") return;
+    if (!settled || typeof callId !== "string") return;
     let current = true;
     rpc.appsGet({ threadId: row.threadId, callId }).then(
       (answer) => {
@@ -324,7 +322,7 @@ export function McpAppRow(props: TimelineRendererProps) {
     return () => {
       current = false;
     };
-  }, [enabled, settled, callId, row.threadId, rpc]);
+  }, [settled, callId, row.threadId, rpc]);
   return (
     <>
       {app === null ? null : <AppPanel app={app} />}

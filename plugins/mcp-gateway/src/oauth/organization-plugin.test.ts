@@ -1,7 +1,10 @@
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import entry, { EXPERIMENT_KEY } from "../server.js";
+import entry from "../server.js";
 import {
   createFakeAuthServer,
   protectServer,
@@ -87,7 +90,6 @@ async function world() {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: BB,
-    experiments: [EXPERIMENT_KEY],
   });
   cleanups.push(async () => {
     await host.harness.lifecycle.dispose();

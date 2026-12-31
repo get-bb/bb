@@ -1,8 +1,6 @@
-import {
-  experimental_makeActionContext,
-  experimental_makePanelController,
-} from "@get-bb/plugin/testing";
-import { loadPluginApp } from "@get-bb/plugin/testing/app";
+import { experimental_makeActionContext } from "@get-bb/plugin/bb-only/testing";
+import { makePanelController } from "@get-bb/plugin/testing";
+import { loadPluginApp } from "@get-bb/plugin/bb-only/testing/app";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const rpc =
@@ -20,7 +18,7 @@ afterEach(() => {
 });
 
 function panelStub() {
-  return experimental_makePanelController({
+  return makePanelController({
     openTab: vi.fn(() => true),
   });
 }

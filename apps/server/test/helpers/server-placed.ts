@@ -74,7 +74,7 @@ export async function waitFor<T>(
 
 export async function api<T>(
   harness: TestAppHarness,
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<T> {

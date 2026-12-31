@@ -10,6 +10,7 @@ import {
   systemMessageKindSchema,
   systemMessageSubjectSchema,
   threadEventItemPresentationSchema,
+  threadEventMcpSignInSchema,
   threadEventPlanStepSchema,
   threadEventSearchModeSchema,
   threadTurnInitiatorSchema,
@@ -125,6 +126,7 @@ export const timelineUserConversationRowSchema =
     role: z.literal("user"),
     initiator: threadTurnInitiatorSchema,
     senderThreadId: z.string().nullable(),
+    senderUserId: z.string().optional(),
     systemMessageKind: systemMessageKindSchema,
     systemMessageSubject: systemMessageSubjectSchema.nullable(),
     turnRequest: timelineConversationTurnRequestSchema,
@@ -211,6 +213,7 @@ export const timelineGenericOperationSystemRowSchema =
     systemKind: z.literal("operation"),
     operationKind: timelineGenericSystemOperationKindSchema,
     reasoningId: z.string().optional(),
+    mcpSignIn: threadEventMcpSignInSchema.optional(),
     completedAt: z.number().nullable(),
     ...timelineContentDeferredField,
   });
@@ -273,15 +276,25 @@ const timelineRowPresentationField = {
   presentation: timelineRowPresentationSchema.optional(),
 };
 
+const fullOutputAvailabilitySchema = z.enum([
+  "available",
+  "detail-limit",
+  "retention-expired",
+]);
 export const timelineOutputPreviewSchema = z.object({
-  experimental_fullOutputAvailability: z.enum([
-    "available",
-    "detail-limit",
-    "retention-expired",
-  ]),
+  fullOutputAvailability: fullOutputAvailabilitySchema.optional(),
+  experimental_fullOutputAvailability: fullOutputAvailabilitySchema,
   totalChars: z.number().int().nonnegative(),
 });
 export type TimelineOutputPreview = z.infer<typeof timelineOutputPreviewSchema>;
+export const timelineOutputPreview = (
+  availability: z.infer<typeof fullOutputAvailabilitySchema>,
+  totalChars: number,
+): TimelineOutputPreview => ({
+  fullOutputAvailability: availability,
+  experimental_fullOutputAvailability: availability,
+  totalChars,
+});
 
 export const timelineCommandWorkRowSchema = timelineWorkRowBaseSchema.extend({
   workKind: z.literal("command"),
@@ -520,6 +533,7 @@ export const timelineQuestionWorkRowSchema = timelineWorkRowBaseSchema.extend({
   lifecycle: z.enum(timelineQuestionLifecycleValues),
   questions: z.array(pendingInteractionUserQuestionQuestionSchema),
   answers: z.record(z.string(), pendingInteractionUserAnswerSchema).nullable(),
+  answeredByUserId: z.string().optional(),
   statusReason: z.string().nullable(),
 });
 export type TimelineQuestionWorkRow = z.infer<

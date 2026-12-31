@@ -45,15 +45,18 @@ describe("MCP sign-in warnings", () => {
       },
     });
 
-    const topLevelWarningTitles = rendered.rows.flatMap((row) =>
+    const topLevelWarnings = rendered.rows.flatMap((row) =>
       row.kind === "system" &&
       row.systemKind === "operation" &&
       row.operationKind === "warning"
-        ? [row.title]
+        ? [{ title: row.title, mcpSignIn: row.mcpSignIn }]
         : [],
     );
-    expect(topLevelWarningTitles).toEqual([
-      'MCP server "linear" needs you to sign in again',
+    expect(topLevelWarnings).toEqual([
+      {
+        title: 'MCP server "linear" needs you to sign in again',
+        mcpSignIn: { server: "linear" },
+      },
     ]);
   });
 });

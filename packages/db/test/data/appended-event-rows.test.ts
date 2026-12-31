@@ -5,6 +5,7 @@ import {
   appendDaemonEventsInTransaction,
   insertEvents,
   listAppendedEventRows,
+  listStoredEventRowsAtSequences,
   listStoredEventRowsInSequenceRange,
   listStoredTimelineWindowEventRows,
   selectAppendedTimelineWindowRows,
@@ -12,7 +13,7 @@ import {
 } from "../../src/data/events.js";
 import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
-import { createThread } from "../../src/data/threads.js";
+import { createThread, getThread } from "../../src/data/threads.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
@@ -145,6 +146,32 @@ describe("listAppendedEventRows", () => {
     );
     expect(rows[0]!.data).toContain("more characters truncated]");
   });
+});
+
+it("reads the events at chosen sequences of one thread", () => {
+  const threadId = setup();
+  const { projectId } = getThread(db, threadId)!;
+  const otherThreadId = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
+    projectId,
+    providerId: "codex",
+  }).id;
+  insertEvents(db, noopNotifier, [
+    commandCompleted(threadId, 1, "x".repeat(400)),
+    commandCompleted(threadId, 2, "second"),
+    commandCompleted(threadId, 3, "third"),
+    commandCompleted(otherThreadId, 3, "of another thread"),
+  ]);
+  const readAt = (sequences: number[]) =>
+    listStoredEventRowsAtSequences(db, {
+      maxInlineOutputChars: 200,
+      sequences,
+      threadId,
+    });
+  const all = listStoredEventRowsInSequenceRange(db, range(threadId, 200));
+
+  expect(readAt([3, 1, 7])).toEqual([all[2], all[0]]);
+  expect(readAt([])).toEqual([]);
 });
 
 describe("selectAppendedTimelineWindowRows", () => {

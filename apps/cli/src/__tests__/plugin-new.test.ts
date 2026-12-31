@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PLUGIN_API_VERSION } from "@bb/domain";
+import { PLUGIN_API_VERSION, PLUGIN_SDK_VERSION } from "@bb/domain";
 import { RESERVED_BB_CLI_COMMANDS } from "@bb/domain/plugin-cli";
 import { hostToolchain } from "@bb/process-utils";
 import { Command } from "commander";
@@ -87,8 +87,21 @@ describe("bb plugin new dependency install", () => {
     expect(logged).not.toContain("  npm install --include=dev");
   });
 
-  it("declares the plugin API where production installs keep it", async () => {
-    await runPluginNew(["extras"]);
+  it("starts on @get-bb/plugin-sdk, pinned to this bb's version", async () => {
+    await runPluginNew(["pinned"]);
+
+    const dir = join(workDir, "bb-plugin-pinned");
+    const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
+    expect(pkg.devDependencies["@get-bb/plugin-sdk"]).toBe(PLUGIN_SDK_VERSION);
+    expect(pkg.dependencies["@get-bb/plugin"]).toBeUndefined();
+    expect(await isInstalled("bb-plugin-pinned", "@get-bb/plugin-sdk")).toBe(
+      true,
+    );
+    expect(warned).toEqual([]);
+  });
+
+  it("starts on @get-bb/plugin with --preview-api", async () => {
+    await runPluginNew(["extras", "--preview-api"]);
     const dir = join(workDir, "bb-plugin-extras");
     const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     expect(pkg.dependencies["@get-bb/plugin"]).toBe(`^${PLUGIN_API_VERSION}`);
@@ -129,7 +142,7 @@ describe("bb plugin new dependency install", () => {
     expect(logged).toContain("  npm install --include=dev");
   });
 
-  it("warns, without failing, when this bb's plugin API is not on npm yet", async () => {
+  it("warns, without failing, when this bb's plugin SDK is not on npm yet", async () => {
     vi.stubEnv("BB_TEST_NPM_VIEW", "missing");
 
     await runPluginNew(["unpublished"]);
@@ -139,9 +152,19 @@ describe("bb plugin new dependency install", () => {
     );
     const warnings = warned.join("\n");
     expect(warnings).toContain(
-      `@get-bb/plugin ${PLUGIN_API_VERSION} — the version this bb supports — was not found on npm`,
+      `@get-bb/plugin-sdk ${PLUGIN_SDK_VERSION} — the version this bb supports — was not found on npm`,
     );
     expect(warnings).toContain("pnpm pack");
+  });
+
+  it("checks npm for @get-bb/plugin with --preview-api", async () => {
+    vi.stubEnv("BB_TEST_NPM_VIEW", "missing");
+
+    await runPluginNew(["unpublished", "--preview-api"]);
+
+    expect(warned.join("\n")).toContain(
+      `@get-bb/plugin ${PLUGIN_API_VERSION} — the version this bb supports — was not found on npm`,
+    );
   });
 
   it("treats a 404 for the package itself as a positive miss", async () => {
@@ -150,7 +173,7 @@ describe("bb plugin new dependency install", () => {
     await runPluginNew(["missing-package"]);
 
     expect(warned.join("\n")).toContain(
-      `@get-bb/plugin ${PLUGIN_API_VERSION} — the version this bb supports — was not found on npm`,
+      `@get-bb/plugin-sdk ${PLUGIN_SDK_VERSION} — the version this bb supports — was not found on npm`,
     );
   });
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Icon } from "@get-bb/plugin/experimental-ui";
+import { Ui } from "@get-bb/plugin";
 import type { Client } from "@get-bb/plugin";
 import { useEvent, useService } from "@get-bb/plugin/app";
 import { Button } from "@/components/ui/button";
@@ -181,7 +181,7 @@ export function ProjectAccessView({
           className="-ml-2 text-muted-foreground"
           onClick={onBack}
         >
-          <Icon name="ArrowLeft" className="size-3.5" />
+          <Ui.Icon name="ArrowLeft" className="size-3.5" />
           Connections
         </Button>
       </div>

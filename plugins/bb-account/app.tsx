@@ -5,9 +5,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Shell, type Client } from "@get-bb/plugin";
+import { Ui, Shell, type Client } from "@get-bb/plugin";
 import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
-import { UrlLink } from "@get-bb/plugin/ui";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,
@@ -350,9 +349,9 @@ function signOutNotice(result: SignOutResult): ReactNode {
     <p className="text-xs text-destructive-text">
       Signed out here, but getbb.app didn't confirm it revoked this server (
       {result.message}). Remove it from{" "}
-      <UrlLink href={result.dashboardUrl} target="_blank" rel="noreferrer">
+      <Ui.UrlLink href={result.dashboardUrl} target="_blank" rel="noreferrer">
         your dashboard
-      </UrlLink>
+      </Ui.UrlLink>
       .
     </p>
   );
@@ -479,14 +478,14 @@ function SignInDialogBody({
       {pending ? (
         <>
           <Button type="button" asChild>
-            <UrlLink
+            <Ui.UrlLink
               href={login.verificationUrl}
               target="_blank"
               rel="noreferrer"
             >
               Open getbb.app
               <Icon name="ExternalLink" className="size-3.5" />
-            </UrlLink>
+            </Ui.UrlLink>
           </Button>
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <ActivityMotion
@@ -734,7 +733,7 @@ function AccountSettingsSection() {
 }
 
 export default definePlugin({
-  inject: [AccountSetup, Shell],
+  inject: [Ui, AccountSetup, Shell],
   apply(ctx) {
     ctx.shell.settingsSection.add({
       id: "account",

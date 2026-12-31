@@ -20,6 +20,7 @@ import {
   listRunningAutomationRuns,
   listRunningAutomationRunsByThread,
   setAutomationEnabled,
+  setAutomationRunFailedRequest,
   setAutomationRunThread,
   updateAutomation,
 } from "../../../../plugins/automations/src/data.js";
@@ -292,6 +293,14 @@ const AUTOMATIONS_CASES: readonly QueryCostCase<AutomationsSeed>[] = [
       setAutomationRunThread(db.$client, {
         runId: seed.runningRunId,
         threadId: seed.runningRunThreadId,
+      }),
+  },
+  {
+    name: `${AUTOMATIONS}#setAutomationRunFailedRequest`,
+    run: (db, _fixture, seed) =>
+      setAutomationRunFailedRequest(db.$client, {
+        runId: seed.runningRunId,
+        requestId: "creq_failed",
       }),
   },
   {

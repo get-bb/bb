@@ -446,8 +446,13 @@ async function runScriptFileTurn(threadId) {
         );
         continue;
       }
-      await requestFromClient(entry.method, params);
+      const answer = requestFromClient(entry.method, params);
+      if (entry.continueBeforeAnswer !== true) await answer;
       continue;
+    }
+    if (entry.kind === "exit") {
+      setTimeout(() => process.exit(1), entry.afterMs);
+      return;
     }
     if (entry.method === "turn/started") {
       openTurnIdsByThreadId.set(threadId, params.turn.id);
@@ -521,7 +526,10 @@ async function handleRequest(message) {
       if (script?.configReadError) {
         respondError(id, -32601, "Configuration read unavailable");
       } else {
-        respond(id, script?.configRead ?? { config: { model: null } });
+        setTimeout(
+          () => respond(id, script?.configRead ?? { config: { model: null } }),
+          script?.configReadDelayMs ?? 0,
+        );
       }
       return;
     case "skills/list":

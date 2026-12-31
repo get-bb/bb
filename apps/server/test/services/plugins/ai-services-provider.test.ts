@@ -28,7 +28,7 @@ const OLD_PLUGIN = `
   }
 `;
 const NEW_PLUGIN = `
-  import { AiServices } from "@get-bb/plugin/experimental";
+  import { AiServices } from "@get-bb/plugin";
   import { definePlugin } from "@get-bb/plugin/server";
   export default definePlugin({
     inject: [AiServices],
@@ -43,7 +43,7 @@ const NEW_PLUGIN = `
   });
 `;
 const OTHER_PROVIDER = `
-  import { AiServices } from "@get-bb/plugin/experimental";
+  import { AiServices } from "@get-bb/plugin";
   import { definePlugin } from "@get-bb/plugin/server";
   export default definePlugin({
     provides: [AiServices],

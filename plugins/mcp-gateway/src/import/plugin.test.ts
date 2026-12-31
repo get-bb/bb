@@ -1,14 +1,16 @@
 import { HttpError } from "@get-bb/plugin/server";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
-import entry, { EXPERIMENT_KEY } from "../server.js";
+import entry from "../server.js";
 import { importAppliedSchema, importScanSchema } from "./contract.js";
 
 it("lists on the chosen machine, re-reads approved keys and imports without a probe, a file write or a copied credential", async () => {
   const { bb, harness } = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
-    experiments: [EXPERIMENT_KEY],
   });
   const primary = { id: "remote", name: "Test machine", status: "connected" };
   const scope = { hostId: primary.id, projectPath: "/project" };

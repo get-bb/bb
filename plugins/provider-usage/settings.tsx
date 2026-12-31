@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ProviderIcon } from "@get-bb/plugin/experimental-ui";
+import { Ui } from "@get-bb/plugin";
 import { useService } from "@get-bb/plugin/app";
 import { formatUsdCents } from "./usage-format.js";
 import { Button } from "@/components/ui/button";
@@ -227,7 +227,7 @@ function ProviderUsageBlock({
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <span aria-hidden="true" className="mt-0.5 shrink-0">
-            <ProviderIcon
+            <Ui.ProviderIcon
               providerKind="agent"
               provider={{ ...config.provider, id: config.providerId }}
               className="size-4"

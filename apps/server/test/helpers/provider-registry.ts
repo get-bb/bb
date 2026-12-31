@@ -18,6 +18,7 @@ import {
   EMPTY_PROVIDER_NATIVE_ROOTS,
   type JsonValue,
   parseNamespacedGlyph,
+  pluginManifestIcons,
   pluginPackageJsonSchema,
   type ProviderInfo,
 } from "@bb/domain";
@@ -121,7 +122,7 @@ async function declaredIcons(pluginId: string): Promise<Map<string, string>> {
       ),
     ),
   );
-  return new Map(Object.entries(manifest.bb.branding.experimental_icons ?? {}));
+  return new Map(Object.entries(pluginManifestIcons(manifest.bb).icons));
 }
 
 function providerIconSnapshot(args: {

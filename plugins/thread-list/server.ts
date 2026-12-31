@@ -1,4 +1,4 @@
-import { Cli, Preferences, Storage } from "@get-bb/plugin";
+import { Cli, People, Preferences, Storage } from "@get-bb/plugin";
 import {
   cliCommand,
   defineCli,
@@ -24,7 +24,7 @@ import {
 const PREFERENCE_KV_PREFIX = "preference:";
 const MIGRATION_KV_KEY = "migration:ui-preferences:v1";
 
-const inject = [Cli, Preferences, Storage] as const;
+const inject = [Cli, People, Preferences, Storage] as const;
 const provides = [Layout] as const;
 type Server = ServerContext<typeof inject, typeof provides>;
 function kvKey(key: PreferenceKey): string {
@@ -32,6 +32,12 @@ function kvKey(key: PreferenceKey): string {
 }
 
 function createPreferenceStore(ctx: Server) {
+  async function ownKey(key: PreferenceKey): Promise<string> {
+    const person = await ctx.people.me();
+    return person === null || person.isOwner
+      ? kvKey(key)
+      : `person:${person.id}:${kvKey(key)}`;
+  }
   async function changed(
     key: PreferenceKey,
     value: unknown,
@@ -43,7 +49,7 @@ function createPreferenceStore(ctx: Server) {
   async function read<Key extends PreferenceKey>(
     key: Key,
   ): Promise<PreferenceValue<Key>> {
-    const stored = await ctx.storage.kv.get<unknown>(kvKey(key));
+    const stored = await ctx.storage.kv.get<unknown>(await ownKey(key));
     if (stored === undefined) return getPreferenceDefault(key);
     const parsed = parseStoredPreferenceValue(key, stored);
     if (parsed.success) return parsed.value;
@@ -72,7 +78,7 @@ function createPreferenceStore(ctx: Server) {
     if (!parsed.success) {
       throw new PreferenceValidationError(key, parsed.message);
     }
-    await ctx.storage.kv.set(kvKey(key), parsed.value);
+    await ctx.storage.kv.set(await ownKey(key), parsed.value);
     await changed(key, parsed.value, origin);
     return parsed.value;
   }
@@ -80,7 +86,7 @@ function createPreferenceStore(ctx: Server) {
   async function reset<Key extends PreferenceKey>(
     key: Key,
   ): Promise<PreferenceValue<Key>> {
-    await ctx.storage.kv.delete(kvKey(key));
+    await ctx.storage.kv.delete(await ownKey(key));
     const value = getPreferenceDefault(key);
     await changed(key, value, null);
     return value;
@@ -175,6 +181,7 @@ async function threadListPlugin(ctx: Server) {
   ctx.cli.register(
     defineCli({
       name: ctx.pluginId,
+      access: "everyone",
       summary:
         "Inspect and change the sidebar thread list's layout preferences",
       description:

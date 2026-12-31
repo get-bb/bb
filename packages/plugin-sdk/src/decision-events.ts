@@ -10,6 +10,7 @@ import type {
   BbPluginApi,
 } from "@get-bb/plugin-sdk";
 import type { AgentSession, AgentConfiguration } from "./agents.js";
+import type { InstructionReaders } from "./people.js";
 type ProviderEnv = Parameters<PluginProviders["experimental_contributeEnv"]>[1];
 type ProviderHealth = Parameters<
   PluginProviders["experimental_contributeEnvHealth"]
@@ -26,18 +27,26 @@ export interface Contributions {
   providerEnvHealthResolvers: Map<string, ProviderHealth>;
 }
 
-type Dispatch = Omit<MessageDispatchHookContext, "experimental_submission"> & {
+export type DispatchContext = Omit<
+  MessageDispatchHookContext,
+  "experimental_submission"
+> & {
   submission: MessageDispatchHookContext["experimental_submission"];
 };
 
 export interface DecisionEvents {
   "agent/configure": (session: AgentSession) => AgentConfiguration;
-  "agent/instructions": NonNullable<Contributions["instructionProvider"]>;
+  "agent/instructions": (session: {
+    readonly threadId: string;
+    readonly projectId: string;
+    /** Left out when only the owner of the bb writes in this thread. */
+    readonly readers?: InstructionReaders;
+  }) => string | null;
   "agent/mcpServers": NonNullable<Contributions["mcpServersProvider"]>;
   "provider/environment": ProviderEnv;
   "provider/environmentHealth": ProviderHealth;
   "message/beforeDispatch": (
-    context: Dispatch,
+    context: DispatchContext,
   ) => ReturnType<PluginHookHandler<"message.dispatch">>;
   "thread/beforePurge": PluginHookHandler<"thread.delete_finalize">;
 }
@@ -112,7 +121,10 @@ export function listenDecision(
   }
   if (name === "agent/instructions") {
     const select = handler as DecisionEvents[typeof name];
-    bb.agents.contributeInstructions((session) => ask(() => select(session)));
+    bb.agents.contributeInstructions(
+      ({ threadId, projectId, experimental_readers: readers }) =>
+        ask(() => select({ threadId, projectId, ...(readers && { readers }) })),
+    );
     return detach(() => {
       records.instructionProvider = null;
     });

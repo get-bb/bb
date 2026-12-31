@@ -6,7 +6,7 @@
   "description": "Routes Claude and Codex API traffic across provider account pools.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Account Pooler [Experimental]",
@@ -16,6 +16,9 @@
     },
     "server": "./src/server.ts",
     "app": "./app.tsx"
+  },
+  "exports": {
+    "./contract": "./contract.ts"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit",
@@ -42,6 +45,8 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "bb-plugin-bb--provider-usage": "workspace:*",
+    "bb-plugin-provider-retry": "workspace:*",
     "better-sqlite3": "13.0.3",
     "cron-parser": "^5.10.7",
     "hono": "4.13.23",

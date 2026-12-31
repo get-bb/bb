@@ -15,7 +15,7 @@ import {
   findReleaseEntry,
   nightlyBaseVersion,
   type SourceUpdateNotes,
-} from "./release-notes-model";
+} from "@/components/app-update/release-notes-model";
 import {
   getReleaseNotesUrl,
   getSourceCompareUrl,

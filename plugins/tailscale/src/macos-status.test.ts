@@ -1,7 +1,10 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
+import {
+  createFakePluginHost,
+  startPlugin,
+} from "@get-bb/plugin/bb-only/testing";
 import { expect, it, vi } from "vitest";
 import { createTailscalePlugin } from "./plugin.js";
 import { systemTailscale, TAILSCALE_CLI_ENV } from "./tailscale-cli.js";

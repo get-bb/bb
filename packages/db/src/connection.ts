@@ -2,7 +2,10 @@ import Database from "better-sqlite3";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { resourceUsage, threadCpuUsage } from "node:process";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import {
+  drizzle,
+  type BetterSQLite3Database,
+} from "drizzle-orm/better-sqlite3";
 import { registerHostPathSqlFunctions } from "./data/host-path-sql.js";
 import {
   createWalSampler,
@@ -433,7 +436,14 @@ export function createConnection(
   registerHostPathSqlFunctions(sqlite);
   instrumentSqliteClient(sqlite, options);
 
-  const db = drizzle({ client: sqlite, schema });
+  return adoptConnection(drizzle({ client: sqlite, schema }));
+}
+
+/** Gives a Drizzle connection bb's query cache and after-commit callbacks. */
+export function adoptConnection(
+  db: BetterSQLite3Database<typeof schema> & { $client: Database.Database },
+) {
+  const sqlite = db.$client;
   const queries = new Map<(db: DbQueryConnection) => unknown, unknown>();
   compiledQueries.set(db, queries);
   rootConnections.set(db, db);

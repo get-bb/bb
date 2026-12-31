@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import type { ConnectStatus } from "@/src/types";
 
 const app = await loadPluginApp(() => import("./app"), {
@@ -964,6 +964,36 @@ describe("connect setup guide section", () => {
     fireEvent.click(setUp);
     await slot.findByText("bb connect is on");
     slot.getByText("https://workstation.getbb.app");
+  });
+
+  it("uses the mobile settings QR size for both install links and pairing", async () => {
+    const slot = renderSlot(
+      section(),
+      { onPhone: false, onSetupStarted: () => {}, onSetupFailed: () => {} },
+      {
+        rpc: connectRpc({
+          status: () => connected(),
+          createMachineCode: () => ({
+            code: "PAIR-CODE",
+            expiresAt: Date.now() + 600_000,
+            serverUrl: "https://workstation.getbb.app",
+          }),
+        }),
+      },
+    );
+
+    for (const platform of ["iPhone", "Android"]) {
+      fireEvent.click(await slot.findByRole("button", { name: platform }));
+      const install = await slot.findByRole("img", {
+        name: `QR code to install bb on ${platform}`,
+      });
+      expect.soft(install.classList).toContain("size-40");
+    }
+    await openPairingStep(slot);
+    const pairing = await slot.findByRole("img", {
+      name: "QR code to pair the bb mobile app",
+    });
+    expect(pairing.classList).toContain("size-40");
   });
 
   it("starts on the install step with no QR, pairs on the next step, then shows only Phone paired", async () => {

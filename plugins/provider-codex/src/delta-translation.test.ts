@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { experimental_REASONING_PRESENTATION as REASONING_PRESENTATION } from "@get-bb/plugin-sdk/provider-bridge";
-import { experimental_createDeltaAssembler as createDeltaAssembler } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { REASONING_PRESENTATION } from "@get-bb/plugin/provider-bridge";
+import { createDeltaAssembler } from "@get-bb/plugin/provider-bridge/testing";
 import type {
   DeltaAssembler,
   ThreadEvent,
-} from "@get-bb/plugin-sdk/provider-bridge/testing";
+} from "@get-bb/plugin/provider-bridge/testing";
 import type { ServerNotification as CodexServerNotification } from "./generated/codex-app-server/schema/ServerNotification.js";
 import type { RateLimitSnapshot } from "./generated/codex-app-server/schema/v2/RateLimitSnapshot.js";
 import type { Turn } from "./generated/codex-app-server/schema/v2/Turn.js";
@@ -1803,7 +1803,7 @@ describe("codex error and warning translation", () => {
     );
   });
 
-  it("warns once per server when an MCP server needs sign-in and ignores other startup states", () => {
+  it("warns once per server when an MCP server's sign-in ended and ignores other startup states", () => {
     const harness = createHarness();
     const startup = (params: Record<string, unknown>) =>
       harness.translate({
@@ -1814,7 +1814,8 @@ describe("codex error and warning translation", () => {
     const reauthFailure = {
       name: "linear",
       status: "failed",
-      error: "MCP client for `linear` failed to start: Auth required",
+      error:
+        "The linear MCP server requires OAuth reauthentication. Run `codex mcp login linear`.",
       failureReason: "reauthenticationRequired",
     };
 
@@ -1845,14 +1846,11 @@ describe("codex error and warning translation", () => {
       startup({
         name: "notion",
         status: "failed",
-        error: "Auth required. Run `codex mcp login notion` to authenticate.",
+        error:
+          "The notion MCP server is not logged in. Run `codex mcp login notion`.",
+        failureReason: null,
       }),
-    ).toContainEqual(
-      expect.objectContaining({
-        type: "provider/warning",
-        mcpSignIn: { server: "notion" },
-      }),
-    );
+    ).toEqual([]);
 
     expect(startup({ name: "linear", status: "ready", error: null })).toEqual(
       [],

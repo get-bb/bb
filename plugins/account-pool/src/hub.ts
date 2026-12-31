@@ -1,8 +1,8 @@
-import { sliceUtf16Head } from "@get-bb/plugin/server";
+import { sliceUtf16Head } from "@get-bb/plugin";
 import {
   retryAvailabilitySchema,
   type RetryAvailability,
-} from "./retry-contract.js";
+} from "bb-plugin-provider-retry/contract";
 import { HUB_TOKEN_HEADER } from "./parent-pool.js";
 import type {
   Account,
@@ -20,7 +20,10 @@ import {
   DEFAULT_CODEX_REFRESH_URL,
   DEFAULT_CODEX_USAGE_URL,
 } from "./codex-adapter.js";
-import type { ProviderAdapter } from "./provider-adapter.js";
+import type {
+  ProviderAdapter,
+  UsageRefreshResult,
+} from "./provider-adapter.js";
 import {
   OAuthRefreshError,
   TransientOAuthRefreshError,
@@ -166,6 +169,11 @@ interface TransportBackoff {
   probing: boolean;
 }
 
+type UsageCheckOutcome =
+  | UsageRefreshResult["kind"]
+  | "skipped"
+  | "account-error";
+
 interface UsageCheckFailure {
   kind: "rate-limited" | "failed";
   retryAt: number;
@@ -189,7 +197,10 @@ export class AccountPoolHub {
   private readonly transientFailures = new Map<string, number>();
   private affinityBindings = new Map<string, AccountBinding>();
   private activeAccounts = new Map<PoolProvider, ActiveAccount>();
-  private readonly usageRefreshes = new Map<string, Promise<void>>();
+  private readonly usageRefreshes = new Map<
+    string,
+    Promise<UsageCheckOutcome>
+  >();
   private readonly lastUsageRefreshAt = new Map<string, number>();
   private readonly usageFailures = new Map<string, UsageCheckFailure>();
   private readonly drainWaiters = new Set<() => void>();
@@ -207,7 +218,7 @@ export class AccountPoolHub {
     this.stopped = new AbortController();
     this.accepting = true;
     while (!signal.aborted) {
-      await this.refreshUsage(undefined, false, signal);
+      await this.refreshUsage(signal);
       await waitForDelay(DEFAULT_USAGE_REFRESH_INTERVAL_MS, signal);
     }
     await this.stop();
@@ -346,21 +357,27 @@ export class AccountPoolHub {
     }
   }
 
-  async refreshUsage(
-    accountId?: string,
-    force = false,
-    signal?: AbortSignal,
-  ): Promise<void> {
+  async refreshUsageForAccount(
+    accountId: string,
+    force: boolean,
+  ): Promise<UsageCheckOutcome | null> {
+    const account = await this.options.accounts.get(accountId);
+    if (account === null) return null;
+    if (!account.enabled || account.kind !== "oauth") return "skipped";
+    return this.refreshAccountUsage(
+      account,
+      force ? 0 : DEFAULT_USAGE_REFRESH_INTERVAL_MS,
+      force,
+    );
+  }
+
+  async refreshUsage(signal?: AbortSignal): Promise<void> {
     const accounts = (await this.options.accounts.list()).filter(
-      (account) =>
-        account.enabled &&
-        account.kind === "oauth" &&
-        (accountId === undefined || account.id === accountId),
+      (account) => account.enabled && account.kind === "oauth",
     );
     await this.refreshAccountsSequentiallyByProvider(
       accounts,
-      force ? 0 : DEFAULT_USAGE_REFRESH_INTERVAL_MS,
-      force,
+      DEFAULT_USAGE_REFRESH_INTERVAL_MS,
       signal,
     );
   }
@@ -368,7 +385,6 @@ export class AccountPoolHub {
   private async refreshAccountsSequentiallyByProvider(
     accounts: readonly Account[],
     minIntervalMs: number,
-    recoverError = false,
     signal?: AbortSignal,
   ): Promise<void> {
     const byProvider = new Map<PoolProvider, Account[]>();
@@ -381,7 +397,7 @@ export class AccountPoolHub {
       [...byProvider.values()].map(async (group) => {
         for (const account of group) {
           if (signal?.aborted) return;
-          await this.refreshAccountUsage(account, minIntervalMs, recoverError);
+          await this.refreshAccountUsage(account, minIntervalMs);
         }
       }),
     );
@@ -411,7 +427,6 @@ export class AccountPoolHub {
     await this.refreshAccountsSequentiallyByProvider(
       accounts,
       EXHAUSTED_USAGE_REFRESH_INTERVAL_MS,
-      false,
       signal,
     );
   }
@@ -443,7 +458,7 @@ export class AccountPoolHub {
     account: Account,
     minIntervalMs: number,
     recoverError = false,
-  ): Promise<void> {
+  ): Promise<UsageCheckOutcome> {
     const adapter = this.adapter(account.provider);
     const running = this.usageRefreshes.get(account.id);
     if (running !== undefined) return running;
@@ -454,10 +469,10 @@ export class AccountPoolHub {
         failure.retryAt > now &&
         (failure.kind === "rate-limited" || minIntervalMs > 0)
       )
-        return;
+        return failure.kind;
     } else {
       const last = this.lastUsageRefreshAt.get(account.id);
-      if (last !== undefined && now - last < minIntervalMs) return;
+      if (last !== undefined && now - last < minIntervalMs) return "skipped";
     }
     const recover =
       recoverError && this.options.quotas.get(account.id).error !== null;
@@ -491,17 +506,17 @@ export class AccountPoolHub {
             result.kind === "rate-limited" ? result.retryAfterMs : null,
           );
         }
+        return result.kind;
       })
-      .catch(() => {
+      .catch((): UsageCheckOutcome => {
         this.recordUsageFailure(account.id, "failed", null);
+        return this.options.quotas.get(account.id).error === null
+          ? "failed"
+          : "account-error";
       })
       .finally(() => this.usageRefreshes.delete(account.id));
     this.usageRefreshes.set(account.id, refresh);
     return refresh;
-  }
-
-  usageCheckFailure(accountId: string): "rate-limited" | "failed" | null {
-    return this.usageFailures.get(accountId)?.kind ?? null;
   }
 
   async stop(): Promise<void> {

@@ -110,27 +110,29 @@ describe("plugin background services", () => {
   it("supervises injected attempts through cleanup and cancels a live cron run on disable", async () => {
     const modules = join(workDir, "node_modules", "@get-bb");
     await mkdir(modules, { recursive: true });
-    await symlink(
-      fileURLToPath(
-        new URL("../../../node_modules/@get-bb/plugin-sdk", import.meta.url),
-      ),
-      join(modules, "plugin-sdk"),
-      "junction",
-    );
+    for (const name of ["plugin", "plugin-sdk"])
+      await symlink(
+        fileURLToPath(
+          new URL("../../../node_modules/@get-bb/" + name, import.meta.url),
+        ),
+        join(modules, name),
+        "junction",
+      );
     const trace: string[] = [];
     globals.__bgTrace = trace;
     try {
       const rootDir = await writePlugin(workDir, {
         name: "bb-plugin-scoped",
         serverSource: `
-          import {definePlugin,background} from "@get-bb/plugin-sdk/next";
+          import {Background} from "@get-bb/plugin";
+          import {definePlugin} from "@get-bb/plugin/server";
           export default definePlugin({
-            inject:{jobs:background},
+            inject:[Background],
             apply(ctx){
               const trace=globalThis.__bgTrace;
               let count=0;
               ctx.effect(()=>()=>{trace.push("plugin stop")});
-              ctx.jobs.service("sync",async run=>{
+              ctx.background.service("sync",async run=>{
                 const n=++count;
                 trace.push("start "+n);
                 run.effect(()=>async()=>{
@@ -140,7 +142,7 @@ describe("plugin background services", () => {
                 if(n===1)throw new Error("restart");
                 await run.sleep();
               });
-              ctx.jobs.schedule("tick","*/5 * * * *",async run=>{
+              ctx.background.schedule("tick","*/5 * * * *",async run=>{
                 trace.push("tick");
                 run.effect(()=>()=>{trace.push("tick stop")});
                 await run.sleep(60000);
@@ -156,7 +158,7 @@ describe("plugin background services", () => {
         expect(trace).toEqual(["start 1", "stop 1", "start 2"]),
       );
       expect(service.list().find((p) => p.id === "scoped")).toMatchObject({
-        context: { requires: ["@bb/background"], missing: [] },
+        context: { requires: ["background"], missing: [] },
         services: [{ name: "sync", state: "running" }],
         schedules: [{ name: "tick", cron: "*/5 * * * *" }],
       });

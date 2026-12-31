@@ -1,5 +1,6 @@
 import { ResourceCreateButton } from "@bb/shared-ui/resource-list";
 import { CREATE_SKILL_PROMPT } from "@bb/client-core";
+import type { CreateSkillButtonProps } from "./contract";
 
 const examples = (
   [
@@ -27,11 +28,7 @@ const examples = (
   prompt: CREATE_SKILL_PROMPT + example.description + ".",
 }));
 
-export function CreateSkillButton({
-  onCreate,
-}: {
-  onCreate: (prompt?: string) => void;
-}) {
+export function CreateSkillButton({ onCreate }: CreateSkillButtonProps) {
   return (
     <ResourceCreateButton
       label="New bb skill"

@@ -1,15 +1,14 @@
-import { QueryClient, queryOptions, skipToken } from "@tanstack/react-query";
-import type { useSdk } from "@get-bb/plugin/ui";
-import { fetchRegistrySkillEntry } from "./skills-registry";
+import { QueryClient, queryOptions } from "@tanstack/react-query";
+import type { Client, Skills } from "@get-bb/plugin";
 
-type BrowserSdk = ReturnType<typeof useSdk>;
+export type SkillCalls = Client<typeof Skills, "app">;
 
-const clients = new WeakMap<BrowserSdk, QueryClient>();
-export function skillsQueryClient(sdk: BrowserSdk): QueryClient {
-  let client = clients.get(sdk);
+const clients = new WeakMap<SkillCalls, QueryClient>();
+export function skillsQueryClient(skills: SkillCalls): QueryClient {
+  let client = clients.get(skills);
   if (!client) {
     client = new QueryClient();
-    clients.set(sdk, client);
+    clients.set(skills, client);
   }
   return client;
 }
@@ -17,23 +16,10 @@ export function skillsQueryClient(sdk: BrowserSdk): QueryClient {
 export const projectSkillsQueryKey = (projectId: string) =>
   ["projectSkills", projectId] as const;
 
-export function projectSkillsOptions(sdk: BrowserSdk, projectId: string) {
+export function projectSkillsOptions(skills: SkillCalls, projectId: string) {
   return queryOptions({
     queryKey: projectSkillsQueryKey(projectId),
     queryFn: ({ signal }) =>
-      sdk.skills.list({ projectId, environmentId: null, signal }),
-  });
-}
-
-export function registryEntryOptions(sdk: BrowserSdk, id: string | undefined) {
-  return queryOptions({
-    queryKey: ["skills-registry-entry", id],
-    queryFn:
-      id === undefined
-        ? skipToken
-        : ({ signal }) =>
-            fetchRegistrySkillEntry(sdk.skills.registry, id, signal),
-    enabled: id !== undefined,
-    staleTime: 5 * 60_000,
+      skills.list({ projectId, environmentId: null, signal }),
   });
 }

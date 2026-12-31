@@ -48,13 +48,11 @@ import {
   hosts,
   pendingInteractions,
   projects,
-  terminalSessions,
   threadPurges,
   threadSearchSegments,
   threads,
 } from "../schema.js";
 import { createThreadId } from "../ids.js";
-import { NON_TERMINAL_SESSION_STATUSES } from "./terminal-sessions.js";
 import { createOrderKeyBetween } from "./order-keys.js";
 import { insertThreadPluginMetadata } from "./thread-plugin-metadata.js";
 
@@ -670,6 +668,9 @@ function threadWithPendingInteractionBaseQuery(db: DbQueryConnection) {
       environmentHostPhase: hosts.phase,
       environmentHostTeardownStatus: hosts.teardownStatus,
       environmentProviderId: environments.environmentProviderId,
+      lastModel: sql<
+        string | null
+      >`(SELECT json_extract(${events.data}, '$.execution.model') FROM ${events} WHERE ${events.threadId} = ${threads.id} AND ${events.type} = 'client/turn/requested' ORDER BY ${events.sequence} DESC LIMIT 1)`,
       hasPendingInteraction: sql<number>`EXISTS (SELECT 1 FROM ${pendingInteractions} WHERE ${pendingInteractions.threadId} = ${threads.id} AND ${pendingInteractions.status} = 'pending')`,
     })
     .from(threads)
@@ -714,6 +715,7 @@ export interface ThreadWithPendingInteractionState extends ThreadRow {
   environmentStatus: EnvironmentStatus | null;
   environmentHostLifecycle: EnvironmentHostLifecycle | null;
   environmentProviderId: string | null;
+  lastModel: string | null;
   hasPendingInteraction: boolean;
 }
 
@@ -728,6 +730,7 @@ interface ThreadWithPendingInteractionStateRow extends ThreadRow {
   environmentHostPhase: string | null;
   environmentHostTeardownStatus: string | null;
   environmentProviderId: string | null;
+  lastModel: string | null;
   hasPendingInteraction: number;
 }
 
@@ -1773,6 +1776,7 @@ export interface ArchivedTeardownThreadRow {
 
 export function listArchivedThreadsPendingTeardown(
   db: DbQueryConnection,
+  threadIdsWithOpenTerminals: readonly string[],
 ): ArchivedTeardownThreadRow[] {
   const selection = {
     archivedAt: threads.archivedAt,
@@ -1800,18 +1804,7 @@ export function listArchivedThreadsPendingTeardown(
         .where(
           and(
             archived,
-            inArray(
-              threads.id,
-              db
-                .select({ threadId: terminalSessions.threadId })
-                .from(terminalSessions)
-                .where(
-                  inArray(
-                    terminalSessions.status,
-                    NON_TERMINAL_SESSION_STATUSES,
-                  ),
-                ),
-            ),
+            inArray(threads.id, [...threadIdsWithOpenTerminals]),
           ),
         ),
     )
@@ -2322,6 +2315,63 @@ export function unpinThread(
   return result?.thread ?? null;
 }
 
+export type PinnedThreadMove =
+  | Exclude<ReorderPinnedThreadResult, { kind: "reordered" | "unchanged" }>
+  | { kind: "unchanged" }
+  | { kind: "move"; pinSortKey: string };
+
+/** Where a pinned thread goes between two others, or why it can't go there. */
+export function planPinnedThreadMove(
+  currentThreads: readonly ThreadRow[],
+  args: {
+    threadId: string;
+    previousThreadId: string | null;
+    nextThreadId: string | null;
+  },
+): PinnedThreadMove {
+  const { nextThreadId, previousThreadId, threadId } = args;
+  const currentIndex = currentThreads.findIndex(
+    (thread) => thread.id === threadId,
+  );
+  if (currentIndex === -1) return { kind: "stale_neighbor" };
+  const pinnedThreads = [...currentThreads];
+  const previousThread = resolvePinnedThreadNeighbor({
+    movedThreadId: threadId,
+    neighborThreadId: previousThreadId,
+    pinnedThreads,
+  });
+  const nextThread = resolvePinnedThreadNeighbor({
+    movedThreadId: threadId,
+    neighborThreadId: nextThreadId,
+    pinnedThreads,
+  });
+  if (
+    previousThread === false ||
+    nextThread === false ||
+    previousThread?.pinSortKey === null ||
+    nextThread?.pinSortKey === null
+  )
+    return { kind: "stale_neighbor" };
+  if (
+    previousThread !== null &&
+    nextThread !== null &&
+    previousThread.pinSortKey >= nextThread.pinSortKey
+  )
+    return { kind: "invalid_neighbor_order" };
+  if (
+    (currentThreads[currentIndex - 1]?.id ?? null) === previousThreadId &&
+    (currentThreads[currentIndex + 1]?.id ?? null) === nextThreadId
+  )
+    return { kind: "unchanged" };
+  return {
+    kind: "move",
+    pinSortKey: createOrderKeyBetween({
+      previousKey: previousThread?.pinSortKey ?? null,
+      nextKey: nextThread?.pinSortKey ?? null,
+    }),
+  };
+}
+
 export function reorderPinnedThread({
   db,
   nextThreadId,
@@ -2341,56 +2391,16 @@ export function reorderPinnedThread({
       }
 
       const currentThreads = listActiveVisiblePinnedThreadRoots(tx);
-      const currentIndex = currentThreads.findIndex(
-        (thread) => thread.id === threadId,
-      );
-      if (currentIndex === -1) {
-        return { kind: "stale_neighbor" };
-      }
-      const previousThread = resolvePinnedThreadNeighbor({
-        movedThreadId: threadId,
-        neighborThreadId: previousThreadId,
-        pinnedThreads: currentThreads,
+      const move = planPinnedThreadMove(currentThreads, {
+        threadId,
+        previousThreadId,
+        nextThreadId,
       });
-      const nextThread = resolvePinnedThreadNeighbor({
-        movedThreadId: threadId,
-        neighborThreadId: nextThreadId,
-        pinnedThreads: currentThreads,
-      });
-      if (previousThread === false || nextThread === false) {
-        return { kind: "stale_neighbor" };
+      if (move.kind === "unchanged") {
+        return { kind: "unchanged", threads: currentThreads };
       }
-      if (
-        previousThread?.pinSortKey === null ||
-        nextThread?.pinSortKey === null
-      ) {
-        return { kind: "stale_neighbor" };
-      }
-      if (
-        previousThread !== null &&
-        nextThread !== null &&
-        previousThread.pinSortKey >= nextThread.pinSortKey
-      ) {
-        return { kind: "invalid_neighbor_order" };
-      }
-
-      const currentPreviousThreadId =
-        currentThreads[currentIndex - 1]?.id ?? null;
-      const currentNextThreadId = currentThreads[currentIndex + 1]?.id ?? null;
-      if (
-        currentPreviousThreadId === previousThreadId &&
-        currentNextThreadId === nextThreadId
-      ) {
-        return {
-          kind: "unchanged",
-          threads: currentThreads,
-        };
-      }
-
-      const pinSortKey = createOrderKeyBetween({
-        previousKey: previousThread?.pinSortKey ?? null,
-        nextKey: nextThread?.pinSortKey ?? null,
-      });
+      if (move.kind !== "move") return move;
+      const { pinSortKey } = move;
       const updated = tx
         .update(threads)
         .set({ pinSortKey, updatedAt: Date.now() })

@@ -2,10 +2,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
+import { createBridgeJsonRpcTestHarness } from "@get-bb/plugin/provider-bridge/testing";
 import {
-  experimental_trackChildProcesses,
-  type ExperimentalChildProcessTracker,
+  trackChildProcesses,
+  type ChildProcessTracker,
 } from "@get-bb/plugin/testing";
 import { handleLine } from "./bridge.js";
 import { cleanupBridgeProcessTest } from "./bridge-process.test-support.js";
@@ -16,7 +16,7 @@ const PROVIDER_THREAD_ID = "rollout-goal-contract";
 let harness: ReturnType<typeof createBridgeJsonRpcTestHarness> | undefined;
 let workspaceDir = "";
 let processLogPath = "";
-let children: ExperimentalChildProcessTracker | undefined;
+let children: ChildProcessTracker | undefined;
 
 afterEach(async () => {
   await cleanupBridgeProcessTest({
@@ -51,7 +51,7 @@ it.each([
         goalClearError: scenario.nativeError,
       }),
     );
-    children = experimental_trackChildProcesses();
+    children = trackChildProcesses();
     stubFakeCodexAppServer(scriptPath);
     harness = createBridgeJsonRpcTestHarness(handleLine);
     harness.sendRequest(1, "thread/goal/clear", {

@@ -5,14 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   BrowserPage,
   BrowserPageEvaluateOptions,
-} from "@get-bb/plugin/experimental-ui";
-import type { JsonValue } from "@get-bb/plugin/ui";
+  JsonValue,
+} from "@get-bb/plugin/ui";
+import { Composer } from "@get-bb/plugin";
 import { fakeService } from "@get-bb/plugin/testing";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { AgentAnnotations } from "./contract";
 
 const app = await loadPluginApp(() => import("./app"));
-const { useComposer } = await import("@get-bb/plugin/ui");
 
 afterEach(cleanup);
 
@@ -178,14 +178,14 @@ describe("AnnotateAction", () => {
     const AnnotateWithSubmit = (
       props: ComponentProps<typeof AnnotateAction>,
     ) => {
-      const composer = useComposer();
+      const composer = Composer.useCurrent();
       return (
         <>
           <AnnotateAction {...props} />
           <button
             onClick={() => {
               void composer.submit({
-                experimental_data: null,
+                data: null,
               });
             }}
           >

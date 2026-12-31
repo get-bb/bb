@@ -15,15 +15,15 @@ import {
   type ThreadEventTurnStatus,
   type JsonRpcMessage,
   type ProviderRuntimeEvent,
-  experimental_COMPACTION_PRESENTATION as COMPACTION_PRESENTATION,
-  experimental_REASONING_PRESENTATION as REASONING_PRESENTATION,
-  experimental_toolPresentation as toolPresentation,
-  experimental_webFetchPresentation as webFetchPresentation,
-  experimental_webSearchPresentation as webSearchPresentation,
+  COMPACTION_PRESENTATION,
+  REASONING_PRESENTATION,
+  toolPresentation,
+  webFetchPresentation,
+  webSearchPresentation,
   LOCAL_BASH_TASK_TYPE,
   backgroundTaskItemStatus,
   isSettledBackgroundTaskStatus,
-} from "@get-bb/plugin-sdk/provider-bridge";
+} from "@get-bb/plugin/provider-bridge";
 import {
   codexAsyncQuestionItemSchema,
   codexBridgeEnvelopeSchema,
@@ -1681,15 +1681,14 @@ export function translateCodexEventToDeltas(
         },
       ];
     case "mcpServer/startupStatus/updated": {
-      const { name, status, error, failureReason } = handledEvent.params;
+      const { name, status, failureReason } = handledEvent.params;
       if (status === "ready") {
         state.mcpServersNeedingSignIn.delete(name);
         return [];
       }
       if (
         status !== "failed" ||
-        (failureReason !== "reauthenticationRequired" &&
-          !(error ?? "").includes("mcp login")) ||
+        failureReason !== "reauthenticationRequired" ||
         state.mcpServersNeedingSignIn.has(name)
       ) {
         return [];

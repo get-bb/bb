@@ -238,6 +238,7 @@ function mockPluginSlotSnapshot() {
         }))
       : [],
     fileOpeners: fixedTabState.fileOpeners,
+    terminalRenderers: [],
     newThreadPanelActions: fixedTabState.newThreadPanelActions,
     navPanels: fixedTabState.panelRegistered
       ? [

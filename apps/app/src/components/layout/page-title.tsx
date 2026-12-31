@@ -1,3 +1,4 @@
+import { withPlainNames } from "@get-bb/plugin-sdk/internal/plain-names";
 import {
   createContext,
   useContext,
@@ -90,7 +91,9 @@ function createPageTitleHookHost(usePageTitle: UsePageTitle) {
     focused,
     children,
   }: PageTitleHookHostProps) {
-    const value = usePageTitle({ subPath, experimental_search: search });
+    const value = usePageTitle(
+      withPlainNames({ subPath, experimental_search: search }),
+    );
     return (
       <PageTitleProvider value={value} focused={focused}>
         {children}

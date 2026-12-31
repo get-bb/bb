@@ -15,22 +15,14 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
-  FollowUpComposer,
-  ProviderModelPicker,
   THREAD_ACTION_GROUPS as GROUPS,
-  ThreadStatusGlyph,
-  useExperiment,
-  useSidebarThreads,
   type ProviderModelPickerRouting,
   type ProviderModelPickerValue,
-} from "@get-bb/plugin/experimental-ui";
-import {
-  useSdk,
   type FollowUpRequest,
   type SidebarThread,
 } from "@get-bb/plugin/ui";
-import { definePlugin } from "@get-bb/plugin/app";
-import { Shell, ThreadsView } from "@get-bb/plugin";
+import { useObserve, definePlugin, useService } from "@get-bb/plugin/app";
+import { Composer, System, Shell, Threads, ThreadsView } from "@get-bb/plugin";
 
 export const REPLY_EXPERIMENT = "replyToThreads";
 const DRAFT_KEY = "reply";
@@ -99,7 +91,7 @@ function errorMessage(reason: unknown): string {
 function useThreadDefaults(
   threads: readonly SidebarThread[],
 ): ReadonlyMap<string, Selection | null> | null {
-  const sdk = useSdk();
+  const service = useService(Threads);
   const key = threads
     .map((thread) => `${thread.id}:${thread.providerId}`)
     .join(",");
@@ -113,8 +105,7 @@ function useThreadDefaults(
     void Promise.all(
       targets.map(async (target) => {
         const [threadId = "", providerId = ""] = target.split(":");
-        const defaults = await sdk.threads.defaultExecutionOptions({
-          threadId,
+        const defaults = await service.defaultExecutionOptions(threadId, {
           signal: abort.signal,
         });
         const selection: Selection | null =
@@ -139,7 +130,7 @@ function useThreadDefaults(
         if (!abort.signal.aborted) setLoaded({ key, defaults: new Map() });
       });
     return () => abort.abort();
-  }, [key, sdk]);
+  }, [key, service]);
   return loaded?.key === key ? loaded.defaults : null;
 }
 
@@ -164,8 +155,8 @@ function ReplyOverlay() {
 }
 
 function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
-  const sdk = useSdk();
-  const sidebar = useSidebarThreads();
+  const service = useService(Threads);
+  const sidebar = ThreadsView.useSidebar();
   const byId = new Map(sidebar.threads.map((thread) => [thread.id, thread]));
   const threads = threadIds.flatMap((id) => {
     const thread = byId.get(id);
@@ -210,9 +201,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
     const targets = [...threadIds];
     const results = await Promise.allSettled(
       targets.map((threadId) =>
-        sdk.threads.send({
-          threadId,
-          input: request.input,
+        service.send(threadId, request.input, {
           mode: request.mode,
           ...(override === null
             ? {}
@@ -255,7 +244,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
       <DialogDescription className="sr-only">
         One message, sent to each thread as a follow-up.
       </DialogDescription>
-      <FollowUpComposer
+      <Composer.FollowUpComposer
         threadIds={threadIds}
         projectId={projectId}
         environmentId={environmentId}
@@ -286,7 +275,7 @@ function ReplyComposer({ threadIds }: { threadIds: readonly string[] }) {
         }
         executionControls={
           providerId === null || first === undefined ? null : (
-            <ProviderModelPicker
+            <Composer.ProviderModelPicker
               value={picked ?? first}
               onChange={setPicked}
               allowProviderChange={false}
@@ -369,7 +358,7 @@ function Recipients({
                 key={thread.id}
                 className="flex h-6 max-w-56 min-w-0 items-center gap-1 rounded-full border border-[var(--pill-surface-border)] pr-0.5 pl-1.5 [background:var(--pill-surface)] shadow-[var(--pill-shadow)]"
               >
-                <ThreadStatusGlyph
+                <ThreadsView.ThreadStatusGlyph
                   indicator={thread.indicator}
                   size="compact"
                 />
@@ -398,7 +387,7 @@ function Recipients({
 }
 
 export default definePlugin({
-  inject: [Shell, ThreadsView],
+  inject: [Composer, Shell, Threads, ThreadsView, System],
   apply(ctx) {
     ctx.shell.appOverlay.add({ id: "reply", component: ReplyOverlay });
     ctx.threadsView.action.add({
@@ -407,7 +396,10 @@ export default definePlugin({
       order: 5,
       title: "Reply to threads",
       icon: "ArrowTurnBackward",
-      useData: () => useExperiment(REPLY_EXPERIMENT),
+      useData: () =>
+        useObserve(useService(System).observe()).data?.experiments[
+          REPLY_EXPERIMENT
+        ] === true,
       item: () => null,
       bulkItem: ({ threads, data: enabled }) => {
         const active = threads.filter((thread) => thread.archivedAt === null);

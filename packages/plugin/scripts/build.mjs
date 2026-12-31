@@ -23,19 +23,22 @@ await build({
   ...shared,
   conditions: ["source"],
   entryPoints: entries.filter((file) => !forTests.includes(file)),
-  external: ["react", "zod"],
+  external: ["react", "zod", "drizzle-orm"],
   platform: "neutral",
   splitting: true,
   plugins: [
     {
       name: "bb-runtime",
       setup({ onResolve }) {
-        // bb serves these two at run time, so an error class or a component is the
-        // same one that bb uses.
-        onResolve({ filter: /^@get-bb\/plugin-sdk(\/app)?$/ }, ({ path }) => ({
-          path,
-          external: true,
-        }));
+        // bb serves the first two at run time, so an error class or a component is
+        // the same one that bb uses. The others stay one copy next to V1's names.
+        onResolve(
+          {
+            filter:
+              /^@get-bb\/plugin-sdk(\/(app|host|process|provider-bridge.*))?$/,
+          },
+          ({ path }) => ({ path, external: true }),
+        );
       },
     },
   ],

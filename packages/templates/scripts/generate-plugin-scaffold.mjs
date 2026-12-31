@@ -64,10 +64,7 @@ const shimmedTypeDeps = new Set(SHIMMED_TYPE_PACKAGES);
       await readFile(path.join(registryDir, `${itemName}.json`), "utf8"),
     );
     for (const file of item.files ?? []) {
-      starterFiles.push({
-        target: file.target,
-        content: usePluginPackage(file.target, file.content),
-      });
+      starterFiles.push({ target: file.target, content: file.content });
     }
     for (const dep of item.dependencies ?? []) {
       if (SHIMMED_SPECIFIERS.has(dep)) {
@@ -94,15 +91,21 @@ starterFiles.sort((a, b) => {
 });
 function usePluginPackage(target, content) {
   const next = content
-    .replaceAll("@get-bb/plugin-sdk/app", "@get-bb/plugin/experimental-ui")
-    .replaceAll(/\bexperimental_Icon,/g, "Icon as BbIcon,")
-    .replaceAll(/\bexperimental_Icon\b/g, "BbIcon")
-    .replaceAll("type ExperimentalIconProps,", "type IconProps as BbIconProps,")
+    .replace(
+      /import \{\s*experimental_Icon,\s*type ExperimentalIconProps,?\s*\} from "@get-bb\/plugin-sdk\/app";/,
+      'import { Ui } from "@get-bb/plugin";\nimport type { IconProps as BbIconProps } from "@get-bb/plugin/ui";',
+    )
+    .replaceAll(/\bexperimental_Icon\b/g, "Ui.Icon")
     .replaceAll("ExperimentalIconProps", "BbIconProps");
   if (/plugin-sdk|experimental_/.test(next))
     throw new Error(`${target} still uses the V1 plugin SDK`);
   return next;
 }
+const previewComponents = Object.fromEntries(
+  starterFiles
+    .map(({ target, content }) => [target, usePluginPackage(target, content)])
+    .filter(([, content], index) => content !== starterFiles[index].content),
+);
 function versionedDeps(names) {
   return Object.fromEntries(
     [...names].sort().map((name) => {
@@ -134,6 +137,9 @@ export interface PluginStarterFile {
 }
 
 export const PLUGIN_STARTER_FILES: readonly PluginStarterFile[] = ${JSON.stringify(starterFiles, null, 2)};
+
+/** The starter components that differ on \`@get-bb/plugin\`. */
+export const PLUGIN_PREVIEW_COMPONENTS: Readonly<Record<string, string>> = ${JSON.stringify(previewComponents, null, 2)};
 
 /** npm deps \`bb plugin build\` bundles — must be installed to build. */
 export const PLUGIN_STARTER_DEPENDENCIES: Readonly<Record<string, string>> = ${JSON.stringify(versionedDeps(starterBundledDeps), null, 2)};

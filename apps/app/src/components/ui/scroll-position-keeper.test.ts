@@ -351,6 +351,29 @@ describe("ScrollPositionKeeper", () => {
     expect(timeline.keeper.hasUserScrolled()).toBe(false);
   });
 
+  it.each([false, true])(
+    "keeps a touch scroll away from the end when content grows before the scroll event (deferWrites: %s)",
+    async (deferWrites) => {
+      const timeline = createTimeline(rowsOf(10), {
+        attached: true,
+        deferWrites,
+        floor: false,
+      });
+      const { keeper, layout, scrollElement } = timeline;
+      const before = timeline.topOf("row-8");
+
+      scrollElement.dispatchEvent(new TouchEvent("touchstart"));
+      layout.bounceTo(layout.scrollTop - 60);
+      timeline.setRows([...rowsOf(9), { id: "row-9", height: 220 }]);
+      await Promise.resolve();
+      scrollElement.dispatchEvent(new Event("scroll"));
+
+      expect(timeline.topOf("row-8")).toBe(before + 60);
+      expect(keeper.isAttached()).toBe(false);
+      expect(keeper.hasUserScrolled()).toBe(true);
+    },
+  );
+
   it("keeps a wheel scroll whose scroll event has not arrived when a layout reconcile runs first", () => {
     const timeline = createTimeline(rowsOf(10));
     timeline.userScrollTo(900);

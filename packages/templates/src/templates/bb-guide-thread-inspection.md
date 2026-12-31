@@ -29,7 +29,9 @@ Listing:
   Title, Project, and Status. Title uses the thread title, then the fallback
   title from the first prompt, then "-". Long titles are cut at 60
   characters. Project shows the project name; the personal project shows
-  "-". Use --json for the full thread records.
+  "-". Use --json for the full thread records;
+  `model` in them is the model the thread's next turn uses, null before its
+  first turn.
 
   The list prints one page: 200 threads unless --limit says otherwise.
   When a page is full, the table is followed by a note on stderr

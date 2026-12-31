@@ -1,8 +1,19 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  lstat,
+  readFile,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createChangeJournal, type ChangeJournal } from "./change-journal.js";
+import { createFileQueue } from "./file-queue.js";
 
 let directory: string;
 let file: string;
@@ -32,6 +43,45 @@ describe("a file change owned by its id on the machine", () => {
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
   });
+
+  it.skipIf(process.platform === "win32")(
+    "a change through a symbolic link changes the file it leads to and keeps the link",
+    async () => {
+      const link = join(directory, "link.txt");
+      const direct = join(directory, "links");
+      await writeFile(file, "one two\n", { encoding: "utf8", mode: 0o755 });
+      await symlink("notes.txt", link);
+      await symlink(directory, direct);
+
+      const changes = journal();
+      const outcomes = await Promise.all([
+        changes.edit({ id: "a", path: link, oldText: "one", newText: "ONE" }),
+        changes.edit({ id: "b", path: file, oldText: "two", newText: "TWO" }),
+        changes.edit({
+          id: "c",
+          path: join(direct, "link.txt"),
+          oldText: "\n",
+          newText: "!\n",
+        }),
+      ]);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual([
+        "applied",
+        "applied",
+        "applied",
+      ]);
+      expect(await readFile(file, "utf8")).toBe("ONE TWO!\n");
+      expect(await readlink(link)).toBe("notes.txt");
+      expect((await lstat(file)).mode & 0o777).toBe(0o755);
+
+      const dangling = join(directory, "later.txt");
+      await symlink("made.txt", dangling);
+      expect(
+        await changes.write({ id: "d", path: dangling, content: "new\n" }),
+      ).toMatchObject({ status: "applied", created: true });
+      expect(await readlink(dangling)).toBe("made.txt");
+      expect(await readFile(join(directory, "made.txt"), "utf8")).toBe("new\n");
+    },
+  );
 
   it("a write is made once, and asking again returns the first result without touching the file", async () => {
     const first = await journal().write({
@@ -161,6 +211,64 @@ describe("a file change owned by its id on the machine", () => {
       error: `The text to replace occurs more than once in ${file}: give more of the lines around it`,
     });
     expect(await readFile(file, "utf8")).toBe("a a\n");
+  });
+
+  it("changes to one file asked for together all land, and leave no temporary file", async () => {
+    const names = Array.from({ length: 12 }, (_, index) => `<${index}>`);
+    await writeFile(file, `${names.join("\n")}\n`, "utf8");
+    const changes = journal();
+    const outcomes = await Promise.all(
+      names.map((name, index) =>
+        changes.edit({
+          id: `together-${index}`,
+          path: index % 2 === 0 ? file : `${directory}/./notes.txt`,
+          oldText: name,
+          newText: `changed ${index}`,
+        }),
+      ),
+    );
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(
+      names.map(() => "applied"),
+    );
+    expect(await readFile(file, "utf8")).toBe(
+      `${names.map((_, index) => `changed ${index}`).join("\n")}\n`,
+    );
+    expect((await readdir(directory)).sort()).toEqual(["changes", "notes.txt"]);
+  });
+
+  it("a change that fails does not hold up or fail the next one to the same file", async () => {
+    await writeFile(file, "alpha beta\n", "utf8");
+    const changes = journal();
+    const [refused, made] = await Promise.all([
+      changes.edit({
+        id: "change-0020",
+        path: file,
+        oldText: "nowhere",
+        newText: "x",
+      }),
+      changes.edit({
+        id: "change-0021",
+        path: file,
+        oldText: "beta",
+        newText: "BETA",
+      }),
+    ]);
+    expect(refused).toMatchObject({ status: "failed" });
+    expect(made).toMatchObject({ status: "applied" });
+    expect(await readFile(file, "utf8")).toBe("alpha BETA\n");
+  });
+
+  it("a file that cannot be replaced fails the change and leaves no temporary file", async () => {
+    const outcome = await createChangeJournal({
+      directory: join(directory, "changes"),
+      files: createFileQueue(),
+      beforeFileIsReplaced: async () => {
+        await rm(file, { force: true });
+        await mkdir(join(file, "inside"), { recursive: true });
+      },
+    }).write({ id: "change-0022", path: file, content: "text\n" });
+    expect(outcome).toMatchObject({ status: "failed" });
+    expect((await readdir(directory)).sort()).toEqual(["changes", "notes.txt"]);
   });
 
   it("forgets the oldest changes past its bound", async () => {

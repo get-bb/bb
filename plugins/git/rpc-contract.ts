@@ -41,7 +41,7 @@ const environmentInputSchema = z
   .object({ environmentId: z.string().min(1) })
   .strict();
 
-export const gitRpcContract = defineRpcContract({
+const calls = {
   status: {
     experimental_description:
       "Git status of each environment's folder, keyed by environment id. Branch comparison uses the environment's merge base.",
@@ -51,18 +51,7 @@ export const gitRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.record(z.string(), gitStatusRowSchema),
-    keyTags: (key) => [gitStatusTag(key)],
-  },
-  otherRepoChanges: {
-    experimental_description:
-      "Uncommitted change counts of each environment's repositories other than its main one, keyed by environment id. repos is null when the environment has none.",
-    input: z
-      .object({
-        keys: z.array(z.string().min(1)).min(1).max(GIT_STATUS_MAX_KEYS),
-      })
-      .strict(),
-    output: z.record(z.string(), gitOtherRepoChangesRowSchema),
-    keyTags: (key) => [gitFilesTag(key)],
+    keyTags: (key: string) => [gitStatusTag(key)],
   },
   workspaceStatus: {
     experimental_description:
@@ -71,7 +60,9 @@ export const gitRpcContract = defineRpcContract({
       .extend({ mergeBaseBranch: gitBranchNameSchema.optional() })
       .strict(),
     output: gitStatusResultSchema,
-    tags: ({ environmentId }) => [gitStatusTag(environmentId)],
+    tags: ({ environmentId }: { environmentId: string }) => [
+      gitStatusTag(environmentId),
+    ],
   },
   diff: {
     experimental_description:
@@ -94,7 +85,9 @@ export const gitRpcContract = defineRpcContract({
       })
       .strict(),
     output: gitDiffResultSchema,
-    tags: ({ environmentId }) => [gitFilesTag(environmentId)],
+    tags: ({ environmentId }: { environmentId: string }) => [
+      gitFilesTag(environmentId),
+    ],
   },
   files: {
     experimental_description:
@@ -106,7 +99,9 @@ export const gitRpcContract = defineRpcContract({
       })
       .strict(),
     output: gitFilesResultSchema,
-    tags: ({ environmentId }) => [gitFilesTag(environmentId)],
+    tags: ({ environmentId }: { environmentId: string }) => [
+      gitFilesTag(environmentId),
+    ],
   },
   patches: {
     experimental_description:
@@ -126,7 +121,9 @@ export const gitRpcContract = defineRpcContract({
     output: z
       .object({ repos: z.array(gitDiffRepoSchema.omit({ error: true })) })
       .strict(),
-    tags: ({ environmentId }) => [gitFilesTag(environmentId)],
+    tags: ({ environmentId }: { environmentId: string }) => [
+      gitFilesTag(environmentId),
+    ],
   },
   fileSide: {
     experimental_description:
@@ -147,13 +144,9 @@ export const gitRpcContract = defineRpcContract({
       })
       .strict(),
     output: gitBranchOptionsSchema,
-    tags: ({ environmentId }) => [gitRefsTag(environmentId)],
-  },
-  fetchRemoteBranches: {
-    experimental_description:
-      "Start a background fetch of origin, or of the only remote when there is no origin, for an environment's repository, at most once every 30 seconds per repository. Refreshed branches arrive through branches.",
-    input: environmentInputSchema,
-    output: z.object({ ok: z.literal(true) }).strict(),
+    tags: ({ environmentId }: { environmentId: string }) => [
+      gitRefsTag(environmentId),
+    ],
   },
   viewed: {
     experimental_description:
@@ -168,7 +161,9 @@ export const gitRpcContract = defineRpcContract({
       })
       .strict(),
     output: z.object({ files: z.array(gitViewedFileSchema) }).strict(),
-    tags: ({ environmentId }) => [gitViewedTag(environmentId)],
+    tags: ({ environmentId }: { environmentId: string }) => [
+      gitViewedTag(environmentId),
+    ],
   },
   markViewed: {
     experimental_description:
@@ -193,6 +188,31 @@ export const gitRpcContract = defineRpcContract({
       .strict(),
     output: z.object({ ok: z.literal(true) }).strict(),
   },
+  refresh: {
+    experimental_description:
+      "Drop an environment's cached git reads and refresh every view of them, for example after a commit.",
+    input: environmentInputSchema,
+    output: z.object({ ok: z.literal(true) }).strict(),
+  },
+};
+const ownCalls = {
+  otherRepoChanges: {
+    experimental_description:
+      "Uncommitted change counts of each environment's repositories other than its main one, keyed by environment id. repos is null when the environment has none.",
+    input: z
+      .object({
+        keys: z.array(z.string().min(1)).min(1).max(GIT_STATUS_MAX_KEYS),
+      })
+      .strict(),
+    output: z.record(z.string(), gitOtherRepoChangesRowSchema),
+    keyTags: (key: string) => [gitFilesTag(key)],
+  },
+  fetchRemoteBranches: {
+    experimental_description:
+      "Start a background fetch of origin, or of the only remote when there is no origin, for an environment's repository, at most once every 30 seconds per repository. Refreshed branches arrive through branches.",
+    input: environmentInputSchema,
+    output: z.object({ ok: z.literal(true) }).strict(),
+  },
   setMergeBase: {
     experimental_description:
       "Compare an environment against a branch, or null for its default.",
@@ -215,89 +235,134 @@ export const gitRpcContract = defineRpcContract({
         .strict(),
     ]),
   },
-  refresh: {
-    experimental_description:
-      "Drop an environment's cached git reads and refresh every view of them, for example after a commit.",
-    input: environmentInputSchema,
-    output: z.object({ ok: z.literal(true) }).strict(),
-  },
+};
+export const gitRpcContract = defineRpcContract({ ...calls, ...ownCalls });
+
+const forEnvironment = <Method extends string>(
+  method: Method,
+  role: "viewer" | "editor" = "viewer",
+) => ({
+  id: z.string().min(1),
+  access: { environment: role },
+  alias: { method, id: "environmentId", discoverable: true },
 });
+const without = { environmentId: true } as const;
 
-function fromV1<Input, Output>(
-  name: string,
-  {
-    input,
-    output,
-    experimental_description,
-  }: { input: Input; output: Output; experimental_description?: string },
-) {
-  return {
-    input,
-    output,
-    description: experimental_description ?? "",
-    alias: { method: name, discoverable: true },
-  };
-}
+const members = {
+  status: state({
+    description: calls.status.experimental_description,
+    input: calls.status.input,
+    output: calls.status.output,
+    keyTags: calls.status.keyTags,
+    access: { environment: "viewer" },
+    alias: { method: "status", discoverable: true },
+  }),
+  workspaceStatus: state({
+    ...forEnvironment("workspaceStatus"),
+    description: calls.workspaceStatus.experimental_description,
+    input: calls.workspaceStatus.input.omit(without).optional(),
+    output: calls.workspaceStatus.output,
+    tags: ({ id }) => [gitStatusTag(id)],
+  }),
+  diff: state({
+    ...forEnvironment("diff"),
+    description: calls.diff.experimental_description,
+    input: calls.diff.input.omit(without),
+    output: calls.diff.output,
+    tags: ({ id }) => [gitFilesTag(id)],
+  }),
+  files: state({
+    ...forEnvironment("files"),
+    description: calls.files.experimental_description,
+    input: calls.files.input.omit(without),
+    output: calls.files.output,
+    tags: ({ id }) => [gitFilesTag(id)],
+  }),
+  patches: state({
+    description: calls.patches.experimental_description,
+    input: calls.patches.input,
+    output: calls.patches.output,
+    keyTags: calls.patches.keyTags,
+    access: "everyone",
+    alias: { method: "patches", discoverable: true },
+  }),
+  repos: state({
+    ...forEnvironment("repos"),
+    description: calls.repos.experimental_description,
+    output: calls.repos.output,
+    tags: ({ id }) => [gitFilesTag(id)],
+  }),
+  fileSide: method({
+    ...forEnvironment("fileSide"),
+    description: calls.fileSide.experimental_description,
+    input: calls.fileSide.input.omit(without),
+    output: calls.fileSide.output,
+  }),
+  branches: state({
+    ...forEnvironment("branches"),
+    description: calls.branches.experimental_description,
+    input: calls.branches.input.omit(without).optional(),
+    output: calls.branches.output,
+    tags: ({ id }) => [gitRefsTag(id)],
+  }),
+  viewed: state({
+    ...forEnvironment("viewed"),
+    description: calls.viewed.experimental_description,
+    input: calls.viewed.input.omit(without),
+    output: calls.viewed.output,
+    tags: ({ id }) => [gitViewedTag(id)],
+  }),
+  markViewed: method({
+    ...forEnvironment("markViewed", "editor"),
+    description: calls.markViewed.experimental_description,
+    input: calls.markViewed.input.omit(without),
+    output: calls.markViewed.output,
+  }),
+  clearViewed: method({
+    ...forEnvironment("clearViewed", "editor"),
+    description: calls.clearViewed.experimental_description,
+    input: calls.clearViewed.input.omit(without),
+    output: calls.clearViewed.output,
+  }),
+  refresh: method({
+    ...forEnvironment("refresh"),
+    description: calls.refresh.experimental_description,
+    output: calls.refresh.output,
+  }),
+};
+const description =
+  "Git status, changed files, diffs and Viewed marks for bb environments.";
 
-export const Git = defineService(
+const version = "2.0";
+
+export const Git = defineService("bb--git", members, { description, version });
+
+export const GitService = defineService(
   "bb--git",
   {
-    status: state({
-      ...fromV1("status", gitRpcContract.status),
-      keyTags: (key) => [gitStatusTag(key)],
-    }),
+    ...members,
     otherRepoChanges: state({
-      ...fromV1("otherRepoChanges", gitRpcContract.otherRepoChanges),
-      keyTags: (key) => [gitFilesTag(key)],
+      description: ownCalls.otherRepoChanges.experimental_description,
+      input: ownCalls.otherRepoChanges.input,
+      output: ownCalls.otherRepoChanges.output,
+      keyTags: ownCalls.otherRepoChanges.keyTags,
+      access: { environment: "viewer" },
+      alias: { method: "otherRepoChanges", discoverable: true },
     }),
-    workspaceStatus: state({
-      ...fromV1("workspaceStatus", gitRpcContract.workspaceStatus),
-      tags: ({ input }) => [gitStatusTag(input.environmentId)],
+    fetchRemoteBranches: method({
+      ...forEnvironment("fetchRemoteBranches"),
+      description: ownCalls.fetchRemoteBranches.experimental_description,
+      output: ownCalls.fetchRemoteBranches.output,
     }),
-    diff: state({
-      ...fromV1("diff", gitRpcContract.diff),
-      tags: ({ input }) => [gitFilesTag(input.environmentId)],
+    setMergeBase: method({
+      ...forEnvironment("setMergeBase", "editor"),
+      description: ownCalls.setMergeBase.experimental_description,
+      input: ownCalls.setMergeBase.input.omit(without),
+      output: ownCalls.setMergeBase.output,
     }),
-    files: state({
-      ...fromV1("files", gitRpcContract.files),
-      tags: ({ input }) => [gitFilesTag(input.environmentId)],
-    }),
-    patches: state({
-      ...fromV1("patches", gitRpcContract.patches),
-      keyTags: () => [],
-    }),
-    repos: state({
-      ...fromV1("repos", gitRpcContract.repos),
-      tags: ({ input }) => [gitFilesTag(input.environmentId)],
-    }),
-    fileSide: method(fromV1("fileSide", gitRpcContract.fileSide)),
-    branches: state({
-      ...fromV1("branches", gitRpcContract.branches),
-      tags: ({ input }) => [gitRefsTag(input.environmentId)],
-    }),
-    fetchRemoteBranches: method(
-      fromV1("fetchRemoteBranches", gitRpcContract.fetchRemoteBranches),
-    ),
-    viewed: state({
-      ...fromV1("viewed", gitRpcContract.viewed),
-      tags: ({ input }) => [gitViewedTag(input.environmentId)],
-    }),
-    markViewed: method(fromV1("markViewed", gitRpcContract.markViewed)),
-    clearViewed: method(fromV1("clearViewed", gitRpcContract.clearViewed)),
-    setMergeBase: method(fromV1("setMergeBase", gitRpcContract.setMergeBase)),
-    refresh: method(fromV1("refresh", gitRpcContract.refresh)),
   },
   {
-    description:
-      "Git status, changed files, diffs and Viewed marks for bb environments.",
-    formerly: {
-      "bb--git:workingTree": {
-        status: "status",
-        files: "files",
-        diff: "diff",
-        repos: "repos",
-        otherRepoChanges: "otherRepoChanges",
-      },
-    },
+    description,
+    version,
   },
 );

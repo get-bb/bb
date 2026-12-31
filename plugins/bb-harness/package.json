@@ -6,7 +6,7 @@
   "description": "A harness tuned for bb, based on pi-durable: an agent that runs inside the bb server, with no machine of its own.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "bb harness",
@@ -32,11 +32,11 @@
   "dependencies": {
     "@bb/model-catalog": "workspace:*",
     "@bb/shared-ui": "workspace:*",
-    "@earendil-works/chord": "1.11.0",
-    "@earendil-works/pi-ai": "1.11.0",
-    "@earendil-works/pi-codemode": "1.11.0",
-    "@earendil-works/pi-durable": "1.11.0",
-    "@earendil-works/pi-schema": "1.11.0",
+    "@earendil-works/chord": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-codemode": "1.12.0",
+    "@earendil-works/pi-durable": "1.12.0",
+    "@earendil-works/pi-schema": "1.12.0",
     "jpeg-js": "0.4.4",
     "pngjs": "7.0.0",
     "zod": "^4.6.7"
@@ -51,6 +51,9 @@
     "@types/pngjs": "6.0.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "bb-plugin-account-pool": "workspace:*",
+    "bb-plugin-bb--provider-usage": "workspace:*",
+    "bb-plugin-browser-automation": "workspace:*",
     "cron-parser": "^5.10.7",
     "hono": "4.13.23",
     "jsdom": "^29.1.1",
@@ -59,5 +62,8 @@
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2"
+  },
+  "exports": {
+    "./contract": "./contract.ts"
   }
 }

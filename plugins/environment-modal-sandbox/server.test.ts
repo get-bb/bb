@@ -1,16 +1,15 @@
+import {
+  Terminals,
+  type MachineProviderCreateContext,
+  type MachineProviderProgress,
+} from "@get-bb/plugin";
 import { join, resolve } from "node:path";
 import { modalAllocations } from "./allocations.js";
 import { sweepModalAllocations } from "./allocation-sweep.js";
 import type { BbPluginApi, JsonValue } from "@get-bb/plugin-sdk";
-import type {
-  PluginMachineProviderCreateContext,
-  PluginMachineProviderProgress,
-} from "@get-bb/plugin-sdk/machine-provider";
-import {
-  createFakePluginHost,
-  makeThreadResponse,
-  startPlugin,
-} from "@get-bb/plugin/testing";
+import { createFakePluginHost } from "@get-bb/plugin/bb-only/testing";
+import { startPlugin } from "@get-bb/plugin/bb-only/testing";
+import { fakeService, makeThreadResponse } from "@get-bb/plugin/testing";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ModalSandboxClient,
@@ -29,7 +28,7 @@ const SETTINGS = {
   tokenId: "tok-id",
   tokenSecret: "tok-secret",
 };
-const report: PluginMachineProviderProgress = {
+const report: MachineProviderProgress = {
   step() {},
   log() {},
 };
@@ -217,7 +216,7 @@ async function setup(
           stdin?: string;
         }): Promise<{ exitCode: number; stdout: string; stderr: string }>;
       };
-      report: PluginMachineProviderProgress;
+      report: MachineProviderProgress;
       signal: AbortSignal;
     }) => {
       await request.executor.exec({
@@ -248,6 +247,7 @@ async function setup(
     sleep: async () => {},
   });
   let context: ModalContext | undefined;
+  const terminals = fakeService(Terminals);
   await startPlugin(
     {
       ...plugin,
@@ -256,7 +256,7 @@ async function setup(
         return plugin.apply(ctx);
       },
     },
-    { bb: fake.bb },
+    { bb: fake.bb, services: [terminals] },
   );
   if (context === undefined) throw new Error("plugin not applied");
   const provider = fake.harness.registrations.machineProviders.get(PROVIDER_ID);
@@ -269,13 +269,14 @@ async function setup(
     provider,
     backend,
     bootstrap,
+    terminals,
   };
 }
 
 function createContext(
   key = "modal-machine-key",
   inputs: JsonValue = {},
-): PluginMachineProviderCreateContext {
+): MachineProviderCreateContext {
   return {
     inputs,
     key,
@@ -1288,7 +1289,7 @@ describe("plugin-owned idle timing", () => {
       expect(lookup).toHaveBeenCalledTimes(2);
       await test.harness.runSchedule("pause-idle-machines");
       expect(suspend).not.toHaveBeenCalled();
-      await test.harness.emitThreadEvent("experimental_terminal.input", {
+      await test.terminals.emit("typed", {
         terminal: {
           id: "terminal-modal",
           hostId: HOST_ID,

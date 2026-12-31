@@ -8,7 +8,7 @@ import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadAction, ThreadActionTarget } from "@get-bb/plugin/ui";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/bb-only/testing/app";
 import { makePluginProject, sdkResult } from "../model/fixtures.js";
 import {
   preferenceValueAtom,
@@ -79,6 +79,10 @@ function StoreHarness({
   store: ReturnType<typeof createStore>;
 }) {
   return <Provider store={store}>{children}</Provider>;
+}
+
+function request(threadId: string) {
+  return { threadId, signal: expect.any(AbortSignal) };
 }
 
 function renderMove(
@@ -203,7 +207,7 @@ describe("Move to section", () => {
     await run(item(pinned), "threads");
     await waitFor(() =>
       expect(sdkCalls).toEqual([
-        { method: "threads.unpin", args: [{ threadId: "thr_move" }] },
+        { method: "threads.unpin", args: [request("thr_move")] },
         {
           method: "threads.update",
           args: [{ threadId: "thr_move", sectionId: null }],
@@ -214,7 +218,7 @@ describe("Move to section", () => {
     await run(item(pinned), "sec_a");
     await waitFor(() =>
       expect(sdkCalls).toEqual([
-        { method: "threads.unpin", args: [{ threadId: "thr_move" }] },
+        { method: "threads.unpin", args: [request("thr_move")] },
       ]),
     );
   });
@@ -252,7 +256,7 @@ describe("Move to section for a selection", () => {
         method: "threads.update",
         args: [{ threadId: "parent", sectionId: "sec_b" }],
       },
-      { method: "threads.unpin", args: [{ threadId: "independent" }] },
+      { method: "threads.unpin", args: [request("independent")] },
       {
         method: "threads.update",
         args: [

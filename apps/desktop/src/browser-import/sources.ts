@@ -730,19 +730,38 @@ export async function isSourceRunning(
   return false;
 }
 
-export async function isSourceInstalled(
+export function isMacPrivacyDenial(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "EPERM"
+  );
+}
+
+export async function sourceInstallationIssue(
   definition: BrowserImportSourceDefinition,
   context: BrowserImportPathContext,
-): Promise<boolean> {
+): Promise<"notInstalled" | "needsFullDiskAccess" | undefined> {
   const profiles = await listSourceProfiles(definition, context);
   for (const profile of profiles) {
     if (
       (await resolveCookieDatabase(definition, context, profile.directory)) !==
       undefined
     )
-      return true;
+      return undefined;
   }
-  return false;
+
+  if (context.platform !== "darwin" || definition.engine === "safari")
+    return "notInstalled";
+  const root = definition.userDataDirectory(context);
+  if (root === undefined) return "notInstalled";
+  try {
+    await readdir(root);
+  } catch (error) {
+    if (isMacPrivacyDenial(error)) return "needsFullDiskAccess";
+  }
+  return "notInstalled";
 }
 
 export async function resolveInstalledAppPath(

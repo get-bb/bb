@@ -1,4 +1,4 @@
-import { sliceUtf16Head } from "@get-bb/plugin/server";
+import { sliceUtf16Head } from "@get-bb/plugin";
 const REFERENCED_TITLE_MAX_LENGTH = 40;
 const CODE_FENCE_PATTERN = /^\s*(```|~~~)/u;
 const BREAK_PATTERN = /^\s{0,3}(?:#{1,6}(?:\s|$)|([-*_])(?:\s*\1){2,}\s*$)/u;

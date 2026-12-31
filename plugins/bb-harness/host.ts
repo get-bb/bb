@@ -1,17 +1,19 @@
+import { createReadStream } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { definePlugin } from "@get-bb/plugin/host";
 import {
-  experimental_hostToolchain as toolchain,
-  experimental_spawnHostProcess as spawn,
-} from "@get-bb/plugin-sdk/process";
+  hostToolchain as toolchain,
+  spawnHostProcess as spawn,
+} from "@get-bb/plugin/process";
 import {
   createChangeJournal,
   type ChangeJournal,
 } from "./src/change-journal.js";
 import { createCommandStore, type CommandStore } from "./src/command-store.js";
 import { createFilePuts, type FilePuts } from "./src/file-put.js";
+import { createFileQueue } from "./src/file-queue.js";
 import { findProjectSkills } from "./src/host-skills.js";
 import {
   MachineHost,
@@ -46,6 +48,30 @@ async function readHead(
   } finally {
     await file.close();
   }
+}
+
+async function readText(path: string, offset: number, signal: AbortSignal) {
+  const chunks: AsyncIterable<string> = createReadStream(path, {
+    encoding: "utf8",
+    signal,
+  });
+  const end = offset + MAX_READ_CHARS;
+  let chars = 0;
+  let content = "";
+  for await (const chunk of chunks) {
+    if (chars < end && chars + chunk.length > offset) {
+      content += chunk.slice(Math.max(0, offset - chars), end - chars);
+    }
+    chars += chunk.length;
+    if (chars > end) break;
+  }
+  return {
+    status: "read" as const,
+    path,
+    content,
+    truncated: chars > end,
+    bytes: (await stat(path)).size,
+  };
 }
 
 async function readPicture(path: string, limits: ImageLimits | null) {
@@ -83,6 +109,7 @@ async function readPicture(path: string, limits: ImageLimits | null) {
   };
 }
 
+const files = createFileQueue();
 const commandStores = new Map<string, CommandStore>();
 const changeJournals = new Map<string, ChangeJournal>();
 const filePuts = new Map<string, FilePuts>();
@@ -103,7 +130,10 @@ function commandsIn(dataDir: string): CommandStore {
 function changesIn(dataDir: string): ChangeJournal {
   let journal = changeJournals.get(dataDir);
   if (journal === undefined) {
-    journal = createChangeJournal({ directory: join(dataDir, "changes") });
+    journal = createChangeJournal({
+      directory: join(dataDir, "changes"),
+      files,
+    });
     changeJournals.set(dataDir, journal);
   }
   return journal;
@@ -112,7 +142,7 @@ function changesIn(dataDir: string): ChangeJournal {
 function putsIn(dataDir: string): FilePuts {
   let puts = filePuts.get(dataDir);
   if (puts === undefined) {
-    puts = createFilePuts({ directory: join(dataDir, "puts") });
+    puts = createFilePuts({ directory: join(dataDir, "puts"), files });
     filePuts.set(dataDir, puts);
   }
   return puts;
@@ -143,21 +173,14 @@ export default definePlugin({
 
       commandKill: (input) => commandsIn(dataDir).kill(input),
 
-      read: async (input) => {
+      read: async (input, { signal }) => {
         const path = resolvePath(input.path);
         try {
           const head = await readHead(path);
           if (pictureType(head) !== null) {
             return await readPicture(path, input.picture ?? null);
           }
-          const content = await readFile(path, "utf8");
-          return {
-            status: "read" as const,
-            path,
-            content: content.slice(0, MAX_READ_CHARS),
-            truncated: content.length > MAX_READ_CHARS,
-            bytes: (await stat(path)).size,
-          };
+          return await readText(path, input.offset ?? 0, signal);
         } catch (error) {
           return {
             status: "failed" as const,

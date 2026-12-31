@@ -2,13 +2,13 @@ import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
-  makeThreadResponse,
   startPlugin,
-} from "@get-bb/plugin/testing";
+} from "@get-bb/plugin/bb-only/testing";
+import { makeThreadResponse } from "@get-bb/plugin/testing";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import entry, { EXPERIMENT_KEY } from "./server.js";
+import entry from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import type { FakeServer } from "./testing/fake-server.js";
 import { TASKS_EXTENSION_ID } from "./testing/fake-tasks.js";
@@ -41,7 +41,6 @@ async function start(): Promise<{
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
-    experiments: [EXPERIMENT_KEY],
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);

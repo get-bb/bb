@@ -6,21 +6,21 @@
   "description": "Run bb threads with Codex.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.330"
+    "bbPluginSdk": ">=0.6.354"
   },
   "bb": {
     "name": "Codex provider",
     "description": "Run bb threads with Codex.",
     "branding": {
       "icon": "./icons/codex.svg",
-      "experimental_icons": {
+      "icons": {
         "ultrafast": "./icons/ultrafast.svg"
       }
     },
     "server": "./server.ts",
     "app": "./app.tsx",
     "host": "./src/host.ts",
-    "experimental_providers": [
+    "providers": [
       {
         "kind": "agent",
         "id": "codex",
@@ -41,6 +41,7 @@
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin": "workspace:*",
+    "@get-bb/plugins": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^9.6.0",

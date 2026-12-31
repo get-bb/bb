@@ -294,6 +294,14 @@ export async function retentionWorker({ retentionHost, createWorker }) {
   }
 }
 
+function withoutArchivedPreference(snapshot) {
+  const { threadLifecycles, showArchived, ...preferences } =
+    snapshot.preferences;
+  if (threadLifecycles === undefined) assert.equal(showArchived, false);
+  else assert.deepEqual(threadLifecycles, ["active"]);
+  return { ...snapshot, preferences };
+}
+
 export async function threadListPreferences({
   threadListPlugin,
   createFakePluginHost,
@@ -357,7 +365,16 @@ export async function threadListPreferences({
       tags,
       Array.from({ length: 4 }, () => ["preferences"]),
     );
-    return [before, set, cli.stdout, after, reset, final, signals, tags];
+    return [
+      withoutArchivedPreference(before),
+      set,
+      cli.stdout,
+      withoutArchivedPreference(after),
+      reset,
+      withoutArchivedPreference(final),
+      signals,
+      tags,
+    ];
   } finally {
     await harness.dispose();
   }
@@ -372,6 +389,7 @@ export async function notificationLevels({
   const { bb, harness } = createFakePluginHost({
     pluginId: "push-notifications",
     sdk: {
+      subscribe: () => () => {},
       threads: {
         experimental_listAncestors: async ({ threadIds }) => ({
           threads: threadIds.map((threadId) => ({

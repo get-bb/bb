@@ -1,4 +1,12 @@
-import { Navigate, Shell } from "@get-bb/plugin";
+import {
+  Device,
+  Ui,
+  Hosts,
+  Navigate,
+  Shell,
+  System,
+  type Client,
+} from "@get-bb/plugin";
 import {
   definePlugin,
   useEvent,
@@ -16,15 +24,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  Icon as PluginIcon,
-  copyToClipboard,
-} from "@get-bb/plugin/experimental-ui";
-import {
-  useRealtimeConnectionState,
-  useSdk,
-  type NavPanelProps,
-} from "@get-bb/plugin/ui";
+import { type NavPanelProps } from "@get-bb/plugin/ui";
 import { DatabaseRestoreIcon } from "./icons/database-restore.js";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -80,9 +80,7 @@ import {
 type HostReport = import("./src/storage-types.js").HostStorageResponse;
 type Hosts = import("./src/storage-types.js").HostStorageListResponse["hosts"];
 type LargeFileTotals = NonNullable<HostReport["report"]>["archivedLargeFiles"];
-type Machine = Awaited<
-  ReturnType<ReturnType<typeof useSdk>["hosts"]["list"]>
->[number];
+type Machine = Awaited<ReturnType<Client<typeof Hosts, "app">["list"]>>[number];
 const PANEL = "storage";
 const ARCHIVE_PRESETS = [7, 14, 30, 60, 90, 180, 365];
 const COLD_STORE_PRESETS = [7, 14, 30, 60, 90];
@@ -282,7 +280,8 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
         description: message(snapshot.error),
       });
   }, [snapshot, state]);
-  const sdk = useSdk();
+  const hosts = useService(Hosts);
+  const system = useService(System);
   const notifySuccess = useStorageSuccessToast();
   const [data, setData] = useState<StorageData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -292,8 +291,8 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
     try {
       const [reports, machines, config, coldStorage] = await Promise.all([
         retention.hosts(),
-        sdk.hosts.list({ type: "persistent" }),
-        sdk.system.config(),
+        hosts.list({ type: "persistent" }),
+        system.config(),
         retention.coldThreads(COLD_STORAGE_SUMMARY),
       ]);
       if (request !== refreshRevision.current) return;
@@ -309,7 +308,7 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
     } catch (error) {
       if (request === refreshRevision.current) setLoadError(message(error));
     }
-  }, [retention, sdk]);
+  }, [hosts, retention, system]);
   const previousScans = useRef(
     new Map<string, { scannedAt: number | undefined; status: string }>(),
   );
@@ -498,7 +497,7 @@ function StorageView(props: NavPanelProps & { retryPolicy: () => void }) {
     }, 200);
     return () => clearTimeout(timer);
   }, [retention, coldStorageChanges]);
-  const connection = useRealtimeConnectionState();
+  const connection = Shell.useConnection();
   const previousConnection = useRef(connection);
   useEffect(() => {
     const previous = previousConnection.current;
@@ -1004,7 +1003,7 @@ function StoragePage({
             )}
             {!report ? (
               <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-12 text-center">
-                <PluginIcon
+                <Ui.Icon
                   name="DatabaseRestore"
                   className="size-8 text-muted-foreground"
                 />
@@ -3082,8 +3081,9 @@ function DeveloperStorage({
       if (!next.delete(title)) next.add(title);
       return next;
     });
+  const device = useService(Device);
   const copyPath = async (value: string, label: string) => {
-    if (await copyToClipboard({ text: value })) {
+    if (await device.copyToClipboard({ text: value })) {
       setCopyStatus({ text: `${label} copied`, failed: false });
     } else {
       setCopyStatus({
@@ -3482,7 +3482,7 @@ function StorageBreakdown({
 }
 
 export default definePlugin({
-  inject: [Navigate, Retention, Shell],
+  inject: [Device, Ui, Hosts, Navigate, Retention, Shell, System],
   apply(ctx) {
     ctx.shell.icon.add({
       name: "DatabaseRestore",

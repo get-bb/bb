@@ -5,14 +5,19 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { ExperimentalProviderIconProps } from "@get-bb/plugin-sdk/app";
+import type {
+  ExperimentalProviderIconLabelInput,
+  ExperimentalProviderIconProps,
+} from "@get-bb/plugin-sdk/app";
 import { isPresentationTintColor } from "@bb/domain";
 import { Icon } from "@bb/shared-ui/icon";
+import { usePluginCss } from "@/lib/plugin-css";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   getPluginSlotSnapshot,
   subscribePluginSlots,
 } from "@/lib/plugin-slots";
+import { PluginContext } from "./plugin-context";
 
 const ProviderIconAncestors = createContext<readonly string[]>([]);
 
@@ -31,20 +36,11 @@ class ProviderIconErrorBoundary extends Component<
   }
 }
 
-export function ProviderIcon({
-  providerKind,
-  provider,
-  fallback = "Code",
-  className,
-  "aria-hidden": ariaHidden,
-  "aria-label": ariaLabel,
-}: ExperimentalProviderIconProps) {
-  const { id: providerId, logoUrl, icon } = provider;
-  const glyph = typeof icon === "string" ? icon : icon?.glyph;
-  const tint = provider.strings?.iconTint;
-  const providerKey = `${providerKind}:${providerId}`;
-  const ancestors = useContext(ProviderIconAncestors);
-  const slot = useSyncExternalStore(
+function useProviderIconSlot(
+  providerKind: ExperimentalProviderIconProps["providerKind"],
+  providerId: string,
+) {
+  return useSyncExternalStore(
     subscribePluginSlots,
     () => {
       const icons = getPluginSlotSnapshot().providerIcons;
@@ -62,6 +58,81 @@ export function ProviderIcon({
     },
     () => undefined,
   );
+}
+
+function modelLabelOf(
+  slot: ReturnType<typeof useProviderIconSlot>,
+  model: string,
+): string | null {
+  try {
+    return slot?.modelLabel?.(model) ?? null;
+  } catch (error) {
+    console.error(
+      `plugin ${slot?.pluginId}: modelLabel for "${slot?.providerId}" failed`,
+      error,
+    );
+    return null;
+  }
+}
+
+export function useProviderIconLabel({
+  providerKind,
+  provider,
+  model,
+}: ExperimentalProviderIconLabelInput): string {
+  const slot = useProviderIconSlot(providerKind, provider.id);
+  const label = model == null ? null : modelLabelOf(slot, model);
+  return label ? `${provider.displayName}, ${label}` : provider.displayName;
+}
+
+export function useAgentPresentation(
+  providerId: string | null,
+  pluginId: string | null,
+) {
+  const slot = useProviderIconSlot("agent", providerId ?? "");
+  return slot && slot.pluginId === (pluginId ?? providerId) ? slot : undefined;
+}
+
+export function ProviderThreadHeader({
+  providerId,
+  threadId,
+}: {
+  providerId: string;
+  threadId: string;
+}) {
+  const slot = useProviderIconSlot("agent", providerId);
+  const Control = slot?.threadHeader;
+  usePluginCss(Control && slot ? slot.pluginId : null);
+  if (!Control || !slot) return null;
+  return (
+    <ProviderIconErrorBoundary
+      key={slot.pluginId + ":" + slot.generation + ":" + threadId}
+      fallback={null}
+    >
+      <PluginContext.Provider value={slot.pluginId}>
+        <Control threadId={threadId} />
+      </PluginContext.Provider>
+    </ProviderIconErrorBoundary>
+  );
+}
+
+export function ProviderIcon({
+  providerKind,
+  provider,
+  fallback = "Code",
+  model,
+  threadId,
+  className,
+  "aria-hidden": ariaHidden,
+  "aria-label": ariaLabel,
+}: ExperimentalProviderIconProps) {
+  const { id: providerId, logoUrl, icon } = provider;
+  const glyph = typeof icon === "string" ? icon : icon?.glyph;
+  const tint = provider.strings?.iconTint;
+  const providerKey = `${providerKind}:${providerId}`;
+  const ancestors = useContext(ProviderIconAncestors);
+  const slot = useProviderIconSlot(providerKind, providerId);
+  usePluginCss(slot?.pluginId ?? null);
   const image =
     logoUrl == null
       ? undefined
@@ -90,11 +161,15 @@ export function ProviderIcon({
         }}
       />
     );
-  const CustomIcon = slot?.icon;
+  const CustomIcon =
+    slot !== undefined && !ancestors.includes(providerKey)
+      ? slot.icon
+      : undefined;
   return (
     <span
       className={cn(
-        "inline-flex size-6 min-h-max min-w-max shrink-0 items-center justify-center",
+        "inline-flex size-6 shrink-0 items-center justify-center",
+        CustomIcon === undefined && "min-h-max min-w-max",
         className,
       )}
       style={
@@ -108,15 +183,19 @@ export function ProviderIcon({
       aria-label={ariaLabel}
       aria-hidden={ariaHidden ?? (ariaLabel ? undefined : true)}
     >
-      {slot !== undefined &&
-      CustomIcon !== undefined &&
-      !ancestors.includes(providerKey) ? (
+      {slot !== undefined && CustomIcon !== undefined ? (
         <ProviderIconAncestors.Provider value={[...ancestors, providerKey]}>
           <ProviderIconErrorBoundary
             key={`${slot.pluginId}:${slot.generation}:${providerKey}`}
             fallback={declared}
           >
-            <CustomIcon className="size-full" />
+            <PluginContext.Provider value={slot.pluginId}>
+              <CustomIcon
+                threadId={threadId}
+                className="size-full"
+                model={model ?? undefined}
+              />
+            </PluginContext.Provider>
           </ProviderIconErrorBoundary>
         </ProviderIconAncestors.Provider>
       ) : (

@@ -576,6 +576,7 @@ function sessionOpenRequest(hostId: string, hostName: string) {
       activeThreads: [],
       openThreadWork: [],
       loadedEnvironments: [],
+      runningTerminalIds: [],
     }),
   };
 }
@@ -777,6 +778,7 @@ describe("pending server mode", () => {
           activeThreads: [],
           openThreadWork: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
         }),
       });
       expect(sessionOpen.status).toBe(503);

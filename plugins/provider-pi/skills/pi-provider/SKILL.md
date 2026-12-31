@@ -1,13 +1,15 @@
 ---
 name: pi-provider
-description: "Inspect BB Pi provider support for message editing and context compaction."
+description: "Covers editing sent messages and compacting context on Pi threads. Use when doing either, or when one fails."
 ---
 
 # Pi provider
 
-Pi supports editing and rerunning eligible user messages and compacting idle or
-errored threads through the core `bb thread edit-message` and `bb thread compact`
-commands. Inspect the thread first and use live command help for arguments.
-Provider confirmation determines whether the operation completed.
+- `bb thread edit-message` edits and reruns an eligible user message.
+- `bb thread compact` compacts an idle or errored thread.
 
-Use the target host's provider catalog for available models and execution options.
+Inspect the thread first with `bb thread show <thread-id> --json`. The operation
+is done only once the provider confirms it.
+
+Models and execution options depend on the machine: read them with
+`bb provider models` for the host that runs the thread.

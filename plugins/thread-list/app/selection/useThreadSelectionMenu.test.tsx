@@ -2,16 +2,15 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { ThreadsView } from "@get-bb/plugin";
 import {
   installTestPluginRuntime,
   renderSlot,
-} from "@get-bb/plugin/testing/app";
+} from "@get-bb/plugin/bb-only/testing/app";
 import { makePluginProject, makeSidebarThread } from "../model/fixtures.js";
 import { resetPreferencesSyncForTest } from "../preferences/preferences-sync.js";
 
 installTestPluginRuntime();
-const { ThreadActionsContextMenu } =
-  await import("@get-bb/plugin/experimental-ui");
 const { useThreadSelectionMenu } = await import("./useThreadSelectionMenu.js");
 const {
   ThreadSelectionProvider,
@@ -33,12 +32,12 @@ function Selection() {
       <a href="#a" data-sidebar-thread-id="a">
         First
       </a>
-      <ThreadActionsContextMenu
+      <ThreadsView.ThreadActionsContextMenu
         thread={{ id: "b" }}
         {...(menu === null
           ? {}
           : {
-              experimental_bulkThreads: menu.selection,
+              bulkThreads: menu.selection,
               inline: menu.inline,
               onEscapeKeyDown: menu.onEscapeKeyDown,
               onCloseAutoFocus: menu.onCloseAutoFocus,
@@ -52,7 +51,7 @@ function Selection() {
         >
           Second
         </a>
-      </ThreadActionsContextMenu>
+      </ThreadsView.ThreadActionsContextMenu>
       <output>{selected?.length ?? 0} selected</output>
     </div>
   );

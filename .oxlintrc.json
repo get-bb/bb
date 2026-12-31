@@ -269,7 +269,8 @@
     {
       "files": ["plugins/**/*.{ts,tsx,mts,cts,js,mjs,cjs}"],
       "rules": {
-        "bb/forkable-plugin-imports": "error"
+        "bb/forkable-plugin-imports": "error",
+        "bb/no-copied-contract": "error"
       }
     },
     {

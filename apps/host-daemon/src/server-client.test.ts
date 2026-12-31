@@ -86,6 +86,47 @@ async function collectGarbage(): Promise<void> {
 }
 
 describe("createServerClient", () => {
+  it.each([true, false])(
+    "uses the same receipt id after an uncertain delivery only if enabled: %s",
+    async (enabled) => {
+      const fetchFn = vi
+        .fn<FetchFn>()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(
+          Response.json({ acceptedEvents: [], rejectedEvents: [] }),
+        );
+      const sendEventBatch = vi.fn(
+        async (_sessionId: string, _id: string, _groups: string) => undefined,
+      );
+      const client = createServerClient({
+        fetchFn,
+        sendEventBatch,
+        canSendEventBatch: () => enabled,
+        getSessionId: () => "s",
+        hostKey: "test",
+        logger: createLogger(),
+        ...anchorRoutes("https://test.getbb.app", {
+          "x-bb-connect-machine": "test",
+        }),
+      });
+      const event = {
+        threadId: "thr",
+        event: {
+          type: "turn/started",
+          threadId: "thr",
+          providerThreadId: "p",
+          scope: { kind: "turn", turnId: "turn" },
+        },
+      } as const;
+      await expect(client.postEvents([event])).rejects.toThrow("offline");
+      await client.postEvents([event]);
+      expect(sendEventBatch).toHaveBeenCalledTimes(enabled ? 1 : 0);
+      const id = enabled ? sendEventBatch.mock.calls[0]?.[1] : null;
+      for (const [, init] of fetchFn.mock.calls)
+        expect(new Headers(init?.headers).get("x-bb-event-batch-id")).toBe(id);
+      expect(client.pendingEventBatchId?.(event)).toBeUndefined();
+    },
+  );
   it("narrows a protocol update retry request from error details", async () => {
     const fetchFn = vi.fn<FetchFn>(async () =>
       Response.json(
@@ -116,6 +157,7 @@ describe("createServerClient", () => {
       openThreadWork: [],
       undeliveredEventThreadIds: [],
       loadedEnvironments: [],
+      runningTerminalIds: [],
     });
 
     await expect(result).rejects.toMatchObject({
@@ -191,6 +233,7 @@ describe("createServerClient", () => {
           openThreadWork: [],
           undeliveredEventThreadIds: [],
           loadedEnvironments: [],
+          runningTerminalIds: [],
         }),
       ).rejects.toMatchObject({
         status: 410,
@@ -248,6 +291,7 @@ describe("createServerClient", () => {
         openThreadWork: [],
         undeliveredEventThreadIds: [],
         loadedEnvironments: [],
+        runningTerminalIds: [],
       });
       expect(fetchFn).toHaveBeenCalledOnce();
     },

@@ -1,9 +1,6 @@
 import { useState, type ReactNode } from "react";
-import {
-  SidebarNavigationIcon,
-  useSidebarNavigation,
-  type SidebarNavigationItem,
-} from "@get-bb/plugin/experimental-ui";
+import { Shell } from "@get-bb/plugin";
+import { type SidebarNavigationItem } from "@get-bb/plugin/ui";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -26,7 +23,7 @@ export type SidebarNavigationSurface = "rail" | "sidebar";
 type MenuSurface = "context" | "dropdown";
 
 function useDisablePlugin(itemId: string) {
-  const { actions } = useSidebarNavigation();
+  const { actions } = Shell.useNavigation();
   const [disablePending, setDisablePending] = useState(false);
   return {
     disablePending,
@@ -51,7 +48,7 @@ function SidebarNavigationItemMenuItems({
   menu: MenuSurface;
   canOpenInSplit: boolean;
 }) {
-  const { actions } = useSidebarNavigation();
+  const { actions } = Shell.useNavigation();
   const { disablePending, disable } = useDisablePlugin(item.id);
   const Item = menu === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
@@ -181,7 +178,7 @@ export function SidebarNavigationMoreMenu({
   sideOffset: number;
   testId: string;
 }) {
-  const { actions } = useSidebarNavigation();
+  const { actions } = Shell.useNavigation();
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
@@ -197,7 +194,7 @@ export function SidebarNavigationMoreMenu({
             disabled={item.isDisabled}
             onSelect={() => actions.activate(item.id, { target: "current" })}
           >
-            <SidebarNavigationIcon icon={item.icon} />
+            <Shell.SidebarNavigationIcon icon={item.icon} />
             {item.label}
             {item.badge ? (
               <>
