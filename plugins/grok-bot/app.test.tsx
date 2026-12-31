@@ -11,9 +11,14 @@ import { fakeService } from "@get-bb/plugin/testing";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
 import { Account, Activity, BbAccess } from "./app";
-import { GrokBot, type Link } from "./contract";
+import {
+  GrokBot,
+  type Activity as ActivityState,
+  type Attachments,
+  type Link,
+} from "./contract";
 import { LiveAvatar } from "./src/character";
-import { ChatMessage, Options } from "./src/chat";
+import { ApprovalCard, ChatMessage, Options } from "./src/chat";
 
 afterEach(cleanup);
 const load = () =>
@@ -102,19 +107,67 @@ it("offers the action that fits each bot's sync state", async () => {
   await waitFor(() => expect(add).toHaveBeenCalledTimes(3));
 });
 
-it("shows a reply that failed, and dots while the bot works", async () => {
-  const show = (activity: object | null) =>
+const approval = {
+  source: "Bb · run",
+  summary: "Start a thread",
+  reason: null,
+  caution: "This can’t be undone",
+  request: "Bb run {}",
+  status: "pending" as const,
+};
+it("shows a failed reply, what the bot is doing, and neither while it asks", async () => {
+  const show = (activity: ActivityState | null, asks = false) =>
     mount(
       () => <Activity threadId="t" working={false} />,
-      [fakeService(GrokBot, { activity: () => activity as null })],
+      [
+        fakeService(GrokBot, {
+          activity: () => activity,
+          profile: () => bot,
+          attachments: (): Record<string, Attachments> =>
+            asks
+              ? { 4: { messageId: "m", caption: "", files: [], approval } }
+              : {},
+        }),
+      ],
     );
   await show({ kind: "failed", message: "Usage limit reached" });
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Usage limit reached",
   );
   cleanup();
-  await show({ kind: "working", until: Date.now() + 1000 });
-  expect(await screen.findByRole("status")).toBeTruthy();
+  const working = {
+    kind: "working" as const,
+    label: "Creating a game",
+    until: Date.now() + 1000,
+  };
+  await show(working);
+  await screen.findByText("Creating a game");
+  expect(screen.getByRole("status").querySelector("svg")).toBeTruthy();
+  cleanup();
+  await show(working, true);
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+});
+
+it("lets only the owner answer an approval, once", async () => {
+  const onAnswer = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("No longer open"))
+    .mockResolvedValue(true);
+  render(<ApprovalCard approval={approval} canAnswer onAnswer={onAnswer} />);
+  expect(screen.getByText("Bb run {}")).toBeTruthy();
+  expect(screen.getByText("This can’t be undone")).toBeTruthy();
+  const deny = screen.getByRole("button", { name: "Don’t allow" });
+  fireEvent.click(deny);
+  expect((await screen.findByRole("alert")).textContent).toBe("No longer open");
+  fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+  await screen.findByText("Allowed once");
+  expect(onAnswer.mock.calls).toEqual([[false], [true]]);
+  expect(screen.queryByRole("button")).toBeNull();
+  cleanup();
+  render(
+    <ApprovalCard approval={approval} canAnswer={false} onAnswer={onAnswer} />,
+  );
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("sends one choice and explains a refusal", async () => {

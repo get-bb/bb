@@ -53,6 +53,7 @@ const ownerOnly = {
     "bb--grok-bot.links",
     "bb--grok-bot.add",
     "bb--grok-bot.list",
+    "bb--grok-bot.answerApproval",
     "bb--github-pr-status.markReady",
     "bb--github-pr-status.markDraft",
     "bb--github-pr-status.merge",

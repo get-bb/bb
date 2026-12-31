@@ -93,7 +93,7 @@ it("offers plain choices and shows how they were answered", () => {
   });
 });
 
-it("never offers purchases, bookings or approvals as choices", () => {
+it("never offers purchases, bookings or cards as choices", () => {
   for (const extra of [
     { order: { orderId: "1" } },
     { flightChange: {} },
@@ -114,4 +114,53 @@ it("never offers purchases, bookings or approvals as choices", () => {
       }),
     ),
   ).toMatchObject({ text: "_Open this virtual card approval in Grok Bot._" });
+});
+
+it("offers plain approvals with the whole request, and leaves the rest to Grok Bot", () => {
+  const ask = (change: object) =>
+    readEntry(
+      row({
+        kind: "send-message",
+        message: {
+          type: "auto-review-approval",
+          approval: {
+            requestId: "r1",
+            surface: "mcp",
+            summary: "List threads",
+            summaryCopy: { kind: "mcp", params: {} },
+            reason: "The user requires approving every call to this tool.",
+            status: "pending",
+            command: "Use Bb tool read with {…[9 chars omitted]…}",
+            fullRequest: "Bb read {}",
+            toolSetting: { serverId: "1", serverName: "Bb", toolName: "read" },
+            ...change,
+          },
+        },
+      }),
+    );
+  expect(ask({})).toMatchObject({
+    text: "Approval needed: List threads",
+    values: ["r1"],
+    attachments: {
+      approval: {
+        source: "Bb · read",
+        request: "Bb read {}",
+        status: "pending",
+      },
+    },
+  });
+  expect(ask({ status: "something-new" })).toMatchObject({
+    attachments: { approval: { status: null } },
+  });
+  for (const change of [
+    { summaryCopy: { kind: "uber_courier_checkout" } },
+    { summaryCopy: { kind: "mcp_elicitation" } },
+    { fullRequest: null, command: null },
+    { fullRequest: "x".repeat(60_000) },
+  ])
+    expect(ask(change)).toMatchObject({
+      attachments: null,
+      values: [],
+      text: expect.stringContaining("Answer this approval in Grok Bot"),
+    });
 });

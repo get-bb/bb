@@ -46,8 +46,12 @@ your bb account. Sign in to your bb account first.
 - bb gives each message a stable ID. The transcript returns it, so messages
   sent from bb aren't imported twice, and a retry can't post one twice.
 - Replies, images, files, reactions and plain multiple-choice questions show in
-  the thread. Tool activity and messages between bots are left out.
-- Purchases, bookings, approvals, forms and secret requests must be answered in
+  the thread. While a bot works, bb shows the status line it wrote, such as
+  "Creating a game". Tool calls and messages between bots are left out.
+- When a bot asks to run a command or use a tool, the thread shows the whole
+  request with **Allow once** and **Don't allow**. Only the owner can answer.
+  "Always allow" stays in Grok Bot.
+- Purchases, bookings, calls, forms and secret requests must be answered in
   Grok Bot. bb shows a note instead.
 - Files are fetched on demand, up to 20 MiB, for people who can see the thread.
   Signed URLs and file paths stay on the server. Some older files exist only on

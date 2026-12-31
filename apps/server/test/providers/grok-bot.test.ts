@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getThread } from "@bb/db";
 import { expect, it, vi } from "vitest";
+import { z } from "zod";
 import { pluginDirectory } from "../../src/services/plugins/plugin-directory.js";
 import { listConfiguredSystemProviderInfos } from "../../src/services/system/execution-options.js";
 import { addPerson, give } from "../helpers/people.js";
@@ -14,13 +15,16 @@ import {
 import { startTestServer } from "../helpers/test-app.js";
 
 const pluginId = "bb--grok-bot";
+const approvalRow = z.looseObject({
+  approval: z.looseObject({ status: z.string() }),
+});
 type Row = { seq: number; updatedSeq: number; body: object };
 
 function backend() {
   let clock = 0;
   const rows: Row[] = [];
   const sent: { text: string; messageId: string }[] = [];
-  const state = { failNextSend: false, answered: "" };
+  const state = { failNextSend: false, answered: "", approved: "" };
   const add = (body: object) => {
     clock++;
     rows.push({ seq: clock, updatedSeq: clock, body });
@@ -91,6 +95,14 @@ function backend() {
       state.answered = value;
       edit(entryId, { respondedValue: value });
       return { accepted: true };
+    },
+    ResolveGrokBotAutoReviewApproval({ requestId, resolution }) {
+      state.approved = requestId + ":" + resolution;
+      const ask = rows.find((r) => "id" in r.body && r.body.id === "approve");
+      const { message } = z.object({ message: approvalRow }).parse(ask?.body);
+      message.approval.status = "denied";
+      edit("approve", { message });
+      return { dispatched: true };
     },
     ResolveGrokBotAttachmentReads: () => ({
       reads: [
@@ -271,6 +283,34 @@ it("links a bot through the experiment and syncs both sides once", async () => {
       call("choose", threadId, { messageId: "ask", selection: 1 }),
     ).rejects.toThrow();
 
+    remote.reply("approve", {
+      type: "auto-review-approval",
+      approval: {
+        requestId: "r1",
+        surface: "box_shell",
+        summary: "Delete a folder",
+        status: "pending",
+        fullRequest: "rm -r /box/old",
+      },
+    });
+    await waitForTimeline(harness, threadId, "Delete a folder", 90_000);
+    const answer = { messageId: "approve", allow: false };
+    await expect(
+      call("answerApproval", threadId, { ...answer, messageId: "ask" }),
+    ).rejects.toThrow();
+    await call("answerApproval", threadId, answer);
+    expect(remote.state.approved).toBe("r1:2");
+    await vi.waitFor(
+      async () =>
+        expect(
+          Object.values(
+            await call<Record<string, object>>("attachments", threadId),
+          ).at(-1),
+        ).toMatchObject({ approval: { status: "denied" } }),
+      9000,
+    );
+    await expect(call("answerApproval", threadId, answer)).rejects.toThrow();
+
     Object.assign(remote.bot, {
       name: "Fern",
       avatarColor: "green",
@@ -303,6 +343,7 @@ it("links a bot through the experiment and syncs both sides once", async () => {
     expect(await asGuest("attachments", threadId)).toBe(200);
     for (const [member, id, input] of [
       ["choose", threadId, { messageId: "ask", selection: 0 }],
+      ["answerApproval", threadId, { messageId: "approve", allow: true }],
       ["list"],
       ["links"],
       ["status"],
@@ -324,4 +365,4 @@ it("links a bot through the experiment and syncs both sides once", async () => {
     vi.restoreAllMocks();
     await harness.cleanup();
   }
-}, 60_000);
+}, 150_000);

@@ -460,6 +460,26 @@ export default definePlugin({
         void runner?.poll(thread);
         return true;
       },
+      async answerApproval(thread, input, call) {
+        await ctx.people.requireOwner();
+        if (call.plugin !== "bb")
+          throw new Error("Answer approvals in the thread or in Grok Bot.");
+        const link = await linked(thread);
+        if (!link) throw new Error("No bot is linked.");
+        try {
+          await client(link.session, ctx.signal).answerApproval(
+            link.b,
+            rooms.approval(thread, input.messageId),
+            input.allow,
+          );
+        } catch (e) {
+          throw new Error(reason(e));
+        }
+        live.delivered(thread);
+        runner?.wake(thread);
+        void runner?.poll(thread);
+        return true;
+      },
     });
     async function original(p: ServerBridgeTurnStartParams) {
       const events = await ctx.threads.events.list(p.threadId, {

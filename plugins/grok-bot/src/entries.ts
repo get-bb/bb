@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emoji, type Attachments } from "../contract";
+import { approval, emoji, type Approval, type Attachments } from "../contract";
 
 const text = z.string().nullish().catch(null);
 const badges = z
@@ -64,6 +64,28 @@ const widget = z.looseObject({
     )
     .max(50),
 });
+const request = z.object({
+  requestId: z.string().min(1),
+  surface: text,
+  summary: z.string().trim().min(1),
+  summaryCopy: z.object({ kind: z.string() }).nullish(),
+  reason: text,
+  cautionNote: text,
+  command: text,
+  fullRequest: text,
+  status: z.string(),
+  toolSetting: z
+    .object({ serverName: z.string(), toolName: z.string() })
+    .nullish()
+    .catch(null),
+});
+const plainRequests = ["shell", "mcp", "sensitive_action"];
+const maxRequest = 50_000;
+const cautions: Record<string, string> = {
+  cant_undo: "This can’t be undone",
+  security_settings: "This changes sign-in or security settings",
+  shares_data: "This shares your data outside this chat",
+};
 const titled = z.looseObject({ title: text, text: text, body: text });
 
 const raster = /\.(?:png|jpe?g|gif|webp|avif)$/i;
@@ -91,6 +113,7 @@ function build(
   extra: {
     nonce?: string | null;
     picker?: Attachments["picker"];
+    approval?: Approval;
     values?: string[];
   } = {},
 ): Message | null {
@@ -101,7 +124,11 @@ function build(
     preview: f.preview ?? raster.test(f.path.split(/[?#]/)[0]),
   }));
   const shown =
-    [caption, ...(extra.picker?.options.map((o) => "- " + o.label) ?? [])]
+    [
+      caption,
+      extra.approval && "Approval needed: " + extra.approval.summary,
+      ...(extra.picker?.options.map((o) => "- " + o.label) ?? []),
+    ]
       .filter(Boolean)
       .join("\n") || names.map((f) => f.name).join("\n");
   if (!shown) return null;
@@ -120,12 +147,13 @@ function build(
       ),
     ].slice(0, 8),
     attachments:
-      names.length || extra.picker
+      names.length || extra.picker || extra.approval
         ? {
             messageId: entry.id,
             caption,
             files: names,
             ...(extra.picker ? { picker: extra.picker } : {}),
+            ...(extra.approval ? { approval: extra.approval } : {}),
           }
         : null,
     paths: files.map((f) => f.path),
@@ -171,6 +199,44 @@ function readWidget(entry: z.infer<typeof sent>) {
       })),
       answer: index < 0 ? answered : w.options[index].label,
       open: answered === null && !entry.widgetDismissed && !entry.widgetSkipped,
+    },
+  });
+}
+
+function sourceName(r: z.infer<typeof request>) {
+  if (r.toolSetting)
+    return r.toolSetting.serverName + " · " + r.toolSetting.toolName;
+  if (r.surface === "host_shell") return "Terminal on your computer";
+  if (r.surface === "box_shell") return "Terminal on the bot’s computer";
+  return r.surface === "computer" ? "Computer use" : "Grok Bot";
+}
+function readApproval(entry: z.infer<typeof sent>) {
+  const parsed = request.safeParse(entry.message.approval);
+  if (!parsed.success) return null;
+  const r = parsed.data;
+  const full = r.fullRequest?.trim() || r.command?.trim();
+  if (
+    !full ||
+    full.length > maxRequest ||
+    (r.summaryCopy && !plainRequests.includes(r.summaryCopy.kind))
+  )
+    return build(
+      entry,
+      false,
+      r.summary + "\n\n_Answer this approval in Grok Bot._",
+      [],
+    );
+  return build(entry, false, "", [], {
+    values: [r.requestId],
+    approval: {
+      source: sourceName(r),
+      summary: r.summary,
+      reason: r.reason?.trim() || null,
+      caution: r.cautionNote
+        ? (cautions[r.cautionNote] ?? "Check this request carefully")
+        : null,
+      request: full,
+      status: approval.shape.status.catch(null).parse(r.status),
     },
   });
 }
@@ -244,6 +310,10 @@ export function readEntry(input: unknown): Message | "wait" | null {
           : null;
       }
       if (m.message.type === "widget") return readWidget(m);
+      if (m.message.type === "auto-review-approval") {
+        const asked = readApproval(m);
+        if (asked) return asked;
+      }
       const card = titled.safeParse(m.message).data;
       return build(
         m,

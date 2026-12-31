@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { createLive, frames } from "./live";
+import { createLive, describe, frames } from "./live";
 
 function packet(value: object, flags = 0) {
   const body = Buffer.from(JSON.stringify(value));
@@ -64,11 +64,28 @@ it("follows working and failed replies of linked bots only", async () => {
   await vi.waitFor(() => expect(feed).toBeDefined());
   expect(watch).toHaveBeenCalledTimes(1);
   const state = (isRunning: boolean) =>
-    packet({ agentState: { live: [{ agentId: "a", isRunning }] } });
+    packet({
+      agentState: {
+        live: [
+          {
+            agentId: "a",
+            isRunning,
+            activity: {
+              kind: "tool",
+              tool: "SetStatus",
+              detail: "is creating a game",
+            },
+          },
+        ],
+      },
+    });
   feed?.enqueue(packet({ rows: { agentId: "stranger" } }));
   feed?.enqueue(state(true));
   await vi.waitFor(() =>
-    expect(live.status("t")).toMatchObject({ kind: "working" }),
+    expect(live.status("t")).toMatchObject({
+      kind: "working",
+      label: "Creating a game",
+    }),
   );
   expect(wake).not.toHaveBeenCalled();
   live.replied("t");
@@ -81,7 +98,27 @@ it("follows working and failed replies of linked bots only", async () => {
     expect(live.status("t")).toEqual({ kind: "failed", message: "No credit" }),
   );
   live.delivered("t");
-  expect(live.status("t")).toMatchObject({ kind: "working" });
+  expect(live.status("t")).toMatchObject({
+    kind: "working",
+    label: "Thinking",
+  });
   live.stop();
   expect(live.status("t")).toBeNull();
+});
+
+it("shows only the status a bot wrote, never what a tool was given", () => {
+  const label = (activity: object, isComposingMessage = false) =>
+    describe({
+      agentId: "a",
+      isRunning: true,
+      isComposingMessage,
+      activity: { kind: "tool", tool: "", detail: "", ...activity },
+    });
+  expect(label({ tool: "SetStatus", detail: "is  checking mail" })).toBe(
+    "Checking mail",
+  );
+  expect(label({ tool: "SetStatus", detail: "x".repeat(80) })).toHaveLength(60);
+  expect(label({ tool: "Shell", detail: "curl -H secret" })).toBe("Working");
+  expect(label({ kind: "thinking" })).toBe("Thinking");
+  expect(label({ kind: "thinking" }, true)).toBe("Typing");
 });

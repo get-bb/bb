@@ -97,45 +97,104 @@
   font-size: 16px;
   pointer-events: none;
 }
-.grok-bot-typing {
+.grok-bot-doing {
   display: flex;
   align-items: center;
+  gap: 10px;
   min-height: 42px;
-  gap: 5px;
   margin-top: 4px;
 }
-.grok-bot-typing i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.32;
+.grok-bot-doing > :first-child {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.grok-bot-doing .grok-bot-body {
+  transform: none;
+}
+.grok-bot-doing .grok-bot-gaze {
+  transform: translateY(6px);
+}
+.grok-bot-shimmer {
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .grok-bot-typing i {
-    animation: grok-bot-pulse 1.25s ease-in-out infinite;
+  .grok-bot-doing [data-mood="working"] .grok-bot-body {
+    animation-name: grok-bot-bob;
   }
-  .grok-bot-typing i:nth-of-type(2) {
-    animation-delay: 0.14s;
+  .grok-bot-shimmer {
+    background: linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--foreground) 45%, transparent) 40%,
+        var(--foreground) 50%,
+        color-mix(in oklab, var(--foreground) 45%, transparent) 60%
+      )
+      0 0 / 300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: grok-bot-shimmer 2.2s linear infinite;
   }
-  .grok-bot-typing i:nth-of-type(3) {
-    animation-delay: 0.28s;
+}
+@media (forced-colors: active) {
+  .grok-bot-shimmer {
+    background: none;
+    color: CanvasText;
   }
-  @keyframes grok-bot-pulse {
-    0%,
-    60%,
-    100% {
-      opacity: 0.2;
-    }
-    30% {
-      opacity: 0.6;
-      transform: translateY(-4px);
-    }
+}
+@keyframes grok-bot-shimmer {
+  from {
+    background-position: 100% 0;
   }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes grok-bot-bob {
+  0%,
+  100% {
+    transform: translateY(2px) scale(1.03, 0.97);
+  }
+  50% {
+    transform: translateY(-3px) scale(0.98, 1.02);
+  }
+}
+.grok-bot-approval {
+  display: grid;
+  gap: 8px;
+  min-width: min(20rem, 100%);
+}
+.grok-bot-approval strong {
+  font-weight: 500;
+}
+.grok-bot-approval p {
+  margin: 0;
+}
+.grok-bot-approval small,
+.grok-bot-approval summary {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.grok-bot-approval summary {
+  cursor: pointer;
+}
+.grok-bot-approval pre {
+  max-height: 16rem;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--background);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .grok-bot-failed,
 .grok-bot-settings [role="alert"],
-.grok-bot-picker [role="alert"] {
+.grok-bot-picker [role="alert"],
+.grok-bot-approval [role="alert"] {
   color: var(--destructive);
 }
 .grok-bot-failed {

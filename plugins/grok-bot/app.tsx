@@ -383,24 +383,26 @@ export function Activity({
   threadId: string;
   working: boolean;
 }) {
-  const { data } = useObserve(useService(GrokBot).activity(threadId));
+  const service = useService(GrokBot);
+  const { data } = useObserve(service.activity(threadId));
+  const profile = useObserve(service.profile(threadId));
+  const media = useObserve(service.attachments(threadId));
+  const latest = Object.values(media.data ?? {}).at(-1);
   if (data?.kind === "failed" && !working)
     return (
       <p className="grok-bot-failed" role="alert">
         Grok Bot couldn’t reply: {data.message}
       </p>
     );
+  if (latest?.approval?.status === "pending") return null;
   return working || data ? (
-    <div
-      className="grok-bot-chat"
-      role="status"
-      aria-label="Waiting for a Grok Bot reply"
-    >
-      <div className="grok-bot-bubble grok-bot-typing" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
+    <div className="grok-bot-doing" role="status">
+      <span>
+        <Avatar bot={profile.data} mood="working" />
+      </span>
+      <span className="grok-bot-shimmer">
+        {data?.kind === "working" ? data.label : "Thinking"}
+      </span>
     </div>
   ) : null;
 }
