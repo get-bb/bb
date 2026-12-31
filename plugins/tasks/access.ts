@@ -117,6 +117,7 @@ const rules: { [K in keyof TasksStore]: Rule<K> } = {
   getTaskThread: { role: "viewer", of: ofTaskThread },
   getTaskThreadByThreadId: { role: "viewer", of: ofTask },
   listTaskThreadsByThreadId: "bb-admin",
+  listNonTerminalTaskThreads: "bb-admin",
   updateTaskThreadStatus: "bb-admin",
   listTaskThreads: { role: "viewer", of: ofTask },
   listTaskCardMeta: {
