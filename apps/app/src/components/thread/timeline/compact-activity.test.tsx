@@ -234,6 +234,37 @@ it("shows only the footer during hidden work and no trace after completion", () 
   expect(screen.queryByText("Typing")).toBeNull();
 });
 
+it("leaves bb's notices to the agent out of a hidden timeline", () => {
+  const ask = conversationRow({ id: "ask", seq: 1, role: "user", text: "Go" });
+  const from = (
+    id: string,
+    initiator: "system" | "agent",
+    systemMessageKind?: "child-completed" | "child-failed",
+  ) =>
+    conversationRow({
+      id,
+      seq: 2,
+      role: "user",
+      text: id,
+      initiator,
+      systemMessageKind,
+    });
+  const agent = from("agent", "agent");
+  const unlabeled = from("unlabeled", "system");
+  const done = from("done", "system", "child-completed");
+  const failed = from("failed", "system", "child-failed");
+  expect(
+    hiddenTimeline([
+      ask,
+      done,
+      turnRow({ children: [failed, reply] }),
+      agent,
+      unlabeled,
+    ]).rows,
+  ).toEqual([ask, reply, agent, unlabeled]);
+  expect(group([ask, done]).rows).toEqual([ask, done]);
+});
+
 it("tells the footer what the agent says it is doing, and nothing it didn't write", () => {
   const view = transcript(undefined, "hidden");
   const prompt = conversationRow({
