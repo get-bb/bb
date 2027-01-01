@@ -301,7 +301,6 @@ export default definePlugin({
             const { thread, ownerId } = await target(threadId);
             const p = store.read(threadId, ownerId);
             return {
-              maxTurns: 24,
               sections: {
                 access:
                   "Enabled toolsets: " +
