@@ -61,6 +61,96 @@ const assistant = {
 };
 
 it.each([
+  [
+    "[CONFIG_VALUE_COMMAND_TIMEOUT] credential helper timed out",
+    "connection-failed",
+    "CONFIG_VALUE_COMMAND_TIMEOUT",
+  ],
+  [
+    "[CONFIG_VALUE_COMMAND_FAILED] credential helper exited with code 1",
+    "unauthorized",
+    "CONFIG_VALUE_COMMAND_FAILED",
+  ],
+  [
+    "[CONFIG_VALUE_COMMAND_EMPTY] credential helper returned empty output",
+    "unauthorized",
+    "CONFIG_VALUE_COMMAND_EMPTY",
+  ],
+  [
+    "API key auth failed: Failed to resolve API key for provider from shell command: secret-command --key=secret-value",
+    "unknown",
+    "CONFIG_VALUE_COMMAND_UNKNOWN",
+  ],
+])(
+  "classifies credential resolution separately: %s",
+  (detail, category, providerCode) => {
+    const translator = createPiDeltaTranslator({
+      resolveModelContextWindow: () => null,
+    });
+    expect(
+      translator.translate({
+        jsonrpc: "2.0",
+        method: "error",
+        params: { message: detail },
+      }),
+    ).toContainEqual(
+      expect.objectContaining({
+        kind: "provider.error",
+        errorInfo: { category, providerCode, httpStatusCode: null },
+      }),
+    );
+  },
+);
+
+const legacyCredentialError =
+  "API key auth failed: Failed to resolve API key for provider from shell command: secret-command --key=secret-value\nsecret-stderr";
+const credentialAssistant = {
+  ...assistant,
+  errorMessage: legacyCredentialError,
+};
+
+it.each([
+  {
+    jsonrpc: "2.0",
+    method: "error",
+    params: { message: legacyCredentialError },
+  },
+  { type: "agent_end", messages: [credentialAssistant] },
+  { type: "agent_end", messages: [credentialAssistant], willRetry: true },
+  {
+    type: "agent_end",
+    messages: [credentialAssistant],
+    deferSettlement: true,
+    settlementSuperseded: true,
+  },
+  {
+    type: "compaction_end",
+    reason: "overflow",
+    aborted: false,
+    errorMessage: legacyCredentialError,
+  },
+  {
+    type: "compaction_end",
+    reason: "manual",
+    aborted: false,
+    errorMessage: legacyCredentialError,
+  },
+])(
+  "redacts legacy credential commands from $type $method failures",
+  (event) => {
+    const translator = createPiDeltaTranslator({
+      resolveModelContextWindow: () => null,
+    });
+    const deltas = translator.translate(event);
+    const serialized = JSON.stringify(deltas);
+    expect(serialized).not.toContain("secret-command");
+    expect(serialized).not.toContain("secret-value");
+    expect(serialized).not.toContain("secret-stderr");
+    expect(serialized).toContain("does not distinguish timeout");
+  },
+);
+
+it.each([
   { jsonrpc: "2.0", method: "error", params: { message } },
   { type: "agent_end", messages: [assistant] },
   { type: "agent_end", messages: [assistant], willRetry: true },

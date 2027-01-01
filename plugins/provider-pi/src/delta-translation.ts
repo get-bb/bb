@@ -187,7 +187,59 @@ function piFailedAssistantMessage(errorMessage: string): AssistantMessage {
   };
 }
 
+function piCredentialFailure(message: string): {
+  detail: string;
+  category: ProviderErrorInfo["category"];
+  providerCode: string;
+} | null {
+  const marker = message.match(
+    /\[(CONFIG_VALUE_COMMAND_(?:TIMEOUT|FAILED|EMPTY))\]/,
+  )?.[1];
+  if (marker === "CONFIG_VALUE_COMMAND_TIMEOUT") {
+    return {
+      detail:
+        "Pi credential command timed out after bounded recovery. Retry after network recovery; sign in to your credential helper if needed.",
+      category: "connection-failed",
+      providerCode: marker,
+    };
+  }
+  if (
+    marker === "CONFIG_VALUE_COMMAND_FAILED" ||
+    marker === "CONFIG_VALUE_COMMAND_EMPTY"
+  ) {
+    return {
+      detail:
+        marker === "CONFIG_VALUE_COMMAND_EMPTY"
+          ? "Pi credential command returned empty output. Sign in to your credential helper, then retry."
+          : "Pi credential command exited unsuccessfully. Check your credential helper and sign in if needed, then retry.",
+      category: "unauthorized",
+      providerCode: marker,
+    };
+  }
+  if (/Failed to resolve [^\r\n]* from shell command:/i.test(message)) {
+    return {
+      detail:
+        "Pi credential command failed. This Pi version does not distinguish timeout, unsuccessful exit, or empty output. Check your credential helper and sign in if needed, then retry.",
+      category: "unknown",
+      providerCode: "CONFIG_VALUE_COMMAND_UNKNOWN",
+    };
+  }
+  return null;
+}
+
+function piErrorDetail(message: string): string {
+  return piCredentialFailure(message)?.detail ?? message;
+}
+
 function piErrorInfo(message: string): ProviderErrorInfo {
+  const credentialFailure = piCredentialFailure(message);
+  if (credentialFailure !== null) {
+    return {
+      category: credentialFailure.category,
+      providerCode: credentialFailure.providerCode,
+      httpStatusCode: null,
+    };
+  }
   const status = message.match(
     /\b(?:HTTP(?:\/[\d.]+)?\s+|status(?:\s+code)?[=:\s]+)([45]\d{2})\b|(?:^|:\s*)([45]\d{2})(?=[\s:]|$)/i,
   );
@@ -743,7 +795,9 @@ export function createPiDeltaTranslator(
         {
           kind: "provider.error",
           message: "Provider error",
-          detail: errorEnvelope.data.params?.message ?? "unknown error",
+          detail: piErrorDetail(
+            errorEnvelope.data.params?.message ?? "unknown error",
+          ),
           errorInfo: piErrorInfo(
             errorEnvelope.data.params?.message ?? "unknown error",
           ),
@@ -882,7 +936,9 @@ export function createPiDeltaTranslator(
                   ? "failed"
                   : "completed",
               ...(parsed.data.errorMessage
-                ? { error: { message: parsed.data.errorMessage } }
+                ? {
+                    error: { message: piErrorDetail(parsed.data.errorMessage) },
+                  }
                 : {}),
             },
           ];
@@ -896,9 +952,10 @@ export function createPiDeltaTranslator(
             message: parsed.data.aborted
               ? "Context compaction interrupted"
               : "Context compaction failed",
-            detail:
+            detail: piErrorDetail(
               parsed.data.errorMessage ??
-              "Automatic context compaction was interrupted",
+                "Automatic context compaction was interrupted",
+            ),
             errorInfo: piErrorInfo(
               parsed.data.errorMessage ??
                 "Automatic context compaction was interrupted",
@@ -919,7 +976,7 @@ export function createPiDeltaTranslator(
               {
                 kind: "provider.error",
                 message: "Provider error",
-                detail: lastAssistant.errorMessage,
+                detail: piErrorDetail(lastAssistant.errorMessage),
                 errorInfo: piErrorInfo(lastAssistant.errorMessage),
                 willRetry: true,
               },
@@ -937,7 +994,7 @@ export function createPiDeltaTranslator(
             failure.push({
               kind: "provider.error",
               message: "Provider error",
-              detail: settlementError,
+              detail: piErrorDetail(settlementError),
               errorInfo: piErrorInfo(settlementError),
             });
           }
@@ -960,7 +1017,7 @@ export function createPiDeltaTranslator(
           deltas.push({
             kind: "provider.error",
             message: "Provider error",
-            detail: settlementError,
+            detail: piErrorDetail(settlementError),
             errorInfo: piErrorInfo(settlementError),
             ...(piEvent.data.willRetry ? { willRetry: true } : {}),
           });
