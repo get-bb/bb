@@ -279,9 +279,11 @@ function resolveGrantOwner(
   grant: DesktopSessionGrant,
   db: ConnectDb,
   now: number,
+  fresh: boolean,
 ): Promise<GrantOwner> {
   return grantCache.read(grantKey(grant), {
     now,
+    fresh,
     expires: (owner) =>
       now + (owner.userId === null ? GRANT_MISS_TTL_MS : GRANT_TTL_MS),
     load: () => lookupGrantOwner(grant, db, now),
@@ -309,6 +311,7 @@ export async function verifyDesktopSessionCookie(
   secret: string,
   db: ConnectDb,
   now: number = Date.now(),
+  fresh = false,
 ): Promise<VerifiedDesktopSession | null> {
   const dot = cookieValue.lastIndexOf(".");
   if (dot <= 0) return null;
@@ -328,12 +331,13 @@ export async function verifyDesktopSessionCookie(
   if (parsed === null || parsed.expiresAt <= now) return null;
 
   if (parsed.grant === null) {
+    if (fresh) return null;
     return parsed.expiresAt <= now + LEGACY_DESKTOP_SESSION_TTL_MS
       ? { userId: parsed.userId, refreshGrant: null, unrecordedUse: null }
       : null;
   }
 
-  const owner = await resolveGrantOwner(parsed.grant, db, now);
+  const owner = await resolveGrantOwner(parsed.grant, db, now, fresh);
   if (owner.userId !== parsed.userId) return null;
   return {
     userId: parsed.userId,

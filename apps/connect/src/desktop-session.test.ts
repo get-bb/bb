@@ -224,6 +224,9 @@ describe("desktop session cookie", () => {
       verifyDesktopSessionCookie(value, SECRET, db, mintedAt + 1_000),
     ).resolves.toMatchObject({ userId: "acct-revoke" });
     await expect(
+      verifyDesktopSessionCookie(value, SECRET, db, mintedAt + 1_000, true),
+    ).resolves.toBeNull();
+    await expect(
       verifyDesktopSessionCookie(value, SECRET, db, mintedAt + 61_000),
     ).resolves.toBeNull();
   });
@@ -323,6 +326,9 @@ describe("desktop session cookie", () => {
     });
     await expect(
       verifyDesktopSessionCookie(legacy, SECRET, db, issuedAt + HOUR_MS),
+    ).resolves.toBeNull();
+    await expect(
+      verifyDesktopSessionCookie(legacy, SECRET, db, issuedAt, true),
     ).resolves.toBeNull();
 
     const overlong = await legacyDesktopCookie(

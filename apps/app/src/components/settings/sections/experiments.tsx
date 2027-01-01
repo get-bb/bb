@@ -92,7 +92,7 @@ const EXPERIMENT_DEFINITIONS: Record<
   connectWebSockets: {
     label: "Connect WebSockets",
     description:
-      "Use WebSockets for plugin calls from your browser and machine event batches on this bb through bb connect. Unsupported clients and requests keep using HTTP. Turn off to switch back.",
+      "Use WebSockets for plugin calls from your browser and apps, and for machine event batches, on this bb through bb connect. Unsupported clients and requests keep using HTTP. Turn off to switch back.",
   },
   serverMove: {
     label: "Server move",

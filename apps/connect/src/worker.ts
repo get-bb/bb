@@ -793,6 +793,8 @@ const gate = {
           desktopCookie,
           env.BETTER_AUTH_SECRET,
           db,
+          checkedAt,
+          rpcSocket,
         )
       : null;
     const desktopUserId = verifiedDesktop?.userId ?? null;
@@ -855,11 +857,16 @@ const gate = {
         });
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       if (rpcSocket) {
+        const currentInBrowser =
+          verifiedSession?.userId === resolved.userId &&
+          !verifiedSession.needsRefresh;
+        const currentInApp =
+          verifiedDesktop?.userId === resolved.userId &&
+          verifiedDesktop.refreshGrant === null;
         if (
           resolved.kind !== "server" ||
           !isOwner ||
-          verifiedSession?.userId !== resolved.userId ||
-          verifiedSession.needsRefresh ||
+          (!currentInBrowser && !currentInApp) ||
           request.headers.get("origin") !== url.origin
         ) {
           return text(

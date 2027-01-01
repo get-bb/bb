@@ -238,7 +238,8 @@ experiment (Settings → Experiments). Experiments that
 gate a feature are documented with it: `serverMove` in `bb guide machines`,
 `performanceDiagnostics` under Server performance diagnostics below.
 `connectWebSockets` (Connect WebSockets) routes plugin RPCs from the owner's
-browser and machine event batches over WebSockets on bb connect. This is
+browser, desktop app and mobile app, and machine event batches, over WebSockets
+on bb connect. This is
 off even for early adopters. Use `bb settings experiment connectWebSockets true`
 or `system.updateExperiments({ connectWebSockets: true })` for this server.
 Set it to false to return new calls to HTTP. Older clients and unsupported

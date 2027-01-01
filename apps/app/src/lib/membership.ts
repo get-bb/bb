@@ -9,15 +9,15 @@ export function setMembership(next: boolean): void {
   for (const listener of listeners) listener();
 }
 
+export function isMember(): boolean {
+  return member;
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 export function useIsMember(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => member,
-    () => false,
-  );
+  return useSyncExternalStore(subscribe, isMember, () => false);
 }
