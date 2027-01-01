@@ -212,13 +212,14 @@ export function latestIdleReply(
   const lastAssistantText = getTurnFinalOutput(db, key);
   if (lastAssistantText !== null) return { lastAssistantText };
   const row = getStoredTurnRequestEventForTurn(db, key);
-  if (!row) return { lastAssistantText };
+  if (!row) return { lastAssistantText, quiet: true };
   const request = turnRequestEventDataSchema.safeParse(
     parseStoredEventPayload(row),
   );
   return request.success &&
-    request.data.input.length > 0 &&
-    request.data.input.every((part) => part.visibility === "agent-only")
+    (request.data.initiator === "system" ||
+      (request.data.input.length > 0 &&
+        request.data.input.every((part) => part.visibility === "agent-only")))
     ? { lastAssistantText, quiet: true }
     : { lastAssistantText };
 }

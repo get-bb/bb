@@ -2,6 +2,7 @@ import { deleteGrant, setExperiments } from "@bb/db";
 import { addPerson, give, type TestCaller } from "../helpers/people.js";
 import { requestOf } from "../helpers/steer.js";
 import { latestIdleReply } from "../../src/services/threads/thread-data.js";
+import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -903,6 +904,86 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
     await harness.cleanup();
   }
 }, 72000);
+
+it("stays silent about child reports nobody is waiting for, but never to a person", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const stop = await listen(harness);
+  try {
+    setSeam({
+      echo: {
+        tokensPerSecond: 5000,
+        answer(request) {
+          const last = request.messages.at(-1);
+          const said = JSON.stringify(last?.content ?? "");
+          if (last?.role === "user" && said.includes("Scheduled check"))
+            return {
+              toolCall: {
+                name: "codemode",
+                arguments: { code: callCode("wait", { seconds: 3 }) },
+              },
+            };
+          return said.includes("hello") ? undefined : { text: "NO_UPDATE" };
+        },
+      },
+    });
+    await installAiServices(harness);
+    setExperiments(harness.db, { bots: true });
+    await installBbHarness(harness);
+    await harness.pluginService.install("builtin:bots", { kind: "root" });
+    const { id } = await createServerPlacedThread(harness, "bb--bots", "hello");
+    await waitForStatus(harness, id, "idle", 12000);
+    const report = () =>
+      queueParentSystemMessage(harness.deps, {
+        parentThreadId: id,
+        input: [
+          {
+            type: "text",
+            text: "[bb system]\n\nA child thread completed:\n\nStill setting up.",
+            mentions: [],
+          },
+        ],
+        systemMessageKind: "child-completed",
+        systemMessageSubject: null,
+      });
+    const quiet = { lastAssistantText: null, quiet: true };
+    const turns = (count: number) =>
+      waitFor(
+        "turn " + count,
+        () => completedTurns(harness, id).length === count,
+        15000,
+      );
+    await report();
+    await turns(2);
+    expect(latestIdleReply(harness.db, id)).toEqual(quiet);
+    await api(harness, "POST", "/threads/" + id + "/send", {
+      mode: "auto",
+      input: [
+        {
+          type: "text",
+          text: "Scheduled check",
+          mentions: [],
+          visibility: "agent-only",
+        },
+      ],
+    });
+    await waitForStatus(harness, id, "active", 5000);
+    await report();
+    await turns(3);
+    expect(latestIdleReply(harness.db, id)).toEqual(quiet);
+    expect(await timelineText(harness, id)).not.toContain("NO_UPDATE");
+    await send(harness, id, "Anything new?");
+    await turns(4);
+    expect(latestIdleReply(harness.db, id)).toEqual({
+      lastAssistantText: "NO_UPDATE",
+    });
+  } finally {
+    setSeam({});
+    await stop();
+    await harness.cleanup();
+  }
+}, 60000);
 
 it("tests and saves a requested task without an approval prompt and runs its tool silently", async () => {
   const harness = await createTestAppHarness({

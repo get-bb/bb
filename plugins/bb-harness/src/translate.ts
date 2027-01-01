@@ -121,6 +121,21 @@ export function withoutHarnessBlock(
 
 export const AGENT_PROGRESS_ENTRY_KIND = "bb.agent-progress";
 export const AGENT_ONLY_ENTRY_KIND = "bb.agent-only";
+const SYSTEM_MESSAGE_PREFIX = "[bb system]\n";
+
+export function isForAgentOnly(
+  input: readonly { type: string; text?: string; visibility?: string }[],
+): boolean {
+  return (
+    input.length > 0 &&
+    input.every(
+      (part) =>
+        part.visibility === "agent-only" ||
+        (part.type === "text" && part.text?.startsWith(SYSTEM_MESSAGE_PREFIX)),
+    )
+  );
+}
+
 export const STEER_ENTRY_KIND = "bb.steer";
 export const NOTICE_ENTRY_KIND = "bb.notice";
 export const NOTICE_REQUEST_PREFIX = "bb-notice:";
@@ -148,6 +163,7 @@ export function compactionClosed(status: ItemStatus): ThreadDelta {
 export interface SteerEntryData {
   requestId?: string;
   text?: string;
+  agentOnly?: boolean;
 }
 
 export interface TranscriptEntry {
@@ -620,10 +636,15 @@ export class RunTranslator {
     if (
       quiet &&
       text.trim() === quiet &&
-      this.#acceptedSteers.size === 0 &&
       view.entries.some(
         (e) =>
           e.id === this.#args.startEntryId && e.kind === AGENT_ONLY_ENTRY_KIND,
+      ) &&
+      !view.entries.some(
+        (e) =>
+          e.kind === STEER_ENTRY_KIND &&
+          e.id > this.#args.startEntryId &&
+          e.data?.agentOnly !== true,
       )
     )
       return;
