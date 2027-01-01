@@ -8,7 +8,12 @@
 }
 .agent-chat[data-continues] {
   padding-bottom: 0;
-  margin-bottom: -5px;
+}
+/* Narrower than this, bb clips each timeline row to its own height. */
+@media (min-width: 768px) {
+  .agent-chat[data-continues] {
+    margin-bottom: -5px;
+  }
 }
 .agent-chat-body {
   display: flex;
@@ -70,7 +75,7 @@
 }
 @media (max-width: 767px) and (pointer: coarse) {
   .agent-chat-actions {
-    flex-basis: 32px;
+    flex-basis: 28px;
   }
 }
 .agent-chat-files {
