@@ -155,19 +155,25 @@ function waitForPiTransientAuthRetry(): Promise<void> {
 
 export async function runPiTransientAuthConstruction(args: {
   attempt: () => Promise<PiSessionConstructionOutcome>;
-  discardFailedAttempt: () => void;
+  discardFailedAttempt: () => void | Promise<void>;
   isClosed: () => boolean;
   waitBeforeRetry: () => Promise<void>;
 }): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
-    const outcome = await args.attempt();
+    let outcome: PiSessionConstructionOutcome;
+    try {
+      outcome = await args.attempt();
+    } catch (error) {
+      await args.discardFailedAttempt();
+      throw error;
+    }
     if (outcome.ok) {
       return;
     }
+    await args.discardFailedAttempt();
     if (attempt >= PI_TRANSIENT_AUTH_MAX_RETRIES || args.isClosed()) {
       throw outcome.error;
     }
-    args.discardFailedAttempt();
     await args.waitBeforeRetry();
   }
 }
@@ -275,10 +281,13 @@ export class PiRpcSession {
     return resolution.model;
   }
 
-  private async availableModels(child: PiRpcChild): Promise<unknown[]> {
+  private async availableModels(
+    child: PiRpcChild,
+    timeoutMs = CHANNEL_REQUEST_TIMEOUT_MS,
+  ): Promise<unknown[]> {
     const data = await child.requestOk(
       { type: "get_available_models" },
-      CHANNEL_REQUEST_TIMEOUT_MS,
+      timeoutMs,
     );
     return typeof data === "object" &&
       data !== null &&
@@ -293,19 +302,59 @@ export class PiRpcSession {
   }
 
   async start(): Promise<void> {
-    await runPiTransientAuthConstruction({
-      attempt: () => this.spawnAndVerify(),
-      discardFailedAttempt: () => {
-        const failed = this.child;
-        this.child = undefined;
-        failed?.kill();
-      },
-      isClosed: () => this.closed,
-      waitBeforeRetry: waitForPiTransientAuthRetry,
-    });
+    const startedAt = Date.now();
+    const timeoutMs = readinessTimeoutMs();
+    const deadline = startedAt + timeoutMs;
+    let attempt = 0;
+    const phases: { phase: string; attempt: number; elapsedMs: number }[] = [];
+    const trace = (phase: string) => {
+      phases.push({ phase, attempt, elapsedMs: Date.now() - startedAt });
+    };
+    const report = (outcome: "ready" | "failed") => {
+      trace(outcome);
+      process.stderr.write(
+        `pi startup: ${JSON.stringify({ outcome, elapsedMs: Date.now() - startedAt, timeoutMs, phases })}\n`,
+      );
+    };
+    const remaining = (phase: string) => {
+      trace(phase);
+      const timeLeft = deadline - Date.now();
+      if (timeLeft <= 0) {
+        throw new PiRpcTimeoutError(
+          `pi startup did not finish within ${timeoutMs}ms (phase: ${phase})`,
+        );
+      }
+      return timeLeft;
+    };
+    try {
+      await runPiTransientAuthConstruction({
+        attempt: () => {
+          attempt += 1;
+          remaining("spawn");
+          return this.spawnAndVerify(remaining);
+        },
+        discardFailedAttempt: async () => {
+          const failed = this.child;
+          this.child = undefined;
+          if (failed) {
+            trace("cleanup");
+            failed.kill();
+            await failed.waitForExit();
+          }
+        },
+        isClosed: () => this.closed,
+        waitBeforeRetry: waitForPiTransientAuthRetry,
+      });
+      report("ready");
+    } catch (error) {
+      report("failed");
+      throw error;
+    }
   }
 
-  private async spawnAndVerify(): Promise<PiSessionConstructionOutcome> {
+  private async spawnAndVerify(
+    remaining: (phase: string) => number,
+  ): Promise<PiSessionConstructionOutcome> {
     const toolsFilePath = join(
       this.options.scratchDir,
       `pi-tools-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.json`,
@@ -368,8 +417,8 @@ export class PiRpcSession {
     });
     this.child = child;
 
-    const state = await this.getState(CHANNEL_REQUEST_TIMEOUT_MS);
-    await this.awaitReady(readinessTimeoutMs(), child);
+    const state = await this.getState(remaining("initial-state"));
+    await this.awaitReady(remaining("extension-ready"), child);
     if (state.model?.provider === "unknown") {
       return {
         ok: false,
@@ -380,7 +429,7 @@ export class PiRpcSession {
     if (selection === undefined) return { ok: true };
     const resolution = resolvePiModelSelection(
       selection,
-      await this.availableModels(child),
+      await this.availableModels(child, remaining("available-models")),
     );
     if (resolution.kind === "ambiguous") throw resolution.error;
     if (resolution.kind === "missing") {
@@ -389,15 +438,15 @@ export class PiRpcSession {
     const wanted = resolution.model;
     await child.requestOk(
       { type: "set_model", provider: wanted.provider, modelId: wanted.id },
-      CHANNEL_REQUEST_TIMEOUT_MS,
+      remaining("select-model"),
     );
     if (this.options.thinkingLevel) {
       await child.requestOk(
         { type: "set_thinking_level", level: this.options.thinkingLevel },
-        CHANNEL_REQUEST_TIMEOUT_MS,
+        remaining("thinking-level"),
       );
     }
-    const selected = await this.getState(CHANNEL_REQUEST_TIMEOUT_MS);
+    const selected = await this.getState(remaining("selected-state"));
     if (
       selected.model?.provider !== wanted.provider ||
       selected.model?.id !== wanted.id
