@@ -3,12 +3,18 @@ import { z } from "zod";
 import {
   command,
   finished,
+  retrying,
   storedTask,
   type Command,
   programState,
   type Decision,
   type StoredTask,
 } from "./tasks.js";
+
+const minute = 60000;
+const giveUpAfter = 24 * 60 * minute;
+const retryDelay = (count: number) =>
+  Math.min(60, 5 * 2 ** Math.min(count - 1, 4)) * minute;
 
 const row = z.object({ data: z.string() });
 const account = z.object({ thread: z.string(), owner: z.string() });
@@ -58,7 +64,10 @@ export function taskStore(db: Database.Database) {
     t.revision++;
     if (t.everyMinutes === undefined) delete t.everyMinutes;
     const data = storedTask.parse(t);
-    const due = !data.run && data.status === "active" ? data.nextAt : null;
+    const due =
+      !data.run && data.status === "active"
+        ? (data.retryAt ?? data.nextAt)
+        : null;
     if (
       save.run(
         t.id,
@@ -143,6 +152,10 @@ export function taskStore(db: Database.Database) {
       if (t.run && op.action !== "pause" && op.action !== "cancel")
         throw new Error("Wait for the current check to finish.");
       t.by = by;
+      if (op.action !== "pause") {
+        delete t.failing;
+        delete t.retryAt;
+      }
       let text: string;
       switch (op.action) {
         case "pause":
@@ -153,6 +166,7 @@ export function taskStore(db: Database.Database) {
         case "resume":
           if (t.status !== "paused" && t.status !== "blocked")
             throw new Error("Task is not paused or blocked.");
+          if (t.status === "blocked" && t.nextAt > now) t.retryAt = now;
           t.status = "active";
           text = "Resumed";
           break;
@@ -160,6 +174,7 @@ export function taskStore(db: Database.Database) {
           t.title = op.title;
           t.description = op.description;
           if (t.code !== op.code) t.state = {};
+          delete t.undelivered;
           t.code = op.code;
           t.everyMinutes = op.everyMinutes;
           t.nextAt = op.at ?? now;
@@ -197,12 +212,15 @@ export function taskStore(db: Database.Database) {
       const found = next.get(thread, owner, now);
       if (!found) return null;
       const t = parse(found);
+      const wake = t.undelivered;
       t.run = {
-        phase: "executing",
+        phase: wake ? "prepared" : "executing",
         id: crypto.randomUUID(),
         startedAt: now,
         afterSeq,
+        ...(wake ? { wake } : {}),
       };
+      delete t.undelivered;
       return saveTask(thread, owner, t, now, "Check started");
     },
   ).immediate;
@@ -213,16 +231,30 @@ export function taskStore(db: Database.Database) {
     now: number,
     text: string,
     complete: boolean,
-    failed = false,
+    failure?: { retry: boolean },
   ) {
+    const wake = t.run?.wake;
     t.run = null;
     if (t.status === "active") {
-      if (failed) t.status = "blocked";
-      else if (complete || !t.everyMinutes) t.status = "completed";
-      else {
-        const period = t.everyMinutes * 60000;
-        t.nextAt +=
-          Math.max(1, Math.floor((now - t.nextAt) / period) + 1) * period;
+      const skipToNext = (period: number) => {
+        if (t.nextAt <= now)
+          t.nextAt += (Math.floor((now - t.nextAt) / period) + 1) * period;
+      };
+      if (failure) {
+        const since = t.failing?.since ?? now;
+        const count = (t.failing?.count ?? 0) + 1;
+        if (wake && failure.retry) t.undelivered = wake;
+        if (failure.retry && t.everyMinutes && now - since < giveUpAfter) {
+          t.failing = { since, count };
+          t.retryAt = now + retryDelay(count);
+          skipToNext(t.everyMinutes * minute);
+          text = retrying + text;
+        } else t.status = "blocked";
+      } else if (complete || !t.everyMinutes) t.status = "completed";
+      else skipToNext(t.everyMinutes * minute);
+      if (!failure) {
+        delete t.failing;
+        delete t.retryAt;
       }
     }
     return saveTask(thread, owner, t, now, text.slice(0, 2000), true);
@@ -282,7 +314,7 @@ export function taskStore(db: Database.Database) {
       thread: string,
       owner: string,
       runId: string,
-      result: { failed: boolean; text: string },
+      result: { failed: boolean; text: string; retry?: boolean },
       now = Date.now(),
     ) => {
       const t = current(thread, owner);
@@ -294,7 +326,7 @@ export function taskStore(db: Database.Database) {
         now,
         result.text,
         !!t.run.wake?.complete,
-        result.failed,
+        result.failed ? { retry: !!result.retry } : undefined,
       );
       return true;
     },

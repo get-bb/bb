@@ -28,6 +28,11 @@ export function matchesRun(
     )
   );
 }
+const interrupted = {
+  failed: true,
+  retry: true,
+  text: "Interrupted by a restart",
+};
 const unconfirmed = {
   failed: true,
   text: "Could not verify this check. Review the thread before resuming.",
@@ -58,7 +63,7 @@ async function result(threads: ThreadsClient, thread: string, run: Run) {
         row.type === "client/turn/rejected" &&
         row.data.requestId === requestId
       )
-        return { failed: true, text: "Check rejected" };
+        return { failed: true, retry: true, text: "Check rejected" };
       if (row.scope.kind !== "turn") continue;
       if (
         row.type === "turn/input/accepted" &&
@@ -71,13 +76,9 @@ async function result(threads: ThreadsClient, thread: string, run: Run) {
               failed: false,
               text: "Wake finished",
             }
-          : {
-              failed: true,
-              text:
-                row.data.status === "interrupted"
-                  ? "Check stopped"
-                  : "Check failed",
-            };
+          : row.data.status === "interrupted"
+            ? { failed: true, text: "Check stopped" }
+            : { failed: true, retry: true, text: "Check failed" };
       }
     }
     if (page.length < 100) return null;
@@ -148,16 +149,15 @@ export function taskRunner(deps: {
       refresh(thread);
       return;
     }
-    const idle = bot.status === "idle" && !bot.queuedMessageCount;
+    const idle =
+      (bot.status === "idle" || bot.status === "error") &&
+      !bot.queuedMessageCount;
     const current = tasks.current(thread, owner);
     const run = current?.run;
     if (run) {
       if (run.phase === "sending") {
         const outcome = await result(threads, thread, run);
-        const missing =
-          (idle || bot.status === "error") &&
-          !bot.queuedMessageCount &&
-          Date.now() - run.startedAt > 60000;
+        const missing = idle && Date.now() - run.startedAt > 60000;
         if (
           !signal.aborted &&
           (outcome || missing) &&
@@ -166,7 +166,7 @@ export function taskRunner(deps: {
           refresh(thread);
       } else if (launch && !live.has(thread)) {
         if (run.phase === "executing")
-          tasks.settle(thread, owner, run.id, unconfirmed);
+          tasks.settle(thread, owner, run.id, interrupted);
         else if (idle && !(await stopped(thread, owner, current)))
           await dispatch(thread, owner, run.id);
         refresh(thread);
@@ -186,6 +186,11 @@ export function taskRunner(deps: {
       return;
     }
     const runId = task.run.id;
+    if (task.run.phase === "prepared") {
+      refresh(thread);
+      await dispatch(thread, owner, runId);
+      return;
+    }
     const controller = new AbortController();
     const abort = AbortSignal.any([
       signal,
@@ -222,6 +227,7 @@ export function taskRunner(deps: {
         if (active?.phase !== "sending")
           tasks.settle(thread, owner, runId, {
             failed: true,
+            retry: true,
             text: "Program stopped: " + message,
           });
         else deps.warn("Could not verify program wake for " + thread);

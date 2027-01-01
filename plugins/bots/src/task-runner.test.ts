@@ -13,8 +13,8 @@ function setup() {
     vi.restoreAllMocks();
     db.close();
   });
-  const advance = () => {
-    now += 300000;
+  const advance = (ms = 300000) => {
+    now += ms;
   };
   for (const sql of migrations) db.exec(sql);
   const tasks = taskStore(db);
@@ -29,6 +29,9 @@ function setup() {
   const read = () => tasks.get("t", "owner", item.id);
   const bot = { archivedAt: null, status: "idle", queuedMessageCount: 0 };
   const send = vi.fn(async () => {});
+  const events = vi.fn<
+    Parameters<typeof taskRunner>[0]["threads"]["events"]["list"]
+  >(async () => []);
   const mayWrite = vi.fn(async (_thread: string, _person: string) => true);
   let status = "green";
   const execute = vi.fn<RunProgram>(async (_, program) => ({
@@ -44,7 +47,7 @@ function setup() {
     taskRunner({
       tasks: taskStore(db),
       execute,
-      threads: { send, events: { list: async () => [] } },
+      threads: { send, events: { list: events } },
       actAs: async (_, fn) => fn(),
       mayWrite,
       target: async () => ({ ownerId: "owner", thread: bot }),
@@ -58,6 +61,7 @@ function setup() {
     mount,
     advance,
     send,
+    events,
     bot,
     execute,
     mayWrite,
@@ -125,13 +129,78 @@ test("prepared wakes survive restart; an uncertain submission is never sent twic
   expect(execute).not.toHaveBeenCalled();
 });
 
-test("an interrupted program blocks instead of repeating possible side effects", async () => {
-  const { tasks, read, mount, execute } = setup();
+test("a program cut off by a restart waits, then runs again", async () => {
+  const { tasks, read, mount, execute, advance } = setup();
   tasks.claim("t", "owner", 0);
-  await mount().sweep(true);
-  expect(read().status).toBe("blocked");
+  const runner = mount();
+  await runner.sweep(true);
+  await runner.sweep(true);
+  expect(read().status).toBe("active");
   expect(execute).not.toHaveBeenCalled();
+  advance();
+  await runner.sweep(true);
+  expect(execute).toHaveBeenCalledTimes(1);
 });
+
+test("tasks keep running after a turn in the thread failed", async () => {
+  const { mount, bot, execute } = setup();
+  bot.status = "error";
+  bot.queuedMessageCount = 1;
+  await mount().sweep(true);
+  expect(execute).not.toHaveBeenCalled();
+  bot.queuedMessageCount = 0;
+  await mount().sweep(true);
+  expect(execute).toHaveBeenCalledTimes(1);
+});
+
+test.each(["failed", "interrupted"] as const)(
+  "a wake whose turn %s is sent again only if nobody stopped it",
+  async (status) => {
+    const { read, mount, advance, send, events, bot, fail, execute } = setup();
+    fail();
+    const runner = mount();
+    await runner.sweep(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    const text = "Bot task run: " + read().run!.id + "\n";
+    const scope = { kind: "turn", turnId: "turn" };
+    events.mockResolvedValueOnce([
+      {
+        seq: 1,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          requestId: "r",
+          originPluginId: "bb--bots",
+          input: [{ type: "text", visibility: "agent-only", text }],
+        },
+      },
+      {
+        seq: 2,
+        type: "turn/input/accepted",
+        scope,
+        data: { clientRequestId: "r" },
+      },
+      { seq: 3, type: "turn/completed", scope, data: { status } },
+    ] as never);
+    bot.status = "error";
+    await runner.sweep(false, "t");
+    expect(read().status).toBe(status === "failed" ? "active" : "blocked");
+    advance();
+    await runner.sweep(true);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(status === "failed" ? 2 : 1);
+    if (status === "failed")
+      expect(send).toHaveBeenLastCalledWith(
+        "t",
+        [
+          expect.objectContaining({
+            text: expect.stringContaining("build 42 failed"),
+          }),
+        ],
+        expect.anything(),
+      );
+  },
+);
 
 test("a task stops once whoever set it up can no longer write, until someone else resumes it", async () => {
   const { tasks, read, mount, execute, mayWrite, send } = setup();
@@ -161,13 +230,24 @@ test("a task stops once whoever set it up can no longer write, until someone els
   expect(read().status).toBe("blocked");
 });
 
-test("a thrown program discards state and a resumed task can complete without waking", async () => {
-  const { tasks, read, mount, execute, send } = setup();
-  execute.mockRejectedValueOnce(new Error("Denied"));
+test("a thrown program discards state, backs off, and needs someone after a day of failures", async () => {
+  const { tasks, read, mount, execute, send, advance } = setup();
   const runner = mount();
-  await runner.sweep(true);
-  expect(read()).toMatchObject({ state: {}, status: "blocked" });
-  expect(read().history[0].text).toContain("Denied");
+  execute.mockRejectedValue(new Error("Denied"));
+  const minutes = [];
+  for (let i = 0; i < 6; i++) {
+    await runner.sweep(true);
+    expect(read()).toMatchObject({ state: {}, status: "active" });
+    expect(read().history[0].text).toContain("Denied");
+    minutes.push((read().retryAt! - Date.now()) / 60000);
+    advance(read().retryAt! - Date.now());
+  }
+  expect(minutes).toEqual([5, 10, 20, 40, 60, 60]);
+  while (read().status === "active") {
+    await runner.sweep(true);
+    advance(3600000);
+  }
+  expect(execute.mock.calls.length).toBeLessThan(30);
   const { id, revision } = read();
   tasks.change("t", "owner", { id, revision, action: "resume" });
   execute.mockResolvedValueOnce({ store: {}, value: { complete: true } });
