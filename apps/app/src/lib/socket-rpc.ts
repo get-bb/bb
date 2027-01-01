@@ -5,16 +5,24 @@ import {
   socketRpcReplyLimit,
   socketRpcRequest,
   socketRpcResponse,
+  type SocketRpcUsageKey,
   type SystemConfigResponse,
 } from "@bb/server-contract";
 import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { appQueryClient } from "./app-query-client";
 import { isMember } from "./membership";
+import {
+  countSocketRpc,
+  countSocketRpcResponse,
+  reportSocketRpcUsage,
+} from "./socket-rpc-usage";
 
 const MAX_RETRY_DELAY_MS = 10 * 60_000;
+const CALLS_PER_HTTP_COMPARISON = 50;
 
 function openChannel(
   socket: WebSocket,
+  count: (key: SocketRpcUsageKey) => void,
   onReady: () => void,
   retire: (failed: boolean) => void,
 ) {
@@ -35,6 +43,7 @@ function openChannel(
     if (retired) return;
     retired = true;
     clearTimeout(timer);
+    if (!connected) count("handshakes_refused");
     resolveReady(false);
     retire(failed);
     if (pending.size === 0) socket.close();
@@ -43,6 +52,7 @@ function openChannel(
   function close(failed: boolean) {
     retireChannel(failed);
     for (const finish of pending.values()) {
+      count("socket_lost");
       finish(
         new Error("Plugin connection lost. Check the result before retrying."),
       );
@@ -60,6 +70,7 @@ function openChannel(
       if ("ready" in frame) {
         if (connected || retired) return close(true);
         connected = true;
+        count("handshakes");
         onReady();
         clearTimeout(timer);
         timer = setTimeout(
@@ -107,15 +118,14 @@ function openChannel(
       if (new TextEncoder().encode(text).length > socketRpcLimit) return;
       return new Promise<Response | undefined>((resolve, reject) => {
         const abort = () => finish(new DOMException("Aborted", "AbortError"));
-        const timeout = setTimeout(
-          () =>
-            finish(
-              new Error(
-                "Plugin response timed out. Check the result before retrying.",
-              ),
+        const timeout = setTimeout(() => {
+          count("socket_timed_out");
+          finish(
+            new Error(
+              "Plugin response timed out. Check the result before retrying.",
             ),
-          120000,
-        );
+          );
+        }, 120000);
         function finish(value: Response | Error | undefined) {
           if (!pending.delete(id)) return;
           clearTimeout(timeout);
@@ -136,7 +146,10 @@ function openChannel(
   };
 }
 
-export function createRpcTransport(connect: () => WebSocket) {
+export function createRpcTransport(
+  connect: () => WebSocket,
+  count: (key: SocketRpcUsageKey) => void,
+) {
   let channel: ReturnType<typeof openChannel> | undefined;
   let retryAt = 0;
   let failures = 0;
@@ -160,6 +173,7 @@ export function createRpcTransport(connect: () => WebSocket) {
         try {
           channel = openChannel(
             connect(),
+            count,
             () => {
               failures = 0;
             },
@@ -178,13 +192,12 @@ export function createRpcTransport(connect: () => WebSocket) {
   };
 }
 
+type RpcReply = Pick<Response, "json" | "ok" | "status">;
+
 let transport: ReturnType<typeof createRpcTransport> | undefined;
-export function trySocketRpc(
-  pluginId: string,
-  method: string,
-  body: string,
-  signal?: AbortSignal,
-) {
+let sentCalls = 0;
+
+function currentTransport() {
   if (
     typeof window === "undefined" ||
     window.location.protocol !== "https:" ||
@@ -201,8 +214,36 @@ export function trySocketRpc(
   if (!transport) {
     transport = createRpcTransport(
       () => new WebSocket("wss://" + window.location.host + socketRpcPath),
+      countSocketRpc,
     );
     window.addEventListener("pagehide", transport.retire);
+    window.addEventListener("pagehide", reportSocketRpcUsage);
   }
-  return transport.call(pluginId, method, body, signal);
+  return transport;
+}
+
+export async function sendPluginRpc(
+  pluginId: string,
+  method: string,
+  body: string,
+  signal: AbortSignal | undefined,
+  sendOverHttp: () => Promise<RpcReply>,
+): Promise<RpcReply> {
+  const available = currentTransport();
+  if (!available) return sendOverHttp();
+  const startedAt = performance.now();
+  sentCalls++;
+  if (sentCalls % CALLS_PER_HTTP_COMPARISON === 0) {
+    const response = await sendOverHttp();
+    countSocketRpcResponse("http", response, startedAt);
+    return response;
+  }
+  const response = await available.call(pluginId, method, body, signal);
+  signal?.throwIfAborted();
+  if (response) {
+    countSocketRpcResponse("socket", response, startedAt);
+    return response;
+  }
+  countSocketRpc("http_fallbacks");
+  return sendOverHttp();
 }

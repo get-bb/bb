@@ -15,12 +15,13 @@ function setup() {
     onclose: () => {},
   };
   const connect = vi.fn(() => socket as unknown as WebSocket);
-  const transport = createRpcTransport(connect);
+  const count = vi.fn();
+  const transport = createRpcTransport(connect, count);
   const send = (data: unknown) =>
     socket.onmessage({ data: JSON.stringify(data) });
   const call = (signal?: AbortSignal) =>
     transport.call("example", "saveDraft", "{}", signal);
-  return { socket, connect, transport, send, call };
+  return { socket, connect, count, transport, send, call };
 }
 it("waits for one handshake and correlates out-of-order results for different plugins", async () => {
   const { call, connect, transport, send } = setup();
@@ -76,6 +77,34 @@ it("asks less often while the gate keeps refusing, and recovers once accepted", 
   socket.onclose();
   await vi.advanceTimersByTimeAsync(15000);
   expect(call()).toBeDefined();
+});
+it("counts refused handshakes, lost calls and timeouts", async () => {
+  vi.useFakeTimers();
+  const { call, count, send, socket } = setup();
+  const refused = call();
+  socket.onclose();
+  await refused;
+  expect(count.mock.calls).toEqual([["handshakes_refused"]]);
+  count.mockClear();
+  await vi.advanceTimersByTimeAsync(31000);
+  const slow = call();
+  send({ ready: true, leaseMs: 30000 });
+  await Promise.resolve();
+  const timedOut = expect(slow).rejects.toThrow("timed out");
+  await vi.advanceTimersByTimeAsync(120000);
+  await timedOut;
+  const lost = call();
+  send({ ready: true, leaseMs: 30000 });
+  await Promise.resolve();
+  const dropped = expect(lost).rejects.toThrow("connection lost");
+  socket.onclose();
+  await dropped;
+  expect(count.mock.calls).toEqual([
+    ["handshakes"],
+    ["socket_timed_out"],
+    ["handshakes"],
+    ["socket_lost"],
+  ]);
 });
 it("never falls back for a sent write on disconnect or abort", async () => {
   const { call, send, socket } = setup();

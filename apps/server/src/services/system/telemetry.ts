@@ -8,6 +8,7 @@ import { readOrCreateSecretFile } from "@bb/secret-storage";
 import type { AppSurface, RequestAppSurface } from "@bb/config/app-surface";
 import type { RecordTelemetryEventRequest } from "@bb/server-contract";
 import type { ServerLogger } from "../../types.js";
+import type { EventBatchUsage } from "./event-batch-usage.js";
 import {
   TelemetryOutbox,
   type TelemetryPropertyValue,
@@ -62,6 +63,7 @@ export type TelemetryEvent =
         action: "used";
       };
     }
+  | { name: "connect_event_socket_usage"; properties: EventBatchUsage }
   | RecordTelemetryEventRequest;
 
 export type TelemetryMessageSource =

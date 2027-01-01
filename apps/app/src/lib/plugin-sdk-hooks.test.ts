@@ -3,6 +3,8 @@ import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { experimental_PluginRpcCallError } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { setMembership } from "./membership";
+import { reportSocketRpcUsage } from "./socket-rpc-usage";
+import { sdk } from "./sdk";
 import { callPluginRpc, fetchPluginSdkSettings } from "./plugin-sdk-hooks";
 
 type FetchLike = Parameters<typeof callPluginRpc>[0];
@@ -77,18 +79,37 @@ describe("callPluginRpc", () => {
       expect(open).toHaveBeenCalledOnce();
       expect(fetchImpl).toHaveBeenCalledOnce();
       expect(socket.send).toHaveBeenCalledTimes(12);
+      const answers = [];
+      for (let i = 0; i < 50; i++) answers.push(await read());
+      expect(answers.filter((answer) => answer === "http")).toHaveLength(1);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
       socket.send.mockImplementationOnce(() => socket.onclose());
       await expect(
         callPluginRpc(fetch, "third-party", "saveDraft", {}),
       ).rejects.toThrow(/Check the result/);
-      expect(fetchImpl).toHaveBeenCalledOnce();
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
       enable(false);
       expect(await read()).toBe("http");
       expect(socket.close).toHaveBeenCalledOnce();
       enable(true);
+      const report = vi
+        .spyOn(sdk.system, "experimental_recordTelemetryEvent")
+        .mockResolvedValue({ ok: true });
+      reportSocketRpcUsage();
+      reportSocketRpcUsage();
+      expect(report).toHaveBeenCalledOnce();
+      expect(report.mock.calls[0]?.[0]).toMatchObject({
+        name: "connect_socket_usage",
+        properties: {
+          socket_under_100ms: expect.any(Number),
+          socket_lost: 1,
+          http_under_100ms: 1,
+        },
+      });
+      const opened = open.mock.calls.length;
       setMembership(true);
       expect(await read()).toBe("http");
-      expect(open).toHaveBeenCalledOnce();
+      expect(open).toHaveBeenCalledTimes(opened);
     } finally {
       setMembership(false);
       appQueryClient.removeQueries({ queryKey: systemConfigQueryKey() });

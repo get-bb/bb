@@ -244,7 +244,9 @@ off even for early adopters. Use `bb settings experiment connectWebSockets true`
 or `system.updateExperiments({ connectWebSockets: true })` for this server.
 Set it to false to return new calls to HTTP. Older clients and unsupported
 requests keep using HTTP. Check the result of an interrupted write before
-retrying it.
+retrying it. While it is on, the server log gets "Connect plugin socket usage"
+and "Connect event socket usage" lines with call counts, failures and times.
+One plugin call in 50 stays on HTTP to compare speed.
 `compactExpiredCache` offers a Compact chip in the composer when an idle
 thread's prompt cache has expired and its context holds at least 100k tokens;
 see `bb guide thread-messaging` for `--compact-first`.

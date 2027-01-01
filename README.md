@@ -86,7 +86,9 @@ docs, start with
 
 Production runs (the desktop app, `npx bb-app`, and `pnpm start` checkouts) send
 anonymous usage telemetry (app starts, thread creation counts, user message
-counts, and plugin installs) to help us understand adoption. Each event carries
+counts, and plugin installs) to help us understand adoption. While the Connect
+WebSockets experiment is on, they also send how many calls used it, failed or
+fell back, and how long calls took. Each event carries
 the app version, how bb was installed (desktop, npm, or source checkout), and
 the OS release, CPU architecture, and Node version. Source checkouts report whether
 `origin` points to `github.com/get-bb/bb`, another repository, or is unavailable.

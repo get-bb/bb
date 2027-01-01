@@ -3,7 +3,7 @@ import {
   createRpcQueryHooks,
   type RpcQueryHost,
 } from "@get-bb/plugin-sdk/internal/rpc-query-host";
-import { trySocketRpc } from "./socket-rpc";
+import { sendPluginRpc } from "./socket-rpc";
 import { subscribeComposerSubmitted } from "./composer-submissions";
 import {
   useCallback,
@@ -163,15 +163,8 @@ export async function callPluginRpc(
     } catch (error) {
       throw experimental_PluginRpcCallError.from(error, "invalid_input");
     }
-    const candidate =
-      fetchImpl === globalThis.fetch
-        ? trySocketRpc(pluginId, method, serializedInput, signal)
-        : undefined;
-    const socketResponse = candidate && (await candidate);
-    if (candidate) signal?.throwIfAborted();
-    const response =
-      socketResponse ??
-      (await fetchImpl(
+    const sendOverHttp = () =>
+      fetchImpl(
         `/api/v1/plugins/${encodeURIComponent(pluginId)}/rpc/${encodeURIComponent(method)}`,
         {
           method: "POST",
@@ -179,7 +172,10 @@ export async function callPluginRpc(
           body: serializedInput,
           signal,
         },
-      ));
+      );
+    const response = await (fetchImpl === globalThis.fetch
+      ? sendPluginRpc(pluginId, method, serializedInput, signal, sendOverHttp)
+      : sendOverHttp());
     const body = (await response.json().catch(() => null)) as {
       ok?: unknown;
       result?: unknown;
