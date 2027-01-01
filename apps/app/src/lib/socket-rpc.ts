@@ -9,8 +9,15 @@ import {
 } from "@bb/server-contract";
 import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { appQueryClient } from "./app-query-client";
+import { isMember } from "./membership";
 
-function openChannel(socket: WebSocket, retire: (failed: boolean) => void) {
+const MAX_RETRY_DELAY_MS = 10 * 60_000;
+
+function openChannel(
+  socket: WebSocket,
+  onReady: () => void,
+  retire: (failed: boolean) => void,
+) {
   let nextId = 0;
   let retired = false;
   let connected = false;
@@ -53,6 +60,7 @@ function openChannel(socket: WebSocket, retire: (failed: boolean) => void) {
       if ("ready" in frame) {
         if (connected || retired) return close(true);
         connected = true;
+        onReady();
         clearTimeout(timer);
         timer = setTimeout(
           () => retireChannel(false),
@@ -131,6 +139,12 @@ function openChannel(socket: WebSocket, retire: (failed: boolean) => void) {
 export function createRpcTransport(connect: () => WebSocket) {
   let channel: ReturnType<typeof openChannel> | undefined;
   let retryAt = 0;
+  let failures = 0;
+  function backOff() {
+    const delay = (15000 + Math.random() * 15000) * 2 ** failures;
+    failures++;
+    retryAt = performance.now() + Math.min(delay, MAX_RETRY_DELAY_MS);
+  }
   return {
     retire() {
       channel?.retire();
@@ -144,13 +158,18 @@ export function createRpcTransport(connect: () => WebSocket) {
         return;
       if (!channel) {
         try {
-          channel = openChannel(connect(), (failed) => {
-            channel = undefined;
-            if (failed)
-              retryAt = performance.now() + 15000 + Math.random() * 15000;
-          });
+          channel = openChannel(
+            connect(),
+            () => {
+              failures = 0;
+            },
+            (failed) => {
+              channel = undefined;
+              if (failed) backOff();
+            },
+          );
         } catch {
-          retryAt = performance.now() + 30000;
+          backOff();
           return;
         }
       }
@@ -169,7 +188,7 @@ export function trySocketRpc(
   if (
     typeof window === "undefined" ||
     window.location.protocol !== "https:" ||
-    window.bbDesktop
+    isMember()
   )
     return;
   const config = appQueryClient.getQueryData<SystemConfigResponse>(

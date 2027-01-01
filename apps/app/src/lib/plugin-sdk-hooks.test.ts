@@ -2,6 +2,7 @@ import { appQueryClient } from "./app-query-client";
 import { systemConfigQueryKey } from "@/hooks/queries/query-keys";
 import { experimental_PluginRpcCallError } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
+import { setMembership } from "./membership";
 import { callPluginRpc, fetchPluginSdkSettings } from "./plugin-sdk-hooks";
 
 type FetchLike = Parameters<typeof callPluginRpc>[0];
@@ -44,6 +45,7 @@ describe("callPluginRpc", () => {
     };
     const open = vi.fn();
     vi.stubGlobal("window", {
+      bbDesktop: {},
       location: { protocol: "https:", host: "bb.example" },
       addEventListener: vi.fn(),
     });
@@ -83,7 +85,12 @@ describe("callPluginRpc", () => {
       enable(false);
       expect(await read()).toBe("http");
       expect(socket.close).toHaveBeenCalledOnce();
+      enable(true);
+      setMembership(true);
+      expect(await read()).toBe("http");
+      expect(open).toHaveBeenCalledOnce();
     } finally {
+      setMembership(false);
       appQueryClient.removeQueries({ queryKey: systemConfigQueryKey() });
       vi.unstubAllGlobals();
     }

@@ -194,6 +194,7 @@ import {
 import {
   recordDesktopSessionUse,
   verifyDesktopSessionCookie,
+  type VerifiedDesktopSession,
 } from "./desktop-session.js";
 import { SECURE_DESKTOP_SESSION_COOKIE as DESKTOP_SESSION_COOKIE } from "./cloud-dev.js";
 import { handleAssignMachineLabel } from "./machine-label.js";
@@ -1571,6 +1572,41 @@ describe("gate worker share hosts", () => {
     expect(captured).toHaveLength(1);
   });
 
+  it("grants the RPC lease to the owner's desktop and mobile apps", async () => {
+    mockParseCookie.mockImplementation((_header, name) =>
+      name === DESKTOP_SESSION_COOKIE ? "desktop-token" : null,
+    );
+    const open = async (session: VerifiedDesktopSession | null) => {
+      mockVerifyDesktopSession.mockResolvedValue(session);
+      const { env, ctx, captured } = makeEnv(() => new Response("accepted"));
+      const response = await worker.fetch(
+        visitorRequest("sawyer.getbb.app", "/ws/plugin-rpc-v1", {
+          headers: {
+            upgrade: "websocket",
+            origin: "https://sawyer.getbb.app",
+          },
+        }),
+        env as never,
+        ctx,
+      );
+      return { status: response.status, leases: captured.length };
+    };
+    const current: VerifiedDesktopSession = {
+      userId: OWNER,
+      refreshGrant: null,
+      unrecordedUse: null,
+    };
+    expect(await open(current)).toEqual({ status: 200, leases: 1 });
+    expect(mockVerifyDesktopSession.mock.calls.at(-1)?.[4]).toBe(true);
+    const due = {
+      ...current,
+      refreshGrant: { kind: "machine" as const, credentialHash: "hash" },
+    };
+    expect(await open(due)).toEqual({ status: 403, leases: 0 });
+    expect((await open({ ...current, userId: "other" })).leases).toBe(0);
+    expect((await open(null)).leases).toBe(0);
+  });
+
   it.each([false, true])(
     "isolates platform cookies while forwarding share hosts (local Cloud: %s)",
     async (localCloud) => {
@@ -2074,6 +2110,8 @@ describe("gate worker share hosts", () => {
       "desktop-token",
       "test-secret",
       expect.anything(),
+      expect.any(Number),
+      false,
     );
     expect(captured).toHaveLength(1);
     expect(response.headers.get("set-cookie")).toBeNull();
