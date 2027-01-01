@@ -99,14 +99,20 @@ describe("BrowserSettingsSectionContent", () => {
       await waitFor(() => expect(screen.getByText("Firefox")).toBeDefined());
       fireEvent.click(rowButton(sourceId));
       await waitFor(() =>
-        expect(screen.getByText("default · 2 cookies imported")).toBeDefined(),
+        expect(
+          screen.getByText(
+            `default · ${(2).toLocaleString()} cookies imported`,
+          ),
+        ).toBeDefined(),
       );
       expect(desktopBrowser.importCookies).toHaveBeenCalledWith({
         sourceId,
         sourceProfileDirectory: "Profiles/p1",
       });
       expect(
-        screen.getByText("1 skipped (accounts.example.com)"),
+        screen.getByText(
+          `${(1).toLocaleString()} skipped (accounts.example.com)`,
+        ),
       ).toBeDefined();
       expect(screen.getByText("imported just now")).toBeDefined();
       expect(
@@ -127,9 +133,15 @@ describe("BrowserSettingsSectionContent", () => {
     fireEvent.click(rowButton("chrome"));
     expect(screen.getByText("Import from Google Chrome")).toBeDefined();
     fireEvent.click(screen.getByRole("radio", { name: /Work/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Import 1 cookie" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `Import ${(1).toLocaleString()} cookie`,
+      }),
+    );
     await waitFor(() =>
-      expect(screen.getByText("Work · 2 cookies imported")).toBeDefined(),
+      expect(
+        screen.getByText(`Work · ${(2).toLocaleString()} cookies imported`),
+      ).toBeDefined(),
     );
     expect(screen.queryByText("Import from Google Chrome")).toBeNull();
   });
@@ -159,6 +171,6 @@ describe("BrowserSettingsSectionContent", () => {
     await waitFor(() => expect(screen.getByText("Brave")).toBeDefined());
     fireEvent.click(rowButton("brave"));
     await waitFor(() => expect(rowButton("brave").textContent).toBe("Import…"));
-    expect(screen.getByText("5 cookies")).toBeDefined();
+    expect(screen.getByText(`${(5).toLocaleString()} cookies`)).toBeDefined();
   });
 });

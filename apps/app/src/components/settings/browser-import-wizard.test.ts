@@ -105,7 +105,7 @@ describe("browser import dialog steps", () => {
     expect(presentSourceRow(ready, undefined)).toEqual({
       status: "Ready",
       tone: "ready",
-      details: ["2 profiles", "4,813 cookies"],
+      details: ["2 profiles", `${(4_813).toLocaleString()} cookies`],
       action: "import",
       actionLabel: "Import…",
     });
@@ -117,7 +117,10 @@ describe("browser import dialog steps", () => {
         skipped: 2,
         skippedDomains: ["a.test", "b.test"],
       }).details,
-    ).toEqual(["Work · 10 cookies imported", "2 skipped (a.test and b.test)"]);
+    ).toEqual([
+      `Work · ${(10).toLocaleString()} cookies imported`,
+      `${(2).toLocaleString()} skipped (a.test and b.test)`,
+    ]);
     expect(
       presentSourceRow({ ...ready, unavailable: "browserRunning" }, undefined),
     ).toMatchObject({ action: "recheck", tone: "attention" });

@@ -522,6 +522,7 @@ describe("FilePreview", () => {
     expect(
       screen.getByText(
         `Showing the first ${SOURCE_CODE_MAX_LINES.toLocaleString()} of ${totalLineCount.toLocaleString()} lines.`,
+        { collapseWhitespace: false },
       ),
     ).toBeTruthy();
 
@@ -812,7 +813,9 @@ describe("FilePreview", () => {
       60,
     );
     expect(
-      screen.getByText("Showing the first 500 rows and 100 columns."),
+      screen.getByText(
+        `Showing the first ${(500).toLocaleString()} rows and ${(100).toLocaleString()} columns.`,
+      ),
     ).not.toBeNull();
   });
 
