@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import { PluginActionContextProvider } from "./lib/plugin-action-context-provider";
 import { App } from "./App";
+import { NativeShellNavigator } from "./lib/native-shell";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ApplicationUrlDialog } from "./components/ApplicationUrlDialog";
 import { AppToaster } from "./components/AppToaster";
@@ -89,13 +90,15 @@ createRoot(document.getElementById("root")!, {
       <QueryClientProvider client={appQueryClient}>
         <AccessGate>
           <BrowserRouter>
-            <RouteNavigationProvider>
-              <PluginActionContextProvider>
-                <App />
-              </PluginActionContextProvider>
-            </RouteNavigationProvider>
-            <AppToaster />
-            <ApplicationUrlDialog />
+            <NativeShellNavigator>
+              <RouteNavigationProvider>
+                <PluginActionContextProvider>
+                  <App />
+                </PluginActionContextProvider>
+              </RouteNavigationProvider>
+              <AppToaster />
+              <ApplicationUrlDialog />
+            </NativeShellNavigator>
           </BrowserRouter>
         </AccessGate>
       </QueryClientProvider>

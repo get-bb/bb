@@ -22,6 +22,16 @@ env:
     visible: ".*Response to: ${output.androidMessage}.*"
     timeout: 90000
 - takeScreenshot: android-sent
+- tapOn: ".*Thread actions.*"
+- assertVisible: ".*Copy link.*"
+- back
+- assertNotVisible: ".*Copy link.*"
+- assertVisible: ".*Response to: ${output.androidMessage}.*"
+- tapOn: ".*Show right panel.*"
+- assertVisible: ".*Open new tab.*"
+- back
+- assertNotVisible: ".*Open new tab.*"
+- assertVisible: ".*Response to: ${output.androidMessage}.*"
 - back
 - extendedWaitUntil:
     visible: ".*Ask anything.*"

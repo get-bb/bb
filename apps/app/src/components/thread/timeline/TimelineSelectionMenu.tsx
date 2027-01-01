@@ -8,6 +8,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
+import { useAndroidBack } from "@bb/shared-ui/hooks/use-android-back";
 import { preventOverlayTriggerSelection } from "@bb/shared-ui/overlay-trigger";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { Icon } from "@bb/shared-ui/icon";
@@ -209,6 +210,10 @@ export function TimelineSelectionMenu({
   container,
 }: TimelineSelectionMenuProps) {
   const portalScopeProps = usePortalScopeProps();
+  useAndroidBack(
+    selection !== null && (onAddToChat !== undefined || actions.length > 0),
+    onDismiss,
+  );
 
   useEffect(() => {
     if (selection === null || typeof window === "undefined") return;

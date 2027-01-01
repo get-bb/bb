@@ -20,7 +20,7 @@ import { AuthCallbackView } from "./views/AuthCallbackView";
 import { QuickCreateProjectProvider } from "./hooks/useQuickCreateProject";
 import { RouteNavigationIndicator } from "./components/ui/route-navigation-indicator";
 import { AppNavigationUrlHost } from "./lib/url-open-routing";
-import { NativeShellNavigator, NativeShellReporter } from "./lib/native-shell";
+import { NativeShellReporter } from "./lib/native-shell";
 import { UiPreferencesSync } from "@/lib/ui-preferences/UiPreferencesSync";
 import { AppFileExternalNavigationHost } from "./components/plugin/AppFileExternalNavigationHost";
 import { pluginDetailKeyFromRoute } from "./components/plugin/plugin-detail-key";
@@ -568,7 +568,6 @@ export function App() {
           <AppFileExternalNavigationHost>
             <HashNavigationScroll />
             <NativeShellReporter />
-            <NativeShellNavigator />
             <UiPreferencesSync />
             <Routes>
               <Route

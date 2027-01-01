@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import { Slot } from "@radix-ui/react-slot";
 
+import { useAndroidBack } from "@bb/shared-ui/hooks/use-android-back";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -287,6 +288,8 @@ const SidebarProvider = React.forwardRef<
         setIsMobileSidebarClosing(true);
       });
     }, []);
+
+    useAndroidBack(isCompactViewport && openMobile, closeMobileSidebar);
 
     React.useLayoutEffect(() => {
       if (!isMobileSidebarClosing || mobileSettleTimeoutRef.current !== null) {

@@ -11,6 +11,7 @@ import {
   COMPACT_SHEET_CONTENT_STYLE,
   ResponsiveDrawerShell,
   stripRadixContentProps,
+  useAndroidBackDismiss,
   useResponsiveRoot,
 } from "./responsive-overlay.js";
 import {
@@ -36,12 +37,13 @@ interface CompactSelectContextValue {
 
 const CompactSelectContext =
   React.createContext<CompactSelectContextValue | null>(null);
-const SelectOverlayContext =
-  React.createContext<ResponsiveOverlayContextValue>({
+const SelectOverlayContext = React.createContext<ResponsiveOverlayContextValue>(
+  {
     isCompactViewport: false,
     open: false,
     onOpenChange: () => {},
-  });
+  },
+);
 const CompactSelectListContext = React.createContext(false);
 const CompactSelectGroupLabelContext = React.createContext<string | undefined>(
   undefined,
@@ -395,6 +397,12 @@ const SelectContent = React.forwardRef<
 >(({ className, children, position = "popper", ...props }, ref) => {
   const compact = React.useContext(CompactSelectContext);
   const scopeProps = usePortalScopeProps();
+  const { open, onOpenChange } = React.useContext(SelectOverlayContext);
+  useAndroidBackDismiss(
+    !compact && open,
+    () => onOpenChange(false),
+    props.onEscapeKeyDown,
+  );
 
   const floating = (
     <SelectPrimitive.Portal>

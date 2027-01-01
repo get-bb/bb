@@ -4,6 +4,7 @@ import type {
   ServerMoveStep,
   ServerMoveStepStatus,
 } from "@bb/server-contract";
+import { useAndroidBack } from "@bb/shared-ui/hooks/use-android-back";
 import { Button } from "@bb/shared-ui/button";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { type IconName } from "@bb/shared-ui/icon";
@@ -71,6 +72,9 @@ export function ServerMoveOverlayView({
   const { move } = content;
   const failed = content.kind === "ended" && move.state === "failed";
   const note = overlayNote(content);
+  useAndroidBack(presentation === "overlay", () => {
+    if (content.kind === "ended" || content.kind === "abandoned") onClose();
+  });
 
   const card = (
     <div className="grid w-full max-w-md grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border border-border bg-background p-6 shadow-lg">

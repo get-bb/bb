@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-android-back",
+  "type": "registry:hook",
+  "title": "use-android-back",
+  "description": "BB hook \"use-android-back\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "registryDependencies": [
+    "@bb/use-latest-ref"
+  ],
+  "files": [
+    {
+      "path": "registry/hooks/useAndroidBack.ts",
+      "content": "import { createContext, useContext, useLayoutEffect } from \"react\";\nimport { useLatestRef } from \"./useLatestRef.js\";\n\ntype RegisterBack = (handler: () => void) => () => void;\n\nconst key = Symbol.for(\"bb.android-back-context.v1\");\nconst shared: typeof globalThis & {\n  [key]?: React.Context<RegisterBack | null>;\n} = globalThis;\nexport const AndroidBackContext = (shared[key] ??=\n  createContext<RegisterBack | null>(null));\n\nexport function useAndroidBack(active: boolean, handler: () => void) {\n  const register = useContext(AndroidBackContext);\n  const latest = useLatestRef(handler);\n  useLayoutEffect(() => {\n    if (active && register) return register(() => latest.current());\n  }, [active, register, latest]);\n}\n",
+      "type": "registry:hook",
+      "target": "hooks/useAndroidBack.ts"
+    }
+  ]
+}

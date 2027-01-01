@@ -19,6 +19,7 @@ export const shellToPageEventSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("safe-area"), safeArea: safeAreaInsetsSchema })
     .strict(),
   z.object({ type: z.literal("resume") }).strict(),
+  z.object({ type: z.literal("android-back") }).strict(),
   z
     .object({ type: z.literal("voice-level"), level: z.number().min(0).max(1) })
     .strict(),

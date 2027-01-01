@@ -2,6 +2,7 @@ import {
   MOBILE_BRIDGE_VERSION,
   buildBridgeInjectionScript,
   type NativeShellHandshake,
+  type PageCapability,
 } from "@bb/mobile-bridge";
 import Constants from "expo-constants";
 import { nativeApplicationVersion, nativeBuildVersion } from "expo-application";
@@ -98,7 +99,7 @@ export function ProfileWebViewScreen() {
   const session = connection?.session ?? IDLE_SESSION;
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
-  const pageNavigates = useRef(false);
+  const pageCapabilities = useRef<readonly PageCapability[]>([]);
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -112,23 +113,8 @@ export function ProfileWebViewScreen() {
 
   useEffect(() => {
     canGoBack.current = false;
-    pageNavigates.current = false;
+    pageCapabilities.current = [];
   }, [loadScope, reloadKey]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (Platform.OS !== "android") return;
-      const subscription = BackHandler.addEventListener(
-        "hardwareBackPress",
-        () => {
-          if (!canGoBack.current || webViewRef.current === null) return false;
-          webViewRef.current.goBack();
-          return true;
-        },
-      );
-      return () => subscription.remove();
-    }, []),
-  );
 
   const sourceUrl = useMemo(() => {
     if (profile === null) return null;
@@ -174,7 +160,7 @@ export function ProfileWebViewScreen() {
     },
     onPath: rememberPath,
     onCapabilities: (capabilities) => {
-      pageNavigates.current = capabilities.includes("navigate");
+      pageCapabilities.current = capabilities;
     },
     onOpenNative: (screen) => {
       if (screen === "device-settings") openDeviceSettings();
@@ -208,6 +194,26 @@ export function ProfileWebViewScreen() {
     },
   });
 
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          if (webViewRef.current === null) return false;
+          if (pageCapabilities.current.includes("android-back")) {
+            bridge.send({ type: "android-back" });
+            return true;
+          }
+          if (!canGoBack.current) return false;
+          webViewRef.current.goBack();
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [bridge]),
+  );
+
   const openRequest = useEffectEvent(
     (profileId: string | undefined, path: string | undefined) => {
       const switchingProfile =
@@ -219,7 +225,7 @@ export function ProfileWebViewScreen() {
       const action = resolveShellOpen({
         switchingProfile,
         load,
-        pageNavigates: pageNavigates.current,
+        pageNavigates: pageCapabilities.current.includes("navigate"),
       });
       if (action === "navigate") {
         bridge.send({ type: "navigate", path });
@@ -512,7 +518,7 @@ export function ProfileWebViewScreen() {
               }
         }
         onLoadStart={() => {
-          pageNavigates.current = false;
+          pageCapabilities.current = [];
           bridge.resetVoice();
         }}
         onNavigationStateChange={(state) => {

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { SystemAppUpdateResult } from "@bb/server-contract";
 import { terminalOutputToPlainText } from "@bb/text-utils";
+import { useAndroidBack } from "@bb/shared-ui/hooks/use-android-back";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,
@@ -27,6 +28,9 @@ export function AppUpdateRestartingOverlay({
   const descriptionId = useId();
   const layerRef = useRef<HTMLDivElement>(null);
   const [overdue, setOverdue] = useState(false);
+  useAndroidBack(true, () => {
+    if (overdue) onDismiss();
+  });
   useEffect(() => {
     layerRef.current?.focus({ preventScroll: true });
     const timer = setTimeout(() => setOverdue(true), patienceMs);

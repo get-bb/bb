@@ -8,6 +8,7 @@ import { COARSE_POINTER_CHECK_SLOT_CLASS } from "./coarse-pointer-sizing.js";
 import {
   type ResponsiveOverlayContextValue,
   COMPACT_SHEET_CONTENT_STYLE,
+  useAndroidBackDismiss,
   useResponsiveRoot,
   MobileTrigger,
   ResponsiveDrawerShell,
@@ -170,6 +171,11 @@ const DropdownMenuContent = React.forwardRef<
     ref,
   ) => {
     const { isCompactViewport, open, onOpenChange } = useResponsiveMenu();
+    useAndroidBackDismiss(
+      !isCompactViewport && open,
+      () => onOpenChange(false),
+      props.onEscapeKeyDown,
+    );
     const scopeProps = usePortalScopeProps();
 
     if (isCompactViewport) {

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-latest-ref",
+  "type": "registry:hook",
+  "title": "use-latest-ref",
+  "description": "BB hook \"use-latest-ref\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "files": [
+    {
+      "path": "registry/hooks/useLatestRef.ts",
+      "content": "import { useInsertionEffect, useRef, type RefObject } from \"react\";\n\nexport function useLatestRef<T>(value: T): RefObject<T> {\n  const ref = useRef(value);\n  useInsertionEffect(() => {\n    ref.current = value;\n  });\n  return ref;\n}\n",
+      "type": "registry:hook",
+      "target": "hooks/useLatestRef.ts"
+    }
+  ]
+}

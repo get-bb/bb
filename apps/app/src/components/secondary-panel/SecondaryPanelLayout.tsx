@@ -15,6 +15,7 @@ import {
   PanelGroup,
   type ImperativePanelGroupHandle,
 } from "react-resizable-panels";
+import { useAndroidBack } from "@bb/shared-ui/hooks/use-android-back";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { useResponsiveDrawerRealization } from "@bb/shared-ui/responsive-overlay";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -110,6 +111,7 @@ export function SecondaryPanelLayout({
   );
   const secondaryPanelHost = paneContext?.secondaryPanelHost ?? null;
   const renderAsDrawer = useIsCompactViewport();
+  useAndroidBack(open && !renderAsDrawer, onClose);
   const sidebarDrawerShowing = useSyncExternalStore(
     subscribeCompactSidebarDrawerShowing,
     isCompactSidebarDrawerShowing,

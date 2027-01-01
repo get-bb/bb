@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseBridgeServers,
   parsePageToShellMessage,
+  parseShellToPageEvent,
   parseNativeShellHandshake,
   type NativeShellHandshake,
 } from "../src/index.js";
@@ -26,6 +27,12 @@ const handshake: NativeShellHandshake = {
     "open-native",
   ],
 };
+
+it("only accepts Android Back without a navigation target", () => {
+  const event = { type: "android-back" };
+  expect(parseShellToPageEvent(event)).toEqual(event);
+  expect(parseShellToPageEvent({ ...event, path: "/" })).toBeNull();
+});
 
 describe("parsePageToShellMessage", () => {
   it("accepts every message kind the contract defines", () => {
@@ -75,12 +82,15 @@ describe("parsePageToShellMessage", () => {
       parsePageToShellMessage(
         json({
           type: "capabilities",
-          capabilities: ["navigate", "picture-in-picture"],
+          capabilities: ["navigate", "android-back", "picture-in-picture"],
         }),
       ),
     ).toEqual({
       ok: true,
-      message: { type: "capabilities", capabilities: ["navigate"] },
+      message: {
+        type: "capabilities",
+        capabilities: ["navigate", "android-back"],
+      },
     });
   });
 

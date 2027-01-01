@@ -14,6 +14,7 @@ import { usePointerCoarse } from "./hooks/use-pointer-coarse.js";
 import { usePortalScopeProps } from "../../lib/portal-scope.js";
 import { cn } from "../../lib/utils.js";
 import { isNonImeKey } from "../../lib/ime-keyboard";
+import { useAndroidBack } from "../../hooks/useAndroidBack.js";
 
 export interface ResponsiveOverlayContextValue {
   isCompactViewport: boolean;
@@ -560,6 +561,21 @@ function registerOpenDrawer(
   };
 }
 
+export function useAndroidBackDismiss(
+  open: boolean,
+  requestClose: () => void,
+  onEscapeKeyDown?: (event: KeyboardEvent) => void,
+) {
+  useAndroidBack(open, () => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Escape",
+      cancelable: true,
+    });
+    onEscapeKeyDown?.(event);
+    if (!event.defaultPrevented) requestClose();
+  });
+}
+
 interface UsePersistentOverlayFocusArgs {
   onAfterCloseAutoFocus?: () => void;
   onBeforeCloseAutoFocus?: () => void;
@@ -577,6 +593,7 @@ export function usePersistentOverlayFocus({
   panelRef,
   requestClose,
 }: UsePersistentOverlayFocusArgs): void {
+  useAndroidBackDismiss(open, requestClose, onEscapeKeyDown);
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const onEscapeKeyDownRef = React.useRef(onEscapeKeyDown);
   React.useLayoutEffect(() => {

@@ -2,6 +2,11 @@ import * as React from "react";
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 
 import { cn } from "../../lib/utils";
+import {
+  useAndroidBackDismiss,
+  useResponsiveRoot,
+  type ResponsiveOverlayContextValue,
+} from "./responsive-overlay.js";
 import { usePortalScopeProps } from "../../lib/portal-scope";
 import { COARSE_POINTER_CHECK_SLOT_CLASS } from "./coarse-pointer-sizing.js";
 import {
@@ -80,7 +85,25 @@ const CONTEXT_MENU_LAYER_CLASS = "z-[70]";
 const CONTEXT_MENU_SCROLL_CLASS =
   "max-h-[min(var(--radix-context-menu-content-available-height),calc(100dvh-0.5rem))] overflow-y-auto overflow-x-hidden overscroll-contain";
 
-const ContextMenu = ContextMenuPrimitive.Root;
+const ContextMenuState =
+  React.createContext<ResponsiveOverlayContextValue | null>(null);
+
+function ContextMenu({
+  open,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
+  const state = useResponsiveRoot(open, onOpenChange);
+  return (
+    <ContextMenuState.Provider value={state}>
+      <ContextMenuPrimitive.Root
+        {...props}
+        open={state.open}
+        onOpenChange={state.onOpenChange}
+      />
+    </ContextMenuState.Provider>
+  );
+}
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
 const ContextMenuGroup = ContextMenuPrimitive.Group;
 const ContextMenuPortal = ContextMenuPrimitive.Portal;
@@ -149,27 +172,35 @@ ContextMenuSubContent.displayName = ContextMenuPrimitive.SubContent.displayName;
 const ContextMenuContent = React.forwardRef<
   ContextMenuContentElement,
   ContextMenuContentProps
->(({ className, children, onPointerUpCapture, ...props }, ref) => (
-  <ContextMenuPrimitive.Portal>
-    <ContextMenuPrimitive.Content
-      ref={ref}
-      {...usePortalScopeProps()}
-      className={cn(
-        CONTEXT_MENU_LAYER_CLASS,
-        "min-w-28 rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        CONTEXT_MENU_SCROLL_CLASS,
-        className,
-      )}
-      {...props}
-      onPointerUpCapture={(event) => {
-        onPointerUpCapture?.(event);
-        if (event.button !== 0) event.preventDefault();
-      }}
-    >
-      <MenuHoverProvider>{children}</MenuHoverProvider>
-    </ContextMenuPrimitive.Content>
-  </ContextMenuPrimitive.Portal>
-));
+>(({ className, children, onPointerUpCapture, ...props }, ref) => {
+  const state = React.useContext(ContextMenuState);
+  useAndroidBackDismiss(
+    state?.open === true,
+    () => state?.onOpenChange(false),
+    props.onEscapeKeyDown,
+  );
+  return (
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.Content
+        ref={ref}
+        {...usePortalScopeProps()}
+        className={cn(
+          CONTEXT_MENU_LAYER_CLASS,
+          "min-w-28 rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+          CONTEXT_MENU_SCROLL_CLASS,
+          className,
+        )}
+        {...props}
+        onPointerUpCapture={(event) => {
+          onPointerUpCapture?.(event);
+          if (event.button !== 0) event.preventDefault();
+        }}
+      >
+        <MenuHoverProvider>{children}</MenuHoverProvider>
+      </ContextMenuPrimitive.Content>
+    </ContextMenuPrimitive.Portal>
+  );
+});
 ContextMenuContent.displayName = ContextMenuPrimitive.Content.displayName;
 
 const ContextMenuItem = React.forwardRef<

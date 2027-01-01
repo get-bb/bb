@@ -6,6 +6,7 @@ import { usePortalScopeProps } from "../../lib/portal-scope";
 import {
   type ResponsiveOverlayContextValue,
   COMPACT_SHEET_CONTENT_STYLE,
+  useAndroidBackDismiss,
   useResponsiveRoot,
   MobileTrigger,
   ResponsiveDrawerShell,
@@ -141,6 +142,11 @@ const PopoverContent = React.forwardRef<
     ref,
   ) => {
     const { isCompactViewport, open, onOpenChange } = useResponsivePopover();
+    useAndroidBackDismiss(
+      !isCompactViewport && open,
+      () => onOpenChange(false),
+      props.onEscapeKeyDown,
+    );
     const isPointerCoarse = usePointerCoarse();
     const scopeProps = usePortalScopeProps();
 

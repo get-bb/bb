@@ -13,7 +13,13 @@ import {
 } from "../application-url";
 import { appToast } from "@/components/ui/app-toast";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useState, type ReactNode } from "react";
+import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
+import { Dialog, DialogContent, DialogTitle } from "@bb/shared-ui/dialog";
+import { DropdownMenu, DropdownMenuContent } from "@bb/shared-ui/dropdown-menu";
+import { CompactSecondaryPanelShelf } from "@/components/secondary-panel/CompactSecondaryPanelShelf";
+import { AppUpdateRestartingOverlay } from "@/components/app-update/AppUpdateHostViews";
+import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { NativeShellNavigator } from "./NativeShellNavigator";
 import { NativeShellReporter } from "./NativeShellReporter";
@@ -155,12 +161,12 @@ describe("NativeShellNavigator", () => {
     );
   }
 
-  function renderNavigator() {
+  function renderNavigator(children?: ReactNode, history: string[] = []) {
     return render(
       createElement(
         MemoryRouter,
-        { initialEntries: ["/projects/p1/threads/thr_open"] },
-        createElement(NativeShellNavigator),
+        { initialEntries: [...history, "/projects/p1/threads/thr_open"] },
+        createElement(NativeShellNavigator, null, children),
         createElement(CurrentPath),
       ),
     );
@@ -185,6 +191,156 @@ describe("NativeShellNavigator", () => {
     );
     sendEvent({ type: "navigate", path: "/?initialPrompt=hello" });
     expect(getByTestId("path").textContent).toBe("/?initialPrompt=hello");
+  });
+
+  it.each([
+    { history: [] },
+    { history: ["/", "/projects/p1/threads/thr_previous"] },
+  ])(
+    "dismisses a preview without leaving the thread (history $history)",
+    ({ history }) => {
+      installShell({ platform: "android", bridgeVersion: 7 });
+      const close = vi.fn();
+      function Viewer() {
+        const [open, setOpen] = useState(true);
+        return createElement(ImageLightbox, {
+          imageSrc: open ? "/preview.png" : null,
+          imageAlt: "Attachment",
+          title: "Preview",
+          onClose: () => {
+            close();
+            setOpen(false);
+          },
+        });
+      }
+      const { getByTestId } = renderNavigator(createElement(Viewer), history);
+      expect(lastMessage()).toEqual({
+        type: "capabilities",
+        capabilities: ["navigate", "android-back"],
+      });
+      sendEvent({ type: "android-back" });
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(getByTestId("path").textContent).toBe(
+        "/projects/p1/threads/thr_open",
+      );
+      expect(lastMessage()).toEqual({
+        type: "capabilities",
+        capabilities: ["navigate"],
+      });
+    },
+  );
+
+  it("closes a menu above the panel first, one layer per press", () => {
+    installShell({ platform: "android", bridgeVersion: 7 });
+    const closePanel = vi.fn();
+    const changeMenu = vi.fn();
+    function Panel() {
+      const [menuOpen, setMenuOpen] = useState(false);
+      return createElement(CompactViewportOverrideProvider, {
+        isCompactViewport: true,
+        children: createElement(CompactSecondaryPanelShelf, {
+          open: true,
+          onClose: closePanel,
+          srLabel: "Panel",
+          children: createElement(
+            DropdownMenu,
+            {
+              open: menuOpen,
+              onOpenChange: (open) => {
+                changeMenu(open);
+                setMenuOpen(open);
+              },
+            },
+            createElement(
+              "button",
+              { onClick: () => setMenuOpen(true) },
+              "Open menu",
+            ),
+            createElement(DropdownMenuContent, null, "Menu"),
+          ),
+        }),
+      });
+    }
+    const { getByText } = renderNavigator(createElement(Panel));
+    act(() => getByText("Open menu").click());
+    sendEvent({ type: "android-back" });
+    expect(changeMenu).toHaveBeenCalledExactlyOnceWith(false);
+    expect(closePanel).not.toHaveBeenCalled();
+    sendEvent({ type: "android-back" });
+    expect(closePanel).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Back on the restart overlay until it offers dismissal", async () => {
+    installShell({ platform: "android", bridgeVersion: 7 });
+    const onDismiss = vi.fn();
+    const { findByText } = renderNavigator(
+      createElement(AppUpdateRestartingOverlay, {
+        onDismiss,
+        patienceMs: 0,
+        targetRevision: "next",
+      }),
+    );
+    expect(lastMessage()).toEqual({
+      type: "capabilities",
+      capabilities: ["navigate", "android-back"],
+    });
+    sendEvent({ type: "android-back" });
+    expect(onDismiss).not.toHaveBeenCalled();
+    await findByText("Dismiss");
+    sendEvent({ type: "android-back" });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("respects a dialog veto (compact %s)", (compact) => {
+    installShell({ platform: "android", bridgeVersion: 7 });
+    const onOpenChange = vi.fn();
+    const veto = vi.fn((event: KeyboardEvent) => event.preventDefault());
+    const { getByTestId } = renderNavigator(
+      createElement(CompactViewportOverrideProvider, {
+        isCompactViewport: compact,
+        children: createElement(
+          Dialog,
+          { open: true, onOpenChange },
+          createElement(
+            DialogContent,
+            { onEscapeKeyDown: veto },
+            createElement(DialogTitle, null, "Unsaved changes"),
+          ),
+        ),
+      }),
+    );
+    sendEvent({ type: "android-back" });
+    expect(veto).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(getByTestId("path").textContent).toBe(
+      "/projects/p1/threads/thr_open",
+    );
+    expect(lastMessage()).toEqual({
+      type: "capabilities",
+      capabilities: ["navigate", "android-back"],
+    });
+  });
+
+  it.each([
+    { platform: "android", bridgeVersion: 6 },
+    { platform: "ios", bridgeVersion: 7 },
+  ] as const)("leaves Back to $platform bridge $bridgeVersion", (config) => {
+    installShell(config);
+    const close = vi.fn();
+    renderNavigator(
+      createElement(ImageLightbox, {
+        imageSrc: "/preview.png",
+        imageAlt: "Attachment",
+        title: "Preview",
+        onClose: close,
+      }),
+    );
+    expect(lastMessage()).toEqual({
+      type: "capabilities",
+      capabilities: ["navigate"],
+    });
+    sendEvent({ type: "android-back" });
+    expect(close).not.toHaveBeenCalled();
   });
 
   it("ignores a navigation that leaves the app's own paths", () => {

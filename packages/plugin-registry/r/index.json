@@ -470,6 +470,10 @@
       "type": "registry:ui"
     },
     {
+      "name": "use-android-back",
+      "type": "registry:hook"
+    },
+    {
       "name": "use-browser-dimming-modal",
       "type": "registry:hook"
     },
@@ -484,6 +488,10 @@
     {
       "name": "use-drag-click-suppression",
       "type": "registry:ui"
+    },
+    {
+      "name": "use-latest-ref",
+      "type": "registry:hook"
     },
     {
       "name": "use-media-query",

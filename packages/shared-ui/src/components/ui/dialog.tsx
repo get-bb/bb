@@ -7,6 +7,7 @@ import { usePortalScopeProps } from "../../lib/portal-scope";
 import { useBrowserDimmingModal } from "../../hooks/useBrowserDimmingModal";
 import {
   type ResponsiveOverlayContextValue,
+  useAndroidBackDismiss,
   useResponsiveRoot,
   MobileTrigger,
   ResponsiveDrawerShell,
@@ -247,6 +248,11 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
     const { isCompactViewport, open, onOpenChange, titleId, descriptionId } =
       useResponsiveDialog();
     useBrowserDimmingModal(open);
+    useAndroidBackDismiss(
+      !isCompactViewport && open,
+      () => onOpenChange(false),
+      props.onEscapeKeyDown,
+    );
     const scopeProps = usePortalScopeProps();
     const { content, finishClosing } = useChildrenRetainedWhileClosing(
       open,
