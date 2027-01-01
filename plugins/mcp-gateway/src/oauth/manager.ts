@@ -314,12 +314,19 @@ function keyAlgorithms(pem: string): string[] {
   return algorithm === undefined ? [] : [algorithm];
 }
 
-function clientMetadata(redirectUri: string): OAuthClientMetadata {
+function clientMetadata(
+  redirectUri: string,
+  supportedMethods: string[] | undefined,
+): OAuthClientMetadata {
+  const method = ["none", "client_secret_basic", "client_secret_post"].find(
+    (candidate) => supportedMethods?.includes(candidate),
+  );
   return {
     client_name: "bb",
     redirect_uris: [redirectUri],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
+    ...(method === undefined ? {} : { token_endpoint_auth_method: method }),
   };
 }
 
@@ -1348,12 +1355,19 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       const draft: Draft = { state: randomBytes(32).toString("base64url") };
       const challenge = challenges.get(connection.id);
       const offered = request.client;
-      const provider: OAuthClientProvider = {
+      const discovery: OAuthDiscoveryState = discoveryFor(listed, chosen) ?? {
+        authorizationServerUrl: new URL("/", connection.url).href,
+        resourceMetadata: listed.metadata,
+      };
+      const provider = {
         get redirectUrl() {
           return request.redirectUri;
         },
         get clientMetadata() {
-          return clientMetadata(request.redirectUri);
+          return clientMetadata(
+            request.redirectUri,
+            draft.metadata?.token_endpoint_auth_methods_supported,
+          );
         },
         ...(request.clientDocumentUrl === null
           ? {}
@@ -1381,7 +1395,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           draft.metadata = metadata.data;
           draft.issuer = metadata.data.issuer;
         },
-        discoveryState: () => discoveryFor(listed, chosen),
+        discoveryState: () => discovery,
         saveResourceUrl(resource) {
           draft.resource = resource;
         },
@@ -1460,9 +1474,17 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         codeVerifier() {
           throw new Error("the code verifier is read at the callback");
         },
-      };
+      } satisfies OAuthClientProvider;
 
       try {
+        discovery.authorizationServerMetadata =
+          await discoverAuthorizationServerMetadata(
+            discovery.authorizationServerUrl,
+            {
+              fetchFn: guard.fetch,
+            },
+          );
+        provider.saveDiscoveryState(discovery);
         await auth(provider, {
           serverUrl: connection.url,
           ...(challenge?.scope === undefined ? {} : { scope: challenge.scope }),

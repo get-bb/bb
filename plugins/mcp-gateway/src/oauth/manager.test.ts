@@ -117,6 +117,24 @@ describe("signing in to a server", () => {
     ).toHaveLength(1);
   });
 
+  it.each(["none", "client_secret_basic", "client_secret_post"] as const)(
+    "registers and calls a tool when the only token endpoint auth method is %s",
+    async (method) => {
+      const made = rig({ auth: { advertise: { tokenAuthMethods: [method] } } });
+      await made.signIn();
+      expect(await made.echo("hi")).toBe("echo(modern): hi");
+      const [exchange] = made.auth.tokenRequests("authorization_code");
+      if (method === "client_secret_basic") {
+        expect(exchange?.authorization).toMatch(/^Basic /u);
+      } else {
+        expect(exchange?.authorization).toBeNull();
+        expect(exchange?.params.client_secret !== undefined).toBe(
+          method === "client_secret_post",
+        );
+      }
+    },
+  );
+
   it("registers again once when the authorization server forgot bb's registration", async () => {
     const made = rig();
     const registrations = () =>

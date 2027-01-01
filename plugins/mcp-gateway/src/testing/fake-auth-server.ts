@@ -25,6 +25,7 @@ export interface FakeAuthServerOptions {
   resource: string;
   advertise?: {
     registration?: boolean;
+    tokenAuthMethods?: ("none" | MachineMethod)[];
     clientDocuments?: boolean;
     pkce?: boolean;
     issParameter?: boolean;
@@ -189,6 +190,11 @@ export function createFakeAuthServer(
     "client_secret_post",
     "private_key_jwt",
   ];
+  const tokenAuthMethods: string[] =
+    advertise.tokenAuthMethods ??
+    (machines.size > 0
+      ? machineMethods
+      : ["none", "client_secret_basic", "client_secret_post"]);
   const machineLogins: FakeAuthServer["machineLogins"] = [];
   const idJagLogins: FakeAuthServer["idJagLogins"] = [];
   const seenAssertions = new Set<string>();
@@ -667,8 +673,15 @@ export function createFakeAuthServer(
         "invalid_client_metadata",
         "redirect_uris is required",
       );
+    const method =
+      body.data.token_endpoint_auth_method ?? "client_secret_basic";
+    if (!tokenAuthMethods.includes(method))
+      return oauthError(
+        400,
+        "invalid_client_metadata",
+        "unsupported client metadata",
+      );
     const clientId = secret("client");
-    const method = body.data.token_endpoint_auth_method ?? "none";
     const clientSecret = method === "none" ? undefined : secret("cs");
     if (clientSecret !== undefined) issued.add(clientSecret);
     registered.add(clientId);
@@ -785,10 +798,7 @@ export function createFakeAuthServer(
                 ],
               }
             : {}),
-          token_endpoint_auth_methods_supported:
-            machines.size > 0
-              ? machineMethods
-              : ["none", "client_secret_basic", "client_secret_post"],
+          token_endpoint_auth_methods_supported: tokenAuthMethods,
           ...(options.signingAlgorithms === undefined
             ? {}
             : {
