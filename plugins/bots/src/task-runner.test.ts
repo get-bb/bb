@@ -142,6 +142,48 @@ test("a program cut off by a restart waits, then runs again", async () => {
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
+test("overlapping sweeps start a task once, and at most four programs run at a time", async () => {
+  const { tasks, read, mount, execute, mayWrite } = setup();
+  const { id, revision, title, description, code } = read();
+  tasks.change(
+    "t",
+    "owner",
+    { id, revision, action: "run" },
+    Date.now(),
+    "ann",
+  );
+  let allow = (_: boolean) => {};
+  mayWrite.mockReturnValueOnce(new Promise((resolve) => (allow = resolve)));
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  execute.mockImplementation(async () => {
+    await finished;
+    return { store: {}, value: { complete: false } };
+  });
+  const runner = mount();
+  const first = runner.sweep(true);
+  await vi.waitFor(() => expect(mayWrite).toHaveBeenCalled());
+  await runner.sweep(true);
+  expect(read()).toMatchObject({ run: { phase: "executing" } });
+  allow(true);
+  await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+  for (const thread of ["a", "b", "c", "d"])
+    tasks.change(thread, "owner", {
+      action: "create",
+      title,
+      description,
+      code,
+    });
+  const second = runner.sweep(true);
+  await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(4));
+  await runner.sweep(true);
+  expect(execute).toHaveBeenCalledTimes(4);
+  finish();
+  await Promise.all([first, second]);
+  await runner.sweep(true);
+  expect(execute).toHaveBeenCalledTimes(5);
+});
+
 test("tasks keep running after a turn in the thread failed", async () => {
   const { mount, bot, execute } = setup();
   bot.status = "error";

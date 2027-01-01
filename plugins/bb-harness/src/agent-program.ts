@@ -90,6 +90,9 @@ export const programCall = defineTask<
     ),
 });
 
+const PROGRAM_TIMEOUT_MS = 5 * 60_000;
+const PROGRAM_CALLS = 1000;
+
 export async function executeProgram(args: {
   server: ServerHarness;
   threadId: string;
@@ -105,10 +108,10 @@ export async function executeProgram(args: {
   const signal = AbortSignal.any([
     args.signal,
     program.signal,
-    AbortSignal.timeout(60000),
+    AbortSignal.timeout(PROGRAM_TIMEOUT_MS),
   ]);
   signal.throwIfAborted();
-  const code = z.string().min(1).max(65536).parse(program.code);
+  const code = z.string().min(1).max(131072).parse(program.code);
   const store = toolArgs.parse(program.store);
   const conversation = await server.conversationOf(threadId);
   if (!conversation)
@@ -134,7 +137,8 @@ export async function executeProgram(args: {
   const pending = new Set<Promise<unknown>>();
   let calls = 0;
   const call = async (name: string, input: unknown, abort: AbortSignal) => {
-    if (++calls > 100) throw new Error("Program tool call limit exceeded.");
+    if (++calls > PROGRAM_CALLS)
+      throw new Error("Program tool call limit exceeded.");
     if (fixtures !== undefined) {
       if (!Object.hasOwn(fixtures, name))
         throw new Error("Missing fixture for " + name);
@@ -186,7 +190,7 @@ export async function executeProgram(args: {
     ...sandboxAssets(dirname(fileURLToPath(import.meta.url))),
     acquireWorker: args.workers?.acquire,
     memoryLimitBytes: SCRIPT_MEMORY_BYTES,
-    timeoutMs: 60000,
+    timeoutMs: PROGRAM_TIMEOUT_MS,
     tools: tools.map(({ name, description }) => ({
       name,
       description,

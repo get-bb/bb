@@ -175,7 +175,7 @@ export default definePlugin({
         threadId,
         input.code,
         input.checks,
-        AbortSignal.any([signal, ctx.signal, AbortSignal.timeout(60000)]),
+        AbortSignal.any([signal, ctx.signal, AbortSignal.timeout(5 * 60000)]),
       );
     }
     const provided = ctx.provide(Bots, {
@@ -359,7 +359,7 @@ export default definePlugin({
             agentTool({
               name: "manage_task",
               description:
-                "Apply one task change requested in a direct message from a person in this thread. Create or edit with a description, Code Mode source and 1-4 required simulated checks. Use JSON object strings for fixtures (tool name to return value) and initial state. at is epoch milliseconds (default now), everyMinutes is a fixed interval of at least 5 minutes (omit to run once). Use current id and revision for changes.",
+                "Apply one task change requested in a direct message from a person in this thread. Create or edit with a description, Code Mode source and 1-20 required simulated checks. Use JSON object strings for fixtures (tool name to return value) and initial state. at is epoch milliseconds (default now), everyMinutes is a fixed interval of at least 5 minutes (omit to run once). Use current id and revision for changes.",
               input: z.strictObject({
                 change: command,
                 checks: checks.optional(),
@@ -454,9 +454,17 @@ export default definePlugin({
     });
 
     ctx.background.service("programs", async (run) => {
-      while (!run.signal.aborted) {
-        await runTasks.sweep(true, undefined, run.signal);
-        await run.sleep(15000);
+      const sweeps = new Set<Promise<void>>();
+      try {
+        while (!run.signal.aborted) {
+          const sweep = runTasks
+            .sweep(true, undefined, run.signal)
+            .finally(() => sweeps.delete(sweep));
+          sweeps.add(sweep);
+          await run.sleep(15000);
+        }
+      } finally {
+        await Promise.allSettled(sweeps);
       }
     });
     const positionals = [

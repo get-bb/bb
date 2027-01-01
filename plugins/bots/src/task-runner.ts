@@ -10,6 +10,7 @@ type ThreadsClient = {
 };
 type Tasks = ReturnType<typeof taskStore>;
 type Run = NonNullable<StoredTask["run"]>;
+const maxPrograms = 4;
 const marker = (id: string) => "Bot task run: " + id;
 export function matchesRun(
   request: {
@@ -173,31 +174,42 @@ export function taskRunner(deps: {
       }
       return;
     }
-    if (!launch || !idle || live.has(thread)) return;
+    if (!launch || !idle || live.has(thread) || live.size >= maxPrograms)
+      return;
+    const controller = new AbortController();
+    live.set(thread, { id: "", stop: controller });
+    try {
+      await start(thread, owner, controller, stop);
+    } finally {
+      live.delete(thread);
+      if (!signal.aborted) refresh(thread);
+    }
+  }
+  async function start(
+    thread: string,
+    owner: string,
+    controller: AbortController,
+    stop?: AbortSignal,
+  ) {
     const [last] = await threads.events.list(thread, {
       order: "desc",
       limit: 1,
     });
-    if (signal.aborted || stop?.aborted) return;
+    if (signal.aborted || stop?.aborted || controller.signal.aborted) return;
     const task = tasks.claim(thread, owner, last?.seq ?? 0);
     if (!task?.run) return;
-    if (await stopped(thread, owner, task)) {
-      refresh(thread);
-      return;
-    }
+    live.set(thread, { id: task.id, stop: controller });
+    if (await stopped(thread, owner, task)) return;
     const runId = task.run.id;
     if (task.run.phase === "prepared") {
-      refresh(thread);
       await dispatch(thread, owner, runId);
       return;
     }
-    const controller = new AbortController();
     const abort = AbortSignal.any([
       signal,
       controller.signal,
       ...(stop ? [stop] : []),
     ]);
-    live.set(thread, { id: task.id, stop: controller });
     refresh(thread);
     try {
       const outcome = await evaluate(
@@ -232,9 +244,6 @@ export function taskRunner(deps: {
           });
         else deps.warn("Could not verify program wake for " + thread);
       }
-    } finally {
-      live.delete(thread);
-      if (!signal.aborted) refresh(thread);
     }
   }
   async function sweep(launch: boolean, threadId?: string, stop?: AbortSignal) {
@@ -253,7 +262,9 @@ export function taskRunner(deps: {
         }
       }
     }
-    await Promise.all(Array.from({ length: Math.min(work.length, 4) }, worker));
+    await Promise.all(
+      Array.from({ length: Math.min(work.length, maxPrograms) }, worker),
+    );
   }
   return { sweep, cancel };
 }
