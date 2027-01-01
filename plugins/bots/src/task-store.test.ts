@@ -117,7 +117,38 @@ test("pause and cancellation during a check never restart it; archive invalidate
   expect(store.list("t", "owner")).toEqual([]);
 });
 
-test("a failed check blocks until explicitly resumed, and editing can make it one-off", () => {
+test("a daily task retries soon after a failure and keeps its time of day", () => {
+  const { store, item, read } = setup();
+  const day = 24 * 60 * 60000;
+  store.change(
+    "t",
+    "owner",
+    { action: "edit", ...key(item), ...spec, everyMinutes: 1440, at: start },
+    start,
+  );
+  const first = store.claim("t", "owner", 0, start)!;
+  store.settle(
+    "t",
+    "owner",
+    first.run!.id,
+    { failed: true, retry: true, text: "Program stopped: offline" },
+    start + 1,
+  );
+  const retryAt = start + 1 + 5 * 60000;
+  expect(read()).toMatchObject({ nextAt: start + day, retryAt });
+  expect(publicTask(read())).toMatchObject({ nextAt: retryAt });
+  expect(publicTask(read()).history[0].text).toBe(
+    "Check failed. It will try again.",
+  );
+  expect(store.claim("t", "owner", 0, retryAt - 1)).toBeNull();
+  const second = store.claim("t", "owner", 0, retryAt)!;
+  store.settle("t", "owner", second.run!.id, ok, retryAt + 1);
+  expect(read().nextAt).toBe(start + day);
+  expect(read()).not.toHaveProperty("retryAt");
+  expect(read()).not.toHaveProperty("failing");
+});
+
+test("a check that must not repeat blocks until explicitly resumed, and editing can make it one-off", () => {
   const { store, read } = setup();
   const first = store.claim("t", "owner", 0, start)!;
   expect(() =>
