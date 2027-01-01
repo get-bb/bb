@@ -1,3 +1,5 @@
+export const SNIPPET_DIFF_HEADING = "bb snippet (relative lines)";
+
 export type FileChangeAction = "created" | "deleted" | "renamed" | "edited";
 
 export interface FileChangeDiffStats {

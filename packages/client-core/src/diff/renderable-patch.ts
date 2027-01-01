@@ -3,6 +3,7 @@ import {
   getFileChangeAction,
   getFileChangeDiffLines,
   isPlainFileContentDiff,
+  SNIPPET_DIFF_HEADING,
   type FileChangeAction,
 } from "@bb/text-utils";
 
@@ -65,9 +66,13 @@ export function getRenderablePatchText(
         trimmedPatch.includes("+++ ") &&
         trimmedPatch.includes("@@"))
     ) {
+      const firstHunk = patch.split("\n", 4)[3];
       return {
         patch,
-        disableLineNumbers: false,
+        disableLineNumbers:
+          patch.startsWith("diff --git ") &&
+          firstHunk?.startsWith("@@ -") === true &&
+          firstHunk.endsWith(` @@ ${SNIPPET_DIFF_HEADING}`),
       };
     }
     if (patch.includes("@@")) {
