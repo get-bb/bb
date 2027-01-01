@@ -2,7 +2,9 @@ import {
   defineDoc,
   defineTool,
   LiveDoc,
+  type SubmissionId,
   type ToolRegistration,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { foregroundScriptTask } from "./script-jobs.js";
@@ -33,6 +35,20 @@ const parameters = obj({
   }),
 });
 
+async function lastAsked(tx: Tx, inputs: readonly SubmissionId[]) {
+  for (const input of inputs.toReversed()) {
+    const submission = await tx.submission(input);
+    if (
+      submission?.entry === undefined ||
+      submission.requestId?.startsWith(NOTICE_REQUEST_PREFIX)
+    )
+      continue;
+    const kind = (await tx.entry(submission.entry))?.kind;
+    if (kind === "pi.user" || kind === STEER_ENTRY_KIND) return input;
+  }
+  return undefined;
+}
+
 export function progressTool(quietResponse?: string): AgentTool {
   return {
     tool: defineTool<typeof parameters>({
@@ -51,26 +67,18 @@ export function progressTool(quietResponse?: string): AgentTool {
         const result = await api.commit(async (tx) => {
           const id = api.conversationId;
           const live = await tx.doc(LiveDoc, id);
-          const input = live.run?.inputs.at(-1);
           const caller =
             api.caller === "model"
               ? api.taskId
               : await foregroundScriptTask(tx, api);
           if (
-            input === undefined ||
+            live.run === undefined ||
             caller === undefined ||
             !live.tools?.some((t) => t.taskId === caller && t.status !== "done")
           )
             return "Not posted. Only a foreground call can send an update. Return the result instead.";
-          const submission = await tx.submission(input);
-          const entry =
-            submission?.entry === undefined
-              ? undefined
-              : await tx.entry(submission.entry);
-          if (
-            submission?.requestId?.startsWith(NOTICE_REQUEST_PREFIX) ||
-            (entry?.kind !== "pi.user" && entry?.kind !== STEER_ENTRY_KIND)
-          )
+          const input = await lastAsked(tx, live.run.inputs);
+          if (input === undefined)
             return "Not posted. No progress updates for quiet work. Return only the result.";
           const state = await tx.doc(updates, id);
           if (state.input !== input) {
