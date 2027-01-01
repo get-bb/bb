@@ -202,6 +202,37 @@ export function compactTimeline({
   };
 }
 
+function describedScript(row: TimelineRow) {
+  if (
+    row.kind !== "work" ||
+    (row.workKind !== "tool" && row.workKind !== "delegation") ||
+    row.toolName !== "codemode" ||
+    typeof row.toolArgs?.description !== "string" ||
+    !row.toolArgs.description.trim()
+  )
+    return null;
+  return row.presentation?.label.pending ?? null;
+}
+
+export function currentAction(rows: readonly TimelineRow[]): string | null {
+  let latest: string | null = null;
+  const queue = [...rows];
+  for (let row = queue.pop(); row; row = queue.pop()) {
+    if (row.kind === "conversation") {
+      if (row.role === "user") break;
+      continue;
+    }
+    if (row.kind === "turn") {
+      queue.push(...(row.children ?? []));
+      continue;
+    }
+    const action = describedScript(row);
+    if (action !== null && row.status === "pending") return action;
+    latest ??= action;
+  }
+  return latest;
+}
+
 function currentActivity(row: ThreadTimelineViewRow | undefined): string {
   if (!row || row.kind === "conversation" || row.status !== "pending")
     return "Working…";

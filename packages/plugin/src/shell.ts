@@ -15,6 +15,8 @@ type AgentPresentation = Omit<ProviderIcon, "providerKind"> & {
   timelineFooter?: import("react").ComponentType<{
     threadId: string;
     working: boolean;
+    /** What the agent says it is doing, such as "Reading the docs". Only with activity: "hidden". */
+    action: string | null;
   }>;
 };
 

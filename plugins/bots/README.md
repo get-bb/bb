@@ -59,7 +59,7 @@ Use `bb bots test-task` or `testTask` to run simulated checks yourself. The CLI 
 
 ## Chat and background work
 
-While the Bot works on your message, its character and “Thinking” appear below the conversation instead of tool and reasoning rows. Scheduled checks do not show this. Failed tool calls, background jobs and child threads at work are hidden too, so the Bot says when something is still running. Ask it to check on or stop a job. Requests for input, including a child thread’s, and failed turns remain visible. This changes the chat display, not execution or stored history.
+While the Bot works on your message, its character appears below the conversation with what it is doing, such as “Checking your calendar”, instead of tool and reasoning rows. The Bot writes that text itself. Until it does, it says “Thinking”. Scheduled checks do not show this. Failed tool calls, background jobs and child threads at work are hidden too, so the Bot says when something is still running. Ask it to check on or stop a job. Requests for input, including a child thread’s, and failed turns remain visible. This changes the chat display, not execution or stored history.
 
 Your messages are tinted with the theme’s `--timeline-accent`. Bot replies use its soft grey, `--surface-recessed-solid`, and join up when several arrive in a row. These parts come from the built-in [Agent Chat](../agent-chat/README.md) plugin, which Bots needs. Hover or focus a message to see its actions. On touchscreens, tap the three dots beside a reply. Its menu includes the timestamp. Requests for input and failed turns keep their native controls.
 
