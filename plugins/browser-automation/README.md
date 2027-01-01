@@ -95,6 +95,9 @@ Headless sessions need Chrome/Chromium on that host. The plugin checks
 PATH. The `runtime/chrome` entry can be a symlink to an installed executable.
 Plugin-owned local/headless Chrome always launches with `--no-sandbox`, disabling
 Chrome's sandbox so it can run on hosts that restrict unprivileged user namespaces.
+It also launches with `--enable-unsafe-swiftshader`, so WebGL falls back to software
+rendering when Chrome has no usable GPU backend. Chrome calls this unsafe because page
+content reaches SwiftShader.
 Desktop sessions attach to an existing browser and do not change its launch flags.
 
 ## CLI and agent workflow
@@ -297,7 +300,7 @@ binary path, its SHA-256, and timings.
 
 `smoke` takes an explicit binary and creates disposable directories and runs
 real Chrome, without starting a BB core or using an existing browser profile.
-It verifies named pages, navigation, clicking, JPEG bytes, a live preview that
+It verifies named pages, navigation, clicking, WebGL rendering, JPEG bytes, a live preview that
 follows a second named page while its script runs and switches to full-size
 frames on request, serialization,
 independent session cancellation, a synchronous infinite-loop timeout,

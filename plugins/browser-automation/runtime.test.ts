@@ -190,7 +190,7 @@ const writeScript = async (path: string, body: string) => {
 };
 
 describeOnPosix("runtime session", () => {
-  it("disables Chrome's macOS app-bundle clone, which a signal stop leaves behind", async () => {
+  it("lets WebGL fall back to software and disables Chrome's macOS app-bundle clone, which a signal stop leaves behind", async () => {
     const root = await mkdtemp(join(tmpdir(), "browser-runtime-test-"));
     dirs.push(root);
     const binary = join(root, "dev-browser");
@@ -217,8 +217,11 @@ setInterval(() => {}, 1000);`,
       signal: AbortSignal.timeout(10_000),
     });
     await session.close();
-    expect(JSON.parse(await readFile(argsFile, "utf8"))).toContain(
-      "--disable-features=MacAppCodeSignClone",
+    expect(JSON.parse(await readFile(argsFile, "utf8"))).toEqual(
+      expect.arrayContaining([
+        "--disable-features=MacAppCodeSignClone",
+        "--enable-unsafe-swiftshader",
+      ]),
     );
   });
 

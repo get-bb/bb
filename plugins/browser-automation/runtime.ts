@@ -256,6 +256,7 @@ export async function createRuntime(
           [
             "--headless=new",
             "--no-sandbox",
+            "--enable-unsafe-swiftshader",
             "--remote-debugging-port=0",
             "--remote-debugging-address=127.0.0.1",
             `--user-data-dir=${profile}`,

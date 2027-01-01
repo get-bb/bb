@@ -79,6 +79,21 @@ try {
   const result = await a.run(script, 15_000, args.signal);
   assert.equal(result.exitCode, 0, result.text);
   assert.match(result.text, /clicked/);
+  const webgl = await a.run(
+    `const p = await browser.getPage("main"); JSON.stringify(await p.evaluate(() => ["webgl", "webgl2"].map((type) => {
+      const gl = document.createElement("canvas").getContext(type);
+      if (!gl) return null;
+      gl.clearColor(1, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      const pixel = new Uint8Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return [...pixel];
+    })))`,
+    15_000,
+    args.signal,
+  );
+  assert.equal(webgl.exitCode, 0, webgl.text);
+  assert.match(webgl.text, /\[\[255,0,0,255\],\[255,0,0,255\]\]/);
   const screenshot = await a.run(
     'const p = await browser.getPage("main"); await p.shot({ type: "jpeg", maxEdge: 960, quality: 70 }); undefined',
     10_000,
@@ -278,6 +293,7 @@ try {
       passed: true,
       checks: [
         "headless navigation and click",
+        "headless WebGL and WebGL2 rendering",
         "readable temporary JPEG",
         "live preview follows the active page while scripts run",
         "live preview switches to full-size frames on request",
