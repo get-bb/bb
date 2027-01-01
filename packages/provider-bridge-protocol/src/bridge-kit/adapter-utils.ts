@@ -18,7 +18,8 @@ const shellEnvironmentVariableKeySchema = z
 
 type LineDiffOperation =
   | { type: "add"; line: string }
-  | { type: "remove"; line: string };
+  | { type: "remove"; line: string }
+  | { type: "gap" };
 
 const MAX_EXACT_LINE_DIFF_CELLS = 1_000_000;
 
@@ -120,6 +121,9 @@ function buildExactLineDiff(
   let newIndex = 0;
   while (oldIndex < oldLines.length && newIndex < newLines.length) {
     if (oldLines[oldIndex] === newLines[newIndex]) {
+      if (operations.at(-1)?.type !== "gap") {
+        operations.push({ type: "gap" });
+      }
       oldIndex += 1;
       newIndex += 1;
       continue;
@@ -167,9 +171,12 @@ function formatLineDiff(args: {
   headers: readonly string[];
   operations: readonly LineDiffOperation[];
 }): string {
-  const body = args.operations.map((operation) =>
-    operation.type === "add" ? `+${operation.line}` : `-${operation.line}`,
-  );
+  const body = args.operations.map((operation) => {
+    if (operation.type === "gap") return " …";
+    return operation.type === "add"
+      ? `+${operation.line}`
+      : `-${operation.line}`;
+  });
   return [...args.headers, ...body].join("\n") + "\n";
 }
 

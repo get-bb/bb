@@ -135,6 +135,19 @@ describe("adapter-utils", () => {
     expect(diff()).not.toContain("old 20");
   });
 
+  it("marks each gap between edits once without retaining unchanged text", () => {
+    const shared = "unchanged".repeat(10_000);
+    const diff = buildEditDiff(
+      "palette.ts",
+      ["start", "remove", shared, "same", "red", "", "east", "end"].join("\n"),
+      ["start", shared, "same", "blue", "", "west", "end"].join("\n"),
+    );
+    expect(diff).toBe(
+      "--- a/palette.ts\n+++ b/palette.ts\n-remove\n …\n-red\n+blue\n …\n-east\n+west\n",
+    );
+    expect(countChangedLines(diff)).toEqual({ added: 2, removed: 3 });
+  });
+
   it("buildEditDiff normalizes CRLF-only differences", () => {
     expect(
       buildEditDiff("src/app.ts", "alpha\r\nbeta\r\n", "alpha\nbeta\n"),

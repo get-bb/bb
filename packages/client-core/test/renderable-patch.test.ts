@@ -25,6 +25,40 @@ function renderedHunk(change: TimelineFileChange): string[] {
 }
 
 describe("renderable-patch", () => {
+  it("counts omitted spans on both sides without assigning snippet line numbers", () => {
+    const change: TimelineFileChange = {
+      path: "palette.ts",
+      kind: "update",
+      movePath: null,
+      diff: "--- a/palette.ts\n+++ b/palette.ts\n-remove\n …\n-red\n+blue\n …\n-east\n+west\n",
+      diffStats: { added: 2, removed: 3 },
+    };
+    expect(getRenderablePatchText(change)?.disableLineNumbers).toBe(true);
+    expect(renderedHunk(change)).toEqual([
+      "@@ -1,5 +1,4 @@",
+      "-remove",
+      " …",
+      "-red",
+      "+blue",
+      " …",
+      "-east",
+      "+west",
+    ]);
+  });
+
+  it("keeps a supplied patch and its line numbers", () => {
+    const patch = "--- a/a\n+++ b/a\n@@ -31,2 +31,1 @@\n-remove\n same\n";
+    expect(
+      getRenderablePatchText({
+        path: "a",
+        kind: "update",
+        movePath: null,
+        diff: patch,
+        diffStats: { added: 0, removed: 1 },
+      }),
+    ).toEqual({ patch, disableLineNumbers: false });
+  });
+
   it("renders every line of plain created-file content as an addition", () => {
     const change: TimelineFileChange = {
       path: "docs/plan.md",

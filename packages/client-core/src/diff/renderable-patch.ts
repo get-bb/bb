@@ -48,9 +48,13 @@ function toSyntheticUpdatePatch(change: TimelineFileChange): string | null {
   }
 
   const normalizedPath = normalizePatchPath(change.movePath ?? change.path);
-  const removedCount = bodyLines.filter((line) => line.startsWith("-")).length;
-  const addedCount = bodyLines.filter((line) => line.startsWith("+")).length;
-  return `diff --git a/${normalizedPath} b/${normalizedPath}\n--- a/${normalizedPath}\n+++ b/${normalizedPath}\n@@ -1,${Math.max(removedCount, 1)} +1,${Math.max(addedCount, 1)} @@\n${bodyLines.join("\n")}\n`;
+  const oldCount = bodyLines.filter(
+    (line) => line.startsWith("-") || line.startsWith(" "),
+  ).length;
+  const newCount = bodyLines.filter(
+    (line) => line.startsWith("+") || line.startsWith(" "),
+  ).length;
+  return `diff --git a/${normalizedPath} b/${normalizedPath}\n--- a/${normalizedPath}\n+++ b/${normalizedPath}\n@@ -1,${Math.max(oldCount, 1)} +1,${Math.max(newCount, 1)} @@\n${bodyLines.join("\n")}\n`;
 }
 
 export function getRenderablePatchText(
