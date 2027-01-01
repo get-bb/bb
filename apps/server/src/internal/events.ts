@@ -1,4 +1,6 @@
 import { EventReceipts } from "./event-receipts.js";
+import { getRequestAccess } from "../request-access.js";
+import type { EventBatchUsage } from "../services/system/event-batch-usage.js";
 import { performance } from "node:perf_hooks";
 import { Buffer } from "node:buffer";
 import {
@@ -926,7 +928,11 @@ export async function ingestThreadEvents(
   return appendResult;
 }
 
-export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
+export function registerInternalEventRoutes(
+  app: Hono,
+  deps: AppDeps,
+  countEventBatch: (key: keyof EventBatchUsage) => void,
+): void {
   const receipts = new EventReceipts();
   const { post } = typedRoutes<HostDaemonInternalSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
@@ -1026,6 +1032,12 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
         return JSON.stringify(response);
       };
       const batchId = context.req.header(DAEMON_EVENT_BATCH_ID_HEADER);
+      const access = getRequestAccess(context);
+      if (access.kind === "machine" && access.via === "connect") {
+        countEventBatch(
+          batchId === undefined ? "http_batches" : "http_retries",
+        );
+      }
       const body =
         batchId === undefined
           ? await store()

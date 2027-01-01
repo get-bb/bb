@@ -134,6 +134,7 @@ import { closeViewers } from "./services/access/principal.js";
 import { createPeopleService } from "./services/access/people-service.js";
 import { trackCredentialSocket } from "./ws/credential-sockets.js";
 import { runEventLoopWork } from "./services/system/event-loop-work.js";
+import { createEventBatchCounter } from "./services/system/event-batch-usage.js";
 import { runWithTelemetryRequest } from "./services/system/telemetry.js";
 import {
   onClientSocketClose,
@@ -1095,7 +1096,12 @@ export function createApp(
   });
   registerInternalSkillRoutes(internalApi, deps);
   registerInternalPluginHostArtifactRoutes(internalApi, deps);
-  registerInternalEventRoutes(internalApi, deps);
+  const countEventBatch = createEventBatchCounter({
+    logger: deps.logger,
+    telemetry: deps.telemetry,
+    isEnabled: () => getExperiments(deps.db).connectWebSockets,
+  });
+  registerInternalEventRoutes(internalApi, deps, countEventBatch);
   registerInternalToolCallRoutes(internalApi, deps);
   registerInternalInteractiveRequestRoutes(internalApi, deps);
   app.route("/internal", internalApi);
@@ -1266,8 +1272,8 @@ export function createApp(
         pluginService,
         serverMove,
         context.req.header(DAEMON_EVENT_SOCKET_HEADER) === "v1" && auth
-          ? async (id, groups) =>
-              app.request("/internal/session/events", {
+          ? async (id, groups) => {
+              const response = await app.request("/internal/session/events", {
                 method: "POST",
                 headers: {
                   authorization: auth,
@@ -1278,7 +1284,10 @@ export function createApp(
                   sessionId: target.sessionId,
                   eventGroups: JSON.parse(groups),
                 }),
-              })
+              });
+              countEventBatch(response.ok ? "socket_batches" : "socket_failed");
+              return response;
+            }
           : undefined,
       );
       return {

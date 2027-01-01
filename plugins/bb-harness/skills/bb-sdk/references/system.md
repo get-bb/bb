@@ -255,6 +255,29 @@ Returns: `{ installedPath: string | null; onPath: boolean; shadowedBy: { path: s
     view: "inline" | "web";
   };
 } | {
+  name: "connect_socket_usage";
+  properties: {
+    handshakes?: number;
+    handshakes_refused?: number;
+    http_errors?: number;
+    http_fallbacks?: number;
+    http_slower?: number;
+    http_under_1000ms?: number;
+    http_under_100ms?: number;
+    http_under_250ms?: number;
+    http_under_3000ms?: number;
+    http_under_500ms?: number;
+    socket_errors?: number;
+    socket_lost?: number;
+    socket_slower?: number;
+    socket_timed_out?: number;
+    socket_under_1000ms?: number;
+    socket_under_100ms?: number;
+    socket_under_250ms?: number;
+    socket_under_3000ms?: number;
+    socket_under_500ms?: number;
+  };
+} | {
   name: "plugin_creation_started";
   properties: { [key: string]: unknown };
 }

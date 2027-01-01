@@ -30,6 +30,8 @@ export interface PostHogBackendOptions {
 export const CLICKHOUSE_ONLY_EVENTS: ReadonlySet<string> = new Set([
   "thread_created",
   "user_message_sent",
+  "connect_socket_usage",
+  "connect_event_socket_usage",
 ]);
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });

@@ -14,6 +14,7 @@ import {
   isMachineRequest,
   type RequestAccessReader,
 } from "../request-access.js";
+import { resolveRequestAppSurface } from "../request-context.js";
 import { serverAccessOverview } from "../services/machines/server-access.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
 import { turnSignInOffWithItsExperiments } from "./access.js";
@@ -379,6 +380,15 @@ export function registerSystemRoutes(
         deps,
         payload.properties.resource_id,
         payload.properties.recommendation_id,
+      );
+    }
+    if (payload.name === "connect_socket_usage") {
+      deps.logger.info(
+        {
+          appSurface: resolveRequestAppSurface(context),
+          ...payload.properties,
+        },
+        "Connect plugin socket usage",
       );
     }
     deps.telemetry.capture(withReportedProviderId(payload));

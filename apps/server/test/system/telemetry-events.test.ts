@@ -417,6 +417,34 @@ describe("client telemetry events", () => {
     });
   });
 
+  it("logs and forwards Connect socket totals, and takes nothing but known counts", async () => {
+    await withTestHarness(async (harness) => {
+      const capture = vi.fn<TelemetryService["capture"]>();
+      harness.deps.telemetry = { ...harness.deps.telemetry, capture };
+      const info = vi.spyOn(harness.deps.logger, "info");
+      const event = {
+        name: "connect_socket_usage",
+        properties: { handshakes: 2, socket_under_100ms: 40, socket_lost: 1 },
+      };
+      expect((await post(harness, event)).status).toBe(200);
+      expect(capture).toHaveBeenCalledExactlyOnceWith(event);
+      expect(info).toHaveBeenCalledWith(
+        expect.objectContaining(event.properties),
+        "Connect plugin socket usage",
+      );
+      for (const properties of [
+        { plugin_id: 1 },
+        { handshakes: "2" },
+        { handshakes: -1 },
+      ]) {
+        expect((await post(harness, { ...event, properties })).status).toBe(
+          400,
+        );
+      }
+      expect(capture).toHaveBeenCalledOnce();
+    });
+  });
+
   it("rejects release notes events with free-text versions or extra properties", async () => {
     await withTestHarness(async (harness) => {
       const capture = vi.fn<TelemetryService["capture"]>();

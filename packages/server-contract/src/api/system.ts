@@ -1,5 +1,6 @@
 import { rejectMultipleWorkspaceSelectors } from "./shared.js";
 import { z } from "zod";
+import { socketRpcUsageSchema } from "../socket-rpc.js";
 import { operationResponseSchema } from "./operation.js";
 import {
   aiServiceSelectionSchema,
@@ -479,6 +480,12 @@ export const recordTelemetryEventRequestSchema = z.discriminatedUnion("name", [
           view: z.enum(["inline", "web"]),
         })
         .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      name: z.literal("connect_socket_usage"),
+      properties: socketRpcUsageSchema,
     })
     .strict(),
   z
