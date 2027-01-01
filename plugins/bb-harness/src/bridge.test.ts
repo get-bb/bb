@@ -20,6 +20,7 @@ import {
   type EchoSeam,
   type ServerHarness,
 } from "./harness.js";
+import { progressTool } from "./agent-progress.js";
 import { createStopLedger, type StopLedger } from "./machine-tools.js";
 import { waitTool } from "./tools.js";
 import { DEFAULT_TOOL_PRESENTER } from "./translate.js";
@@ -57,7 +58,9 @@ function startServer(directory: string, quietResponse?: string): Server {
   const echo = createEchoModels();
   const harness = createServerHarness({
     directory,
-    extensions: [{ name: "bb.tools", tools: [waitTool.tool] }],
+    extensions: [
+      { name: "bb.tools", tools: [waitTool.tool, progressTool().tool] },
+    ],
     compaction: { keepRecentTokens: 1 },
     resolveModels: () => echo.models,
     onReport: reportProblem(log),
@@ -219,6 +222,35 @@ describe("one pi-durable harness for the whole server", () => {
     await say(second, thread, "clear");
     await until("human", () => boundaries(second, thread).length === 3);
     expect(text(second, thread)).toBe("echo: alertecho: clear");
+  });
+
+  it("lets a person's turn post updates after a job notice joins it, and keeps quiet turns quiet", async () => {
+    seam().echo = {
+      answer: ({ messages }) => {
+        const said = JSON.stringify(messages);
+        if (!said.includes("job ended"))
+          return { toolCall: { name: "wait", arguments: { seconds: 1 } } };
+        if (!said.includes("Found it"))
+          return {
+            toolCall: { name: "send_update", arguments: { text: "Found it" } },
+          };
+        return { text: "done" };
+      },
+    };
+    const server = boot("NO_UPDATE");
+    const results = async (threadId: string, hidden: boolean) => {
+      await startThread(server, threadId);
+      await say(server, threadId, "look", hidden);
+      await until("the wait", () => toolRunning(server, threadId));
+      await server.bridge.notice(threadId, threadId + ":ended", "job ended");
+      await until("the end", () => boundaries(server, threadId).length === 1);
+      const conversation = await server.harness.conversationOf(threadId);
+      const { messages } = (await conversation!.context(PI_CONTEXT))!;
+      expect(JSON.stringify(messages)).toContain("job ended");
+      return JSON.stringify(messages);
+    };
+    expect(await results("thr_person", false)).toContain("Update delivered");
+    expect(await results("thr_quiet", true)).toContain("Not posted");
   });
 
   it("keeps every thread as a conversation in one file, and finds it again after a restart", async () => {
