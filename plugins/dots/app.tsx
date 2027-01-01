@@ -25,6 +25,7 @@ import { createPhone, Phone, Glyph } from "./src/phone";
 import { Avatar, Shimmer, FallbackAvatar } from "./src/character";
 import { clearStills } from "./src/thumbnails";
 import { ArticlePanel, articleTab } from "./src/article-panel";
+import { AgentChat } from "bb-plugin-bb--agent-chat/contract";
 import { ChatMessage, Media } from "./src/chat";
 import "./src/dots.css";
 
@@ -484,7 +485,9 @@ function Recent({ threadId }: { threadId: string }) {
                 ) : (
                   <p>{m.text}</p>
                 )}
-                <Reactions values={m.reactions} />
+                {m.reactions.length > 0 && (
+                  <AgentChat.Reactions values={m.reactions} />
+                )}
               </div>
             ))
           : result.status === "error"
@@ -496,25 +499,14 @@ function Recent({ threadId }: { threadId: string }) {
     </Ui.InfoSection>
   );
 }
-export function Reactions({ values }: { values?: string[] }) {
-  if (!values?.length) return null;
-  return (
-    <span
-      className="dots-reactions"
-      role="img"
-      aria-label={"Reactions: " + values.join(" ")}
-    >
-      {values.join(" ")}
-    </span>
-  );
-}
-function ReactionRow({
+export function ReactionRow({
   message,
 }: {
   message: MessageMetadataProps["message"];
 }) {
   const { data } = useObserve(useService(Dots).reactions(message.threadId));
-  return <Reactions values={data?.[message.messageSeq]} />;
+  const values = data?.[message.messageSeq];
+  return values?.length ? <AgentChat.Reactions values={values} /> : null;
 }
 function ActiveThread({
   threadId,
@@ -534,21 +526,6 @@ function ReactionMetadata({ message }: MessageMetadataProps) {
       <ReactionRow message={message} />
     </ActiveThread>
   ) : null;
-}
-export function TypingBubble() {
-  return (
-    <div
-      className="dots-chat"
-      role="status"
-      aria-label="Waiting for a Dot reply"
-    >
-      <div className="dots-chat-bubble dots-typing" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
-    </div>
-  );
 }
 type FooterProps = { threadId: string; working: boolean };
 function Waiting({ threadId, working }: FooterProps) {
@@ -574,7 +551,9 @@ function Waiting({ threadId, working }: FooterProps) {
       document.removeEventListener("visibilitychange", renew);
     };
   }, [service, threadId]);
-  return working || data ? <TypingBubble /> : null;
+  return working || data ? (
+    <AgentChat.Working portrait={<Face threadId={threadId} />} />
+  ) : null;
 }
 function Indicator({ threadId, working }: FooterProps) {
   return useEnabled() ? (
@@ -585,6 +564,7 @@ function Indicator({ threadId, working }: FooterProps) {
 }
 export default definePlugin({
   inject: [
+    AgentChat,
     Device,
     Dots,
     Navigate,

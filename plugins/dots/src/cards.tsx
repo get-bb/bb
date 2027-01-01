@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Attachments, Post } from "../contract";
+import type { Post } from "../contract";
 import "./cards.css";
 
 function Picture({ src }: { src: string }) {
@@ -88,57 +88,5 @@ export function PostCard({
         </li>
       ))}
     </ul>
-  );
-}
-
-export function OptionPicker({
-  picker,
-  onPick,
-}: {
-  picker: NonNullable<Attachments["picker"]>;
-  onPick?: (selection: number) => Promise<boolean>;
-}) {
-  const [sent, setSent] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const selected = picker.selected ?? sent;
-  async function pick(index: number) {
-    if (!onPick || sending || selected !== null) return;
-    setFailed(false);
-    setSending(true);
-    try {
-      if (await onPick(index)) setSent(index);
-      else setFailed(true);
-    } catch {
-      setFailed(true);
-    } finally {
-      setSending(false);
-    }
-  }
-  return (
-    <div
-      className="dots-picker"
-      role="group"
-      aria-label="Reply options"
-      aria-busy={sending}
-    >
-      {picker.options.map((option, i) => (
-        <button
-          type="button"
-          key={i}
-          aria-pressed={selected === i}
-          disabled={!onPick || sending || selected !== null}
-          onClick={() => void pick(i)}
-        >
-          {option}
-          {selected === i && <span aria-hidden="true">✓</span>}
-        </button>
-      ))}
-      {failed && (
-        <small role="alert">
-          Couldn’t send this choice. Check the thread and your access.
-        </small>
-      )}
-    </div>
   );
 }

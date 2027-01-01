@@ -1,9 +1,9 @@
-import { useState } from "react";
 import { Ui, Workspace } from "@get-bb/plugin";
-import type { AgentMessageProps, AgentMessageSummary } from "@get-bb/plugin/ui";
+import type { AgentMessageProps } from "@get-bb/plugin/ui";
 import { useObserve, useService } from "@get-bb/plugin/app";
+import { AgentChat } from "bb-plugin-bb--agent-chat/contract";
 import { Dots, type CallSummary, type Attachments } from "../contract";
-import { OptionPicker, PostCard } from "./cards";
+import { PostCard } from "./cards";
 import { articleTab } from "./article-panel";
 import { Glyph } from "./phone";
 import "./chat.css";
@@ -28,181 +28,122 @@ export function CallBubble({ detail }: { detail: CallSummary }) {
   );
 }
 
-function FileLink({
-  src,
-  file,
+function Extras({
+  threadId,
+  media: { files, messageId, picker },
+  canPick = false,
 }: {
-  src: string;
-  file: Attachments["files"][number];
+  threadId: string;
+  media: Attachments;
+  canPick?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
-  if (file.preview && !failed)
-    return (
-      <a href={src} target="_blank" rel="noreferrer">
-        <img
-          loading="lazy"
-          alt={file.name}
-          src={src}
-          onError={() => setFailed(true)}
-        />
-      </a>
-    );
+  const dots = useService(Dots);
+  async function pick(selection: number) {
+    const sent = await dots
+      .choose(threadId, { messageId, selection })
+      .catch(() => false);
+    if (!sent)
+      throw new Error(
+        "Couldn’t send this choice. Check the thread and your access.",
+      );
+  }
   return (
-    <a href={src} download={file.name}>
-      Download {file.name}
-    </a>
+    <>
+      <AgentChat.Files
+        files={files.map((file) => ({
+          ...file,
+          src:
+            "/api/v1/plugins/bb--dots/http/attachment?" +
+            new URLSearchParams({
+              thread: threadId,
+              message: messageId,
+              file: file.id,
+            }),
+        }))}
+      />
+      {picker && (
+        <AgentChat.Options
+          key={messageId}
+          options={picker.options.map((label) => ({ label }))}
+          selected={picker.selected}
+          onPick={canPick ? pick : undefined}
+        />
+      )}
+    </>
   );
+}
+
+function Posts({ media }: { media: Attachments }) {
+  const panel = Workspace.usePanel();
+  return media.posts?.map((post, i) => (
+    <PostCard
+      key={i}
+      post={post}
+      onOpen={(title) =>
+        panel.openTab({
+          tab: articleTab,
+          title,
+          params: { messageId: media.messageId, index: i },
+        })
+      }
+    />
+  ));
 }
 
 export function Media({
   threadId,
   media,
   children,
-  assistant = false,
 }: {
   threadId: string;
   media: Attachments;
   children?: React.ReactNode;
-  assistant?: boolean;
 }) {
-  const dots = useService(Dots);
-  const panel = Workspace.usePanel();
-  const body = (
-    <>
-      {children}
-      {media.files.length > 0 && <FileList threadId={threadId} media={media} />}
-      {media.picker && (
-        <OptionPicker
-          key={media.messageId}
-          picker={media.picker}
-          onPick={
-            assistant
-              ? (selection) =>
-                  dots.choose(threadId, {
-                    messageId: media.messageId,
-                    selection,
-                  })
-              : undefined
-          }
-        />
-      )}
-    </>
-  );
   return (
     <div className="dots-rich">
-      {assistant
-        ? (media.caption || media.files.length > 0 || media.picker) && (
-            <div className="dots-chat-bubble">{body}</div>
-          )
-        : body}
-      {media.posts?.map((post, i) => (
-        <PostCard
-          key={i}
-          post={post}
-          onOpen={(title) =>
-            panel.openTab({
-              tab: articleTab,
-              title,
-              params: { messageId: media.messageId, index: i },
-            })
-          }
-        />
-      ))}
+      {children}
+      <Extras threadId={threadId} media={media} />
+      <Posts media={media} />
     </div>
-  );
-}
-
-function FileList({
-  threadId,
-  media,
-}: {
-  threadId: string;
-  media: Attachments;
-}) {
-  return (
-    <div className="dots-files">
-      {media.files.map((file, i) => {
-        const query = new URLSearchParams({
-          thread: threadId,
-          message: media.messageId,
-          file: file.id,
-        });
-        const src = "/api/v1/plugins/bb--dots/http/attachment?" + query;
-        return <FileLink key={src + ":" + i} file={file} src={src} />;
-      })}
-    </div>
-  );
-}
-
-function UserMessage({
-  threadId,
-  messageSeq,
-  Original,
-  media,
-}: Pick<AgentMessageProps, "threadId" | "messageSeq" | "Original"> & {
-  media?: Attachments;
-}) {
-  const { data, status } = useObserve(useService(Dots).callHistory(threadId));
-  const detail = status !== "error" && data?.[messageSeq];
-  return detail || media ? (
-    <Original>
-      {detail && <CallBubble detail={detail} />}
-      {media && (
-        <Media threadId={threadId} media={media}>
-          {!detail && media.caption}
-        </Media>
-      )}
-    </Original>
-  ) : (
-    <Original />
-  );
-}
-
-function together(
-  message: AgentMessageSummary,
-  neighbor: AgentMessageSummary | null,
-) {
-  return (
-    neighbor?.role === "assistant" &&
-    Math.abs(message.createdAt - neighbor.createdAt) < 30 * 60 * 1000 &&
-    new Date(message.createdAt).toDateString() ===
-      new Date(neighbor.createdAt).toDateString()
   );
 }
 
 export function ChatMessage({
-  Original,
   threadId,
   messageSeq,
-  message,
-  nextMessage,
   content,
-  actions,
+  ...message
 }: AgentMessageProps) {
-  const { data, status } = useObserve(useService(Dots).attachments(threadId));
-  const media = status === "error" ? undefined : data?.[messageSeq];
-  if (message.role === "user")
-    return (
-      <UserMessage
-        threadId={threadId}
-        messageSeq={messageSeq}
-        Original={Original}
-        media={media}
-      />
-    );
+  const dots = useService(Dots);
+  const attachments = useObserve(dots.attachments(threadId));
+  const history = useObserve(dots.callHistory(threadId));
+  const mine = message.message.role === "user";
+  const media =
+    attachments.status === "error" ? undefined : attachments.data?.[messageSeq];
+  const call =
+    mine && history.status !== "error" ? history.data?.[messageSeq] : undefined;
+  const caption = call ? "" : media?.caption;
+  const rich =
+    call || caption || media?.files.length || media?.picker ? (
+      <div className="grid grid-cols-1 gap-2">
+        {call && <CallBubble detail={call} />}
+        {caption &&
+          (mine ? <div>{caption}</div> : <Ui.Markdown content={caption} />)}
+        {media && <Extras threadId={threadId} media={media} canPick={!mine} />}
+      </div>
+    ) : null;
   return (
-    <div
-      className="dots-chat"
-      data-continues={together(message, nextMessage) || undefined}
+    <AgentChat.Message
+      {...message}
+      below={
+        media?.posts?.length ? (
+          <div className="dots-rich">
+            <Posts media={media} />
+          </div>
+        ) : null
+      }
     >
-      {media ? (
-        <Media assistant threadId={threadId} media={media}>
-          {media.caption && <Ui.Markdown content={media.caption} />}
-        </Media>
-      ) : (
-        <div className="dots-chat-bubble">{content}</div>
-      )}
-      <div className="dots-chat-actions">{actions}</div>
-    </div>
+      {media || call ? rich : content}
+    </AgentChat.Message>
   );
 }

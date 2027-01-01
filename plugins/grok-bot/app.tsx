@@ -19,6 +19,7 @@ import {
 } from "@get-bb/plugin/ui";
 import { GrokBot } from "./contract";
 import { Avatar, LiveAvatar } from "./src/character";
+import { AgentChat } from "bb-plugin-bb--agent-chat/contract";
 import { ChatMessage } from "./src/chat";
 import "./src/grok-bot.css";
 
@@ -359,15 +360,7 @@ function ActiveThread({
 function ReactionRow({ message }: MessageMetadataProps) {
   const { data } = useObserve(useService(GrokBot).reactions(message.threadId));
   const values = data?.[message.messageSeq];
-  return values?.length ? (
-    <span
-      className="grok-bot-reactions"
-      role="img"
-      aria-label={"Reactions: " + values.join(" ")}
-    >
-      {values.join(" ")}
-    </span>
-  ) : null;
+  return values?.length ? <AgentChat.Reactions values={values} /> : null;
 }
 function Reactions({ message }: MessageMetadataProps) {
   return (
@@ -396,14 +389,14 @@ export function Activity({
     );
   if (latest?.approval?.status === "pending") return null;
   return working || data ? (
-    <div className="grok-bot-doing" role="status">
-      <span>
-        <Avatar bot={profile.data} mood="working" />
-      </span>
-      <span className="grok-bot-shimmer text-sm">
-        {data?.kind === "working" ? data.label : "Thinking"}
-      </span>
-    </div>
+    <AgentChat.Working
+      portrait={
+        <span className="grok-bot-doing">
+          <Avatar bot={profile.data} mood="working" />
+        </span>
+      }
+      label={data?.kind === "working" ? data.label : undefined}
+    />
   ) : null;
 }
 function Footer(props: { threadId: string; working: boolean }) {
@@ -462,7 +455,16 @@ function Info({ threadId }: { threadId: string }) {
   );
 }
 export default definePlugin({
-  inject: [GrokBot, Navigate, System, Threads, Shell, ThreadsView, Ui],
+  inject: [
+    AgentChat,
+    GrokBot,
+    Navigate,
+    System,
+    Threads,
+    Shell,
+    ThreadsView,
+    Ui,
+  ],
   apply(ctx) {
     ctx.shell.settingsSection.add({
       id: "account",

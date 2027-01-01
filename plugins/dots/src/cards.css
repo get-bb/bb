@@ -117,35 +117,6 @@ a.dots-article:hover {
 .dots-article small {
   color: #c2c2c6;
 }
-.dots-picker {
-  display: grid;
-  gap: 4px;
-  margin-top: 10px;
-  min-width: min(16rem, 100%);
-}
-.dots-picker button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: start;
-  gap: 12px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: var(--background);
-  color: var(--foreground);
-}
-.dots-picker button:enabled {
-  cursor: pointer;
-}
-.dots-picker button:enabled:hover {
-  box-shadow: inset 0 0 0 1px var(--timeline-accent);
-}
-.dots-picker button:disabled:not([aria-pressed="true"]) {
-  opacity: 0.56;
-}
-.dots-picker button[aria-pressed="true"] {
-  font-weight: 500;
-}
 .dots-recent > div {
   min-width: 0;
 }
