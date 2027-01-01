@@ -561,10 +561,16 @@ export function ThreadDetailPromptArea({
     enabled: true,
   });
   const queuedMessages = queuedMessagesQuery.data ?? EMPTY_QUEUED_MESSAGES;
-  const drawerQueuedMessages = useMemo(
-    () => visibleQueuedMessages(queuedMessages),
-    [queuedMessages],
-  );
+  const provider = useThreadProvider();
+  const hidesActivity =
+    useAgentPresentation(provider.providerId, provider.pluginId)?.activity ===
+    "hidden";
+  const drawerQueuedMessages = useMemo(() => {
+    const visible = visibleQueuedMessages(queuedMessages);
+    return hidesActivity
+      ? visible.filter((message) => message.initiator !== "agent")
+      : visible;
+  }, [hidesActivity, queuedMessages]);
   const queuedMessagesPending =
     queuedMessagesQuery.data === undefined && queuedMessageCount > 0;
   const queuedMessagesRef =
@@ -2282,10 +2288,6 @@ export function ThreadDetailPromptArea({
   ]);
   const contextBannerKey = `thread-prompt-context-banner:${thread.id}`;
   const childThreadsBannerKey = `thread-child-threads-banner:${thread.id}`;
-  const provider = useThreadProvider();
-  const hidesActivity =
-    useAgentPresentation(provider.providerId, provider.pluginId)?.activity ===
-    "hidden";
   const visibleChildThreads = useMemo(
     () =>
       hidesActivity && childThreadsSection

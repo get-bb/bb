@@ -2019,6 +2019,41 @@ describe("ThreadDetailPromptArea", () => {
     });
   });
 
+  it("keeps other agents' queued messages out of a chat that hides its activity", () => {
+    mocks.queuedMessages = [
+      makeQueuedMessage({ id: "qmsg_agent", initiator: "agent" }),
+      makeQueuedMessage({ id: "qmsg_person" }),
+    ];
+    const view = (providerId: string) => (
+      <MemoryRouter>
+        <ThreadProviderContext.Provider
+          value={{ providerId, pluginId: "quiet-owner" }}
+        >
+          {buildPromptAreaElement()}
+        </ThreadProviderContext.Provider>
+      </MemoryRouter>
+    );
+    setPluginSlotRegistrations(
+      "quiet-owner",
+      makePluginRegistrationSet({
+        providerIcons: [
+          {
+            providerKind: "agent",
+            providerId: "quiet",
+            icon: () => null,
+            activity: "hidden",
+          },
+        ],
+      }),
+    );
+    const { rerender } = render(view("other"));
+    const sends = () =>
+      screen.getAllByRole("button", { name: /^(Send|Steer) queued message/ });
+    expect(sends()).toHaveLength(2);
+    rerender(view("quiet"));
+    expect(sends()).toHaveLength(1);
+  });
+
   it("shows only child threads that need input when the agent hides its activity", () => {
     const child = (
       id: string,
