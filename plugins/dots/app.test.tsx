@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { Shell, ThreadsView } from "@get-bb/plugin";
+import type { MessageMetadataProps } from "@get-bb/plugin/ui";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { fakeService } from "@get-bb/plugin/testing";
 import { Dots } from "./contract";
@@ -16,13 +17,15 @@ import { completeFrame } from "./src/thumbnails";
 import { portraitSize } from "./src/orbit";
 import * as renderer from "./src/renderer";
 import { Avatar, Character } from "./src/character";
-import { BbAccess, Reactions, TypingBubble } from "./app";
+import { AgentChat } from "bb-plugin-bb--agent-chat/contract";
+import { parts } from "../agent-chat/src/parts";
+import { BbAccess, ReactionRow } from "./app";
 import { createPhone, Phone } from "./src/phone";
 import type { VoiceRequest, BbConnection } from "./contract";
 import type { SignalCall } from "./src/voice";
 import { ArticlePanel, articleTab } from "./src/article-panel";
 import { readArticle } from "./src/article";
-import { PostCard, OptionPicker } from "./src/cards";
+import { PostCard } from "./src/cards";
 import { ChatMessage, CallBubble, Media } from "./src/chat";
 
 afterEach(() => {
@@ -53,43 +56,9 @@ it("registers the Dots presentation, settings and both activity surfaces", async
     { id: "activity" },
   ]);
 });
-it("groups neighboring replies without dropping the native actions", async () => {
-  const appContext = await loadPluginApp(() => import("./app"), {
-    pluginId: "bb--dots",
-  });
-  const time = new Date(2026, 4, 1, 9).getTime();
-  const bubble = (next: number) => (
-    <ChatMessage
-      messageSeq={1}
-      Original={() => null}
-      threadId="test"
-      previousMessage={null}
-      message={{ id: "m", role: "assistant", createdAt: time }}
-      nextMessage={{ id: "n", role: "assistant", createdAt: next }}
-      content="Hello"
-      actions={<button>Copy</button>}
-    />
-  );
-  const options = {
-    appContext,
-    services: [fakeService(Dots, { attachments: () => ({}) })],
-  };
-  const show = (next: number) =>
-    renderSlot({ component: () => bubble(next) }, {}, options);
-  show(time + 1000);
-  expect(
-    screen.getByText("Hello").parentElement?.hasAttribute("data-continues"),
-  ).toBe(true);
-  expect(screen.getByRole("button").textContent).toBe("Copy");
-  cleanup();
-  show(time + 3600000);
-  expect(
-    screen.getByText("Hello").parentElement?.hasAttribute("data-continues"),
-  ).toBe(false);
-});
-
 it("replaces old attachment markers with inline images and file downloads on either side", async () => {
   const services = [
+    fakeService(AgentChat, parts),
     fakeService(Dots, {
       attachments: () => ({
         10: {
@@ -137,7 +106,7 @@ it("replaces old attachment markers with inline images and file downloads on eit
   expect(image.getAttribute("src")).toBe(
     "/api/v1/plugins/bb--dots/http/attachment?thread=thread&message=brew&file=png",
   );
-  expect(image.closest(".dots-chat-bubble")?.textContent).toContain(
+  expect(image.closest(".agent-chat-bubble")?.textContent).toContain(
     "Morning brew",
   );
   expect(screen.queryByText(/\[Attachment\]/)).toBeNull();
@@ -147,7 +116,7 @@ it("replaces old attachment markers with inline images and file downloads on eit
       .getAttribute("download"),
   ).toBe("recipe.pdf");
   expect(screen.getByRole("img", { name: "photo.jpg" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(2);
   fireEvent.error(image);
   expect(screen.getByRole("link", { name: "Download brew.png" })).toBeTruthy();
 });
@@ -204,7 +173,10 @@ it("opens the matching post beside its thread with local checklist and slider st
   const options = {
     appContext,
     panel: { openTab },
-    services: [fakeService(Dots, { attachments: () => ({ 5: media }) })],
+    services: [
+      fakeService(AgentChat, parts),
+      fakeService(Dots, { attachments: () => ({ 5: media }) }),
+    ],
   };
   expect(addedTo(appContext, Shell, "tab")).toMatchObject([
     { ...articleTab, component: ArticlePanel },
@@ -233,6 +205,90 @@ it("opens the matching post beside its thread with local checklist and slider st
   fireEvent.click(screen.getByRole("button", { name: "Reset" }));
   expect(screen.getByText("$3.00")).toBeTruthy();
   expect(screen.getByText("More details")).toBeTruthy();
+});
+
+it("draws no reactions component for a message without any, so bb adds no gap", async () => {
+  const Reactions = vi.fn(parts.Reactions);
+  const options = {
+    appContext: await loadPluginApp(() => import("./app"), {
+      pluginId: "bb--dots",
+    }),
+    services: [
+      fakeService(AgentChat, { ...parts, Reactions }),
+      fakeService(Dots, {
+        reactions: (): Record<string, string[]> => ({ 1: [], 2: ["😎"] }),
+      }),
+    ],
+  };
+  const message = (messageSeq: number) =>
+    ({ threadId: "t", messageSeq }) as MessageMetadataProps["message"];
+  renderSlot(
+    {
+      component: () => (
+        <>
+          <ReactionRow message={message(1)} />
+          <ReactionRow message={message(2)} />
+        </>
+      ),
+    },
+    {},
+    options,
+  );
+  expect(
+    await screen.findByRole("img", { name: "Reactions: 😎" }),
+  ).toBeTruthy();
+  for (const [{ values }] of Reactions.mock.calls)
+    expect(values).toEqual(["😎"]);
+});
+
+it("lets you answer a Dot's question and explains when the choice isn't sent", async () => {
+  const choose = vi.fn(async () => false);
+  const picker = { options: ["Hot", "Cold"], selected: null };
+  const appContext = await loadPluginApp(() => import("./app"), {
+    pluginId: "bb--dots",
+  });
+  const options = {
+    appContext,
+    services: [
+      fakeService(AgentChat, parts),
+      fakeService(Dots, {
+        attachments: () => ({
+          5: { messageId: "ask", caption: "", files: [], picker },
+        }),
+        callHistory: () => ({}),
+        choose,
+      }),
+    ],
+  };
+  const show = (role: "assistant" | "user") =>
+    renderSlot(
+      { component: ChatMessage },
+      {
+        messageSeq: 5,
+        Original: () => null,
+        threadId: "t",
+        message: { id: "m", role, createdAt: 1 },
+        previousMessage: null,
+        nextMessage: null,
+        content: "Hot or cold?",
+        actions: null,
+      },
+      options,
+    );
+  show("assistant");
+  fireEvent.click(await screen.findByRole("button", { name: "Cold" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /Check the thread and your access/,
+  );
+  expect(choose).toHaveBeenCalledWith(
+    "t",
+    { messageId: "ask", selection: 1 },
+    expect.anything(),
+  );
+  cleanup();
+  show("user");
+  const own = await screen.findByRole("button", { name: "Cold" });
+  expect(own.hasAttribute("disabled")).toBe(true);
 });
 
 it("shows the card labels even when a thumbnail fails and links the article preview", () => {
@@ -264,32 +320,6 @@ it("shows the card labels even when a thumbnail fails and links the article prev
   expect(screen.getByRole("link", { name: /Menu/ }).getAttribute("href")).toBe(
     "https://chatgpt.com/s/t_demo",
   );
-});
-
-it("only sends on a click and locks the choices once the Dot has a selection", async () => {
-  const pick = vi
-    .fn()
-    .mockRejectedValueOnce(new Error())
-    .mockResolvedValue(true);
-  const view = (selected: number | null) => (
-    <OptionPicker
-      picker={{ options: ["Hot", "Cold"], selected }}
-      onPick={pick}
-    />
-  );
-  const { rerender } = render(view(null));
-  expect(pick).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Hot" }));
-  expect(await screen.findByRole("alert")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Cold" }));
-  await screen.findByRole("button", { name: "Cold", pressed: true });
-  expect(pick).toHaveBeenLastCalledWith(1);
-  rerender(view(0));
-  expect(
-    screen.getByRole("button", { name: "Hot", pressed: true }),
-  ).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Cold" }));
-  expect(pick).toHaveBeenCalledTimes(2);
 });
 
 it("requires the experiment and selects a Dot from Settings", async () => {
@@ -340,23 +370,6 @@ it("rejects empty and partial readbacks between valid avatar frames", () => {
   expect(completeFrame(rgba.subarray(0, rgba.length - 4))).toBe(false);
   rgba.fill(0);
   expect(completeFrame(rgba)).toBe(false);
-});
-
-it("displays emoji reactions and an accessible typing pulse, and removes both cleanly", () => {
-  const view = render(
-    <>
-      <Reactions values={["😎"]} />
-      <TypingBubble />
-    </>,
-  );
-  expect(screen.getByRole("img").textContent).toBe("😎");
-  expect(
-    screen.getByRole("status").querySelector(".dots-chat-bubble"),
-  ).not.toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("");
-  expect(screen.getByRole("status").querySelectorAll("i")).toHaveLength(3);
-  view.rerender(<Reactions values={[]} />);
-  expect(view.container.childElementCount).toBe(0);
 });
 
 function fakeAudio() {
@@ -450,6 +463,7 @@ function fakeAudio() {
     stream,
   };
 }
+
 it("calls only on click, plays incoming audio, mutes and releases both ends", async () => {
   const f = fakeAudio();
   expect(f.capture).not.toHaveBeenCalled();
@@ -705,13 +719,14 @@ it("replaces the pending call status in the same bubble and omits missing durati
   expect(view.container.textContent).toBe("Call failed");
 });
 
-it("delegates user messages to bb and changes only the body of the matching call", async () => {
+it("shows a call's outcome in place of its message and leaves other messages alone", async () => {
   const app = await loadPluginApp(() => import("./app"), {
     pluginId: "bb--dots",
   });
   const [slot] = addedTo(app, Shell, "agentPresentation");
   const Message = slot.message!;
   const services = [
+    fakeService(AgentChat, parts),
     fakeService(Dots, {
       attachments: () => ({}),
       callHistory: () => ({
@@ -734,14 +749,9 @@ it("delegates user messages to bb and changes only the body of the matching call
             message={{ role: "user", id: String(seq), createdAt: 0 }}
             previousMessage={null}
             nextMessage={null}
-            content="Native text"
-            actions={null}
-            Original={({ children }) => (
-              <div>
-                {children ?? "Body " + seq}
-                <button>Menu</button>
-              </div>
-            )}
+            content={"Body " + seq}
+            actions={<button>Menu</button>}
+            Original={() => null}
           />
         ))}
       </>

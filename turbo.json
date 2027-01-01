@@ -1590,6 +1590,24 @@
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
+    "bb-plugin-bb--agent-chat#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
+    "bb-plugin-bb--agent-chat#test": {
+      "dependsOn": ["@get-bb/plugin#build", "@get-bb/plugin-sdk#build", "topo"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
+    },
     "bb-plugin-bb--grok-bot#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",

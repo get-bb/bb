@@ -144,11 +144,11 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
 - While the thread is open, bb subscribes to ChatGPT messaging notifications
   for typing progress and refreshes. This announces foreground presence; bb
   does not mark messages read or send typing events. Only events matching
-  watched rooms are used. A three-dot bubble replaces native working and tool
+  watched rooms are used. The Dot's character and “Thinking” replace native working and tool
   rows, including failed calls, during delivery and while waiting for a reply.
   Failed turns and requests for input remain visible. After a send, bb can
-  show the bubble for up to 90 seconds without a heartbeat. ChatGPT typing
-  signals take over from there. After a stop signal, the bubble stays up until the reply arrives
+  show this for up to 90 seconds without a heartbeat. ChatGPT typing
+  signals take over from there. After a stop signal, it stays up until the reply arrives
   or eight seconds pass.
 - No token streaming, attachment uploads, sending reactions, edits, threaded
   reply views, or guaranteed catch-up after remote deletions, a crash or API changes.
@@ -158,7 +158,8 @@ browsers without WebGL 2 use a neutral orbit icon. No renderer assets are bundle
   The client targets ChatGPT directly. It never follows HTTP redirects or
   reads Codex, browser or Harness session files. The settings panel offers
   interactive sign-in; no raw credentials are exposed to the UI.
-- Chat bubble component and styles adapted from get-bb/bb plugins/bots.
+- Chat bubbles, files, reply options, reactions and “Thinking” come from the
+  built-in [Agent Chat](../agent-chat/README.md) plugin, which Dots needs.
   See [the skill](skills/dots/SKILL.md) for commands and service members.
 
 ## Verify locally

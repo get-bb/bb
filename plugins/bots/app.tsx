@@ -10,6 +10,7 @@ import {
 } from "@get-bb/plugin";
 import { definePlugin, useObserve } from "@get-bb/plugin/app";
 import { THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/ui";
+import { AgentChat } from "bb-plugin-bb--agent-chat/contract";
 import {
   Bots,
   defaultCapabilities,
@@ -332,7 +333,16 @@ function ProfileSection({
 }
 
 export default definePlugin({
-  inject: [Bots, Providers, Threads, Shell, ThreadsView, Ui, Workspace],
+  inject: [
+    AgentChat,
+    Bots,
+    Providers,
+    Threads,
+    Shell,
+    ThreadsView,
+    Ui,
+    Workspace,
+  ],
   apply(ctx) {
     function useBotProvider() {
       const { data } = useObserve(ctx.providers.observe());

@@ -10,6 +10,8 @@ import { Shell, ThreadsView } from "@get-bb/plugin";
 import { fakeService } from "@get-bb/plugin/testing";
 import { addedTo, loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
+import { AgentChat } from "bb-plugin-bb--agent-chat/contract";
+import { parts } from "../agent-chat/src/parts";
 import { Account, Activity, BbAccess } from "./app";
 import {
   GrokBot,
@@ -18,7 +20,7 @@ import {
   type Link,
 } from "./contract";
 import { LiveAvatar } from "./src/character";
-import { ApprovalCard, ChatMessage, Options } from "./src/chat";
+import { ApprovalCard, ChatMessage } from "./src/chat";
 
 afterEach(cleanup);
 const load = () =>
@@ -120,6 +122,7 @@ it("shows a failed reply, what the bot is doing, and neither while it asks", asy
     mount(
       () => <Activity threadId="t" working={false} />,
       [
+        fakeService(AgentChat, parts),
         fakeService(GrokBot, {
           activity: () => activity,
           profile: () => bot,
@@ -170,33 +173,58 @@ it("lets only the owner answer an approval, once", async () => {
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-it("sends one choice and explains a refusal", async () => {
-  const picker = {
-    options: [
-      { label: "Tea", detail: "Hot" },
-      { label: "Coffee", detail: null },
-    ],
-    answer: null,
-    open: true,
+it("offers the choices of an open question and marks the one that was answered", async () => {
+  const choose = vi.fn(async () => true);
+  const show = async (answer: string | null, open: boolean) => {
+    cleanup();
+    const picker = {
+      options: [
+        { label: "Tea", detail: "Hot" },
+        { label: "Coffee", detail: null },
+      ],
+      answer,
+      open,
+    };
+    await mount(
+      () => (
+        <ChatMessage
+          messageSeq={4}
+          Original={() => null}
+          threadId="t"
+          message={{ id: "m", role: "assistant", createdAt: 1 }}
+          previousMessage={null}
+          nextMessage={null}
+          content="Tea or coffee?"
+          actions={null}
+        />
+      ),
+      [
+        fakeService(AgentChat, parts),
+        fakeService(GrokBot, {
+          attachments: (): Record<string, Attachments> => ({
+            4: { messageId: "ask", caption: "", files: [], picker },
+          }),
+          choose,
+        }),
+      ],
+    );
+    return screen.findByRole("button", { name: /Coffee/ });
   };
-  const onPick = vi
-    .fn()
-    .mockRejectedValueOnce(new Error("No longer available"))
-    .mockResolvedValue(true);
-  render(<Options picker={picker} onPick={onPick} />);
-  const coffee = screen.getByRole("button", { name: "Coffee" });
-  fireEvent.click(coffee);
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    "No longer available",
+  fireEvent.click(await show(null, true));
+  await waitFor(() =>
+    expect(choose).toHaveBeenCalledWith(
+      "t",
+      { messageId: "ask", selection: 1 },
+      expect.anything(),
+    ),
   );
-  fireEvent.click(coffee);
-  await waitFor(() => expect(coffee.getAttribute("aria-pressed")).toBe("true"));
-  fireEvent.click(screen.getByRole("button", { name: /Tea/ }));
-  expect(onPick).toHaveBeenCalledTimes(2);
-  cleanup();
-  render(<Options picker={{ ...picker, open: false }} onPick={onPick} />);
-  for (const button of screen.getAllByRole("button"))
-    expect(button.hasAttribute("disabled")).toBe(true);
+  expect((await show(null, false)).hasAttribute("disabled")).toBe(true);
+  expect((await show("Coffee", false)).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  expect(screen.queryByText(/Answered/)).toBeNull();
+  await show("Water", false);
+  expect(screen.getByText("Answered: Water")).toBeTruthy();
 });
 
 it("draws the bot, looks at the pointer and hops once per click", () => {

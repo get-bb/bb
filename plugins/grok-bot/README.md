@@ -61,6 +61,8 @@ your bb account. Sign in to your bb account first.
 
 Your messages are tinted with the theme's `--timeline-accent`. Replies use its soft
 grey, `--surface-recessed-solid`, and join up when several arrive in a row.
+These parts come from the built-in [Agent Chat](../agent-chat/README.md) plugin,
+which Grok Bot needs.
 
 ## Characters
 

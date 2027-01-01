@@ -1,0 +1,209 @@
+.agent-chat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: min(100%, calc(80% + 60px));
+  padding-bottom: 8px;
+}
+.agent-chat[data-continues] {
+  padding-bottom: 0;
+  margin-bottom: -5px;
+}
+.agent-chat-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.agent-chat-below {
+  min-width: 0;
+  max-width: 100%;
+}
+.agent-chat-bubble {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 16px;
+  background: var(--surface-recessed-solid);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 5%, transparent);
+  padding: 8px 13px;
+  overflow-wrap: anywhere;
+}
+.agent-chat[data-continues] .agent-chat-bubble:last-child {
+  border-bottom-left-radius: 5px;
+}
+.agent-chat[data-follows] .agent-chat-bubble {
+  border-top-left-radius: 5px;
+}
+.agent-chat-bubble[data-mine] {
+  background: color-mix(
+    in oklab,
+    var(--timeline-accent) 20%,
+    var(--background)
+  );
+}
+.dark .agent-chat-bubble[data-mine] {
+  background: color-mix(
+    in oklab,
+    var(--timeline-accent) 14%,
+    var(--background)
+  );
+}
+.agent-chat-actions {
+  flex: 0 0 48px;
+}
+.agent-chat-mine-actions {
+  width: 100%;
+}
+@media (hover: hover) {
+  .agent-chat-mine-actions {
+    margin-bottom: -12px;
+  }
+}
+@media (max-width: 640px) {
+  .agent-chat {
+    max-width: 100%;
+  }
+}
+@media (max-width: 767px) and (pointer: coarse) {
+  .agent-chat-actions {
+    flex-basis: 32px;
+  }
+}
+.agent-chat-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.agent-chat-files img {
+  display: block;
+  max-width: 100%;
+  max-height: 50vh;
+  border-radius: 8px;
+}
+.agent-chat-files a[download] {
+  text-decoration: underline;
+}
+.agent-chat-options {
+  display: grid;
+  gap: 4px;
+  width: 16rem;
+  max-width: 100%;
+}
+.agent-chat-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  gap: 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--foreground);
+}
+.agent-chat-options button:enabled {
+  cursor: pointer;
+}
+.agent-chat-options button:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--timeline-accent);
+}
+.agent-chat-options button:disabled:not([aria-pressed="true"]) {
+  opacity: 0.56;
+}
+.agent-chat-options button[aria-pressed="true"] {
+  font-weight: 500;
+}
+.agent-chat-options small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.agent-chat-options [role="alert"] {
+  color: var(--destructive);
+}
+.agent-chat-reactions {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 7%, var(--background));
+  color: var(--foreground);
+  line-height: 1;
+  position: relative;
+  z-index: 1;
+  padding: 5px 6px;
+  border: 2px solid var(--background);
+  margin-bottom: -10px;
+  font-size: 16px;
+  pointer-events: none;
+}
+.agent-chat-working {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  margin-top: 4px;
+}
+.agent-chat-portrait {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.agent-chat-shimmer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agent-chat-bubble[data-arriving] {
+    animation: agent-chat-arrive 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .agent-chat-portrait {
+    animation: agent-chat-bob 1.5s ease-in-out infinite;
+  }
+  .agent-chat-shimmer {
+    background: linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--foreground) 45%, transparent) 40%,
+        var(--foreground) 50%,
+        color-mix(in oklab, var(--foreground) 45%, transparent) 60%
+      )
+      0 0 / 300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: agent-chat-shimmer 2.2s linear infinite;
+  }
+}
+@media (forced-colors: active) {
+  .agent-chat-shimmer {
+    background: none;
+    color: CanvasText;
+  }
+}
+@keyframes agent-chat-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@keyframes agent-chat-bob {
+  0%,
+  100% {
+    transform: translateY(2px) scale(1.03, 0.97);
+  }
+  50% {
+    transform: translateY(-3px) scale(0.98, 1.02);
+  }
+}
+@keyframes agent-chat-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}

@@ -150,6 +150,11 @@ export const BUILTIN_PLUGINS = [
     buildsFromSource: true,
   },
   {
+    name: "agent-chat",
+    pluginId: "bb--agent-chat",
+    defaultEnabled: true,
+  },
+  {
     name: "grok-bot",
     pluginId: "bb--grok-bot",
     defaultEnabled: true,

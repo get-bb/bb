@@ -1,206 +1,3 @@
-.grok-bot-chat {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: fit-content;
-  max-width: min(100%, calc(80% + 60px));
-  padding-bottom: 8px;
-}
-.grok-bot-chat[data-continues] {
-  padding-bottom: 0;
-  margin-bottom: -5px;
-}
-.grok-bot-bubble {
-  min-width: 0;
-  max-width: 100%;
-  border-radius: 16px;
-  background: var(--surface-recessed-solid);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--foreground) 5%, transparent);
-  padding: 8px 13px;
-  overflow-wrap: anywhere;
-}
-.grok-bot-chat[data-continues] > .grok-bot-bubble {
-  border-bottom-left-radius: 5px;
-}
-.grok-bot-chat[data-follows] > .grok-bot-bubble {
-  border-top-left-radius: 5px;
-}
-.grok-bot-bubble[data-mine] {
-  background: color-mix(
-    in oklab,
-    var(--timeline-accent) 20%,
-    var(--background)
-  );
-}
-.dark .grok-bot-bubble[data-mine] {
-  background: color-mix(
-    in oklab,
-    var(--timeline-accent) 14%,
-    var(--background)
-  );
-}
-.grok-bot-chat-actions {
-  flex: 0 0 48px;
-}
-.grok-bot-chat-mine-actions {
-  width: 100%;
-}
-@media (hover: hover) {
-  .grok-bot-chat-mine-actions {
-    margin-bottom: -12px;
-  }
-}
-@media (max-width: 640px) {
-  .grok-bot-chat {
-    max-width: 100%;
-  }
-}
-@media (max-width: 767px) and (pointer: coarse) {
-  .grok-bot-chat-actions {
-    flex-basis: 32px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-arriving] > .grok-bot-bubble,
-  .grok-bot-bubble[data-arriving] {
-    animation: grok-bot-chat-arrive 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  @keyframes grok-bot-chat-arrive {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.98);
-    }
-  }
-}
-.grok-bot-files {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  overflow-wrap: anywhere;
-}
-.grok-bot-files:not(:first-child) {
-  margin-top: 8px;
-}
-.grok-bot-files img {
-  display: block;
-  max-width: min(100%, 360px);
-  max-height: 50vh;
-  border-radius: 8px;
-}
-.grok-bot-files a[download] {
-  text-decoration: underline;
-}
-.grok-bot-picker {
-  display: grid;
-  gap: 4px;
-  margin-top: 10px;
-  min-width: min(16rem, 100%);
-}
-.grok-bot-picker button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: start;
-  gap: 12px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: var(--background);
-  color: var(--foreground);
-}
-.grok-bot-picker button:enabled {
-  cursor: pointer;
-}
-.grok-bot-picker button:enabled:hover {
-  box-shadow: inset 0 0 0 1px var(--timeline-accent);
-}
-.grok-bot-picker button:disabled:not([aria-pressed="true"]) {
-  opacity: 0.56;
-}
-.grok-bot-picker button[aria-pressed="true"] {
-  font-weight: 500;
-}
-.grok-bot-picker small {
-  display: block;
-  color: var(--muted-foreground);
-}
-.grok-bot-reactions {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--foreground) 7%, var(--background));
-  line-height: 1;
-  position: relative;
-  z-index: 1;
-  padding: 5px 6px;
-  border: 2px solid var(--background);
-  margin-bottom: -10px;
-  font-size: 16px;
-  pointer-events: none;
-}
-.grok-bot-doing {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  margin-top: 4px;
-}
-.grok-bot-doing > :first-child {
-  flex: none;
-  width: 28px;
-  height: 28px;
-}
-.grok-bot-doing .grok-bot-body {
-  transform: none;
-}
-.grok-bot-doing .grok-bot-gaze {
-  transform: translateY(6px);
-}
-.grok-bot-shimmer {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--muted-foreground);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .grok-bot-doing [data-mood="working"] .grok-bot-body {
-    animation-name: grok-bot-bob;
-  }
-  .grok-bot-shimmer {
-    background: linear-gradient(
-        90deg,
-        color-mix(in oklab, var(--foreground) 45%, transparent) 40%,
-        var(--foreground) 50%,
-        color-mix(in oklab, var(--foreground) 45%, transparent) 60%
-      )
-      0 0 / 300% 100%;
-    background-clip: text;
-    color: transparent;
-    animation: grok-bot-shimmer 2.2s linear infinite;
-  }
-}
-@media (forced-colors: active) {
-  .grok-bot-shimmer {
-    background: none;
-    color: CanvasText;
-  }
-}
-@keyframes grok-bot-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
-}
-@keyframes grok-bot-bob {
-  0%,
-  100% {
-    transform: translateY(2px) scale(1.03, 0.97);
-  }
-  50% {
-    transform: translateY(-3px) scale(0.98, 1.02);
-  }
-}
 .grok-bot-approval {
   display: grid;
   gap: 8px;
@@ -233,7 +30,6 @@
 }
 .grok-bot-failed,
 .grok-bot-settings [role="alert"],
-.grok-bot-picker [role="alert"],
 .grok-bot-approval [role="alert"] {
   color: var(--destructive);
 }
@@ -470,4 +266,11 @@
 .grok-bot-action {
   font-size: 12px;
   cursor: pointer;
+}
+.grok-bot-doing .grok-bot-body {
+  transform: none;
+  animation: none;
+}
+.grok-bot-doing .grok-bot-gaze {
+  transform: translateY(6px);
 }
