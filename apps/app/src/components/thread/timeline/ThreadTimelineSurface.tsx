@@ -29,7 +29,11 @@ import { ThreadTimelineLoadingSkeleton } from "./ThreadTimelineLoadingSkeleton.j
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 import { useAgentPresentation } from "@/components/plugin/ProviderIcon";
 import { useThreadProvider } from "../thread-provider-context.js";
-import { compactTimeline, hiddenTimeline } from "./compact-activity.js";
+import {
+  compactTimeline,
+  currentAction,
+  hiddenTimeline,
+} from "./compact-activity.js";
 import { ThreadTimelineRows } from "./ThreadTimelineRows.js";
 import { useAutoLoadOlderRows } from "./useAutoLoadOlderRows.js";
 import type { PluginMessageActionSlot } from "@/lib/plugin-slots";
@@ -243,6 +247,11 @@ export function ThreadTimelineSurface({
     () => (hidden ? hiddenTimeline(timelineRowsWithPendingStop) : null),
     [hidden, timelineRowsWithPendingStop],
   );
+  const action = useMemo(
+    () =>
+      hidden && working ? currentAction(timelineRowsWithPendingStop) : null,
+    [hidden, working, timelineRowsWithPendingStop],
+  );
   const displayRows =
     filtered?.rows ?? activity?.rows ?? timelineRowsWithPendingStop;
   const workingLineInRollUp =
@@ -346,6 +355,7 @@ export function ThreadTimelineSurface({
             <presentation.timelineFooter
               threadId={threadId}
               working={working}
+              action={action}
             />
           </PluginSlotMount>
         ) : null}

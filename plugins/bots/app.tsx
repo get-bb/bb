@@ -419,19 +419,29 @@ export default definePlugin({
         </>
       );
     }
-    function Waiting({ threadId }: { threadId: string }) {
+    function Waiting({
+      threadId,
+      action,
+    }: {
+      threadId: string;
+      action: string | null;
+    }) {
       const { data } = useObserve(ctx.bbBots.activity(threadId));
       return (
-        <Thinking tasks={data} portrait={<Portrait threadId={threadId} />} />
+        <Thinking
+          tasks={data}
+          portrait={<Portrait threadId={threadId} />}
+          action={action}
+        />
       );
     }
     ctx.shell.agentPresentation.add({
       providerId: "bb--bots",
       activity: "hidden",
       message: ChatMessage,
-      timelineFooter: function Indicator({ threadId, working }) {
+      timelineFooter: function Indicator({ threadId, working, action }) {
         return useBotProvider() && working ? (
-          <Waiting key={threadId} threadId={threadId} />
+          <Waiting key={threadId} threadId={threadId} action={action} />
         ) : null;
       },
       icon: function BotIcon({ threadId, className }) {

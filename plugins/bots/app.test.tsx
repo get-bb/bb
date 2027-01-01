@@ -66,10 +66,17 @@ it("draws messages with Agent Chat and stays silent during scheduled wakes", asy
     nextAt: 1000,
     history: [],
   };
-  const status = (tasks: Parameters<typeof Thinking>[0]["tasks"]) => {
+  const status = (
+    tasks: Parameters<typeof Thinking>[0]["tasks"],
+    action?: string,
+  ) => {
     cleanup();
     renderSlot(
-      { component: () => <Thinking tasks={tasks} portrait="face" /> },
+      {
+        component: () => (
+          <Thinking tasks={tasks} portrait="face" action={action} />
+        ),
+      },
       {},
       options,
     );
@@ -78,6 +85,12 @@ it("draws messages with Agent Chat and stays silent during scheduled wakes", asy
   expect(status(undefined)).toBeUndefined();
   expect(status([{ ...task, run: { startedAt: 1000 } }])).toBeUndefined();
   expect(status([{ ...task, run: null }])).toBe("faceThinking");
+  expect(status([{ ...task, run: null }], "Checking your calendar")).toBe(
+    "faceChecking your calendar",
+  );
+  expect(
+    status([{ ...task, run: { startedAt: 1000 } }], "Checking the news"),
+  ).toBeUndefined();
   renderSlot(
     { component: ChatMessage },
     {
