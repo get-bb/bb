@@ -13,6 +13,10 @@ const FETCH_TIMEOUT_MS = 2 * 60 * 1000;
 const INCOMING_SUBJECT_LIMIT = 20;
 const BB_APP_PACKAGE_JSON_PATH = "packages/bb-app/package.json";
 
+const rootManifestSchema = z.object({
+  packageManager: z.string().regex(/\S/u).optional(),
+});
+
 const packageJsonSchema = z
   .object({ version: z.string().min(1) })
   .passthrough();
@@ -102,6 +106,37 @@ export async function readSourceRevision(
 
 function blocked(reason: AppUpdateBlockReason, message: string) {
   return { message, reason };
+}
+
+async function readRootManifest(args: SourceGitArgs, commit: string) {
+  const raw = await readSourceFileAt({ ...args, commit, path: "package.json" });
+  if (raw === null) return null;
+  try {
+    return rootManifestSchema.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+async function readPackageManagerBlock(
+  args: SourceGitArgs & { running: string },
+  upstream: string,
+): Promise<SourceUpdateCheck["blocked"]> {
+  const [running, incoming] = await Promise.all([
+    readRootManifest(args, args.running),
+    readRootManifest(args, upstream),
+  ]);
+  if (running === null || incoming === null) {
+    return blocked(
+      "fetch-failed",
+      "Could not verify the packageManager pin in the root package.json. Check both revisions and update the checkout manually.",
+    );
+  }
+  if (running.packageManager === incoming.packageManager) return null;
+  return blocked(
+    "diverged",
+    "The packageManager pin in the root package.json changed. Update the checkout manually with Git, reinstall dependencies, then restart bb.",
+  );
 }
 
 async function readLocalBlock(
@@ -212,7 +247,7 @@ export async function inspectSourceCheckout(
             "diverged",
             `Local ${SOURCE_BRANCH} has ${String(ahead)} commit${ahead === 1 ? "" : "s"} that ${UPSTREAM_REF} does not. Push or reset them to update from the app.`,
           )
-        : null),
+        : await readPackageManagerBlock(args, upstream)),
     current,
     incoming: {
       behindSince: new Date(

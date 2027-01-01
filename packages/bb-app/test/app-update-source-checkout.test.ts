@@ -128,6 +128,58 @@ describe("source checkout inspection", { timeout: 30_000 }, () => {
     expect(check.incoming?.commitCount).toBe(1);
   });
 
+  const changedPin = {
+    reason: "diverged",
+    message:
+      "The packageManager pin in the root package.json changed. Update the checkout manually with Git, reinstall dependencies, then restart bb.",
+  };
+  const unverifiablePin = {
+    reason: "fetch-failed",
+    message: expect.stringMatching(
+      /Could not verify the packageManager pin.*manually/u,
+    ),
+  };
+
+  it.each([
+    ["removed pin", "{}", changedPin],
+    ["invalid pin", '{"packageManager":false}', unverifiablePin],
+    ["malformed manifest", "{", unverifiablePin],
+    ["missing manifest", null, unverifiablePin],
+  ])("requires a manual update: %s", async (_, manifest, blocker) => {
+    const { checkout, running, upstream } = await createCheckout();
+    if (manifest === null) await git(upstream, "rm", "package.json");
+    else writeRepoFile(upstream, "package.json", manifest);
+    const tip = await publish(upstream, "1.1.0", "Edit root manifest");
+
+    const check = await inspectSourceCheckout({
+      fetch: true,
+      repoRoot: checkout,
+      runner: runCommand,
+      running,
+    });
+
+    expect(check.blocked).toEqual(blocker);
+    expect(check.incoming?.commit).toBe(tip);
+  });
+
+  it("compares the running commit even after pulling a newly added pin", async () => {
+    const { checkout, upstream } = await createCheckout();
+    writeRepoFile(upstream, "package.json", "{}");
+    const running = await publish(upstream, "1.1.0", "No pin");
+    writeRepoFile(upstream, "package.json", '{"packageManager":"pnpm@1.0.0"}');
+    await publish(upstream, "1.1.0", "Add pin");
+    await git(checkout, "pull", "-q", "--ff-only", "origin", "main");
+
+    const check = await inspectSourceCheckout({
+      fetch: false,
+      repoRoot: checkout,
+      runner: runCommand,
+      running,
+    });
+
+    expect(check.blocked).toEqual(changedPin);
+  });
+
   it("blocks updates over uncommitted tracked changes but not untracked files", async () => {
     const { checkout, running, upstream } = await createCheckout();
     await publish(upstream, "1.1.0", "Add feature");
@@ -169,6 +221,7 @@ describe("source checkout inspection", { timeout: 30_000 }, () => {
 
   it("blocks updates when local main has commits origin/main lacks", async () => {
     const { checkout, running, upstream } = await createCheckout();
+    writeRepoFile(upstream, "package.json", "{}");
     await publish(upstream, "1.1.0", "Add feature");
     await commitVersion(checkout, "1.0.1", "Local work");
 
@@ -179,7 +232,12 @@ describe("source checkout inspection", { timeout: 30_000 }, () => {
       running,
     });
 
-    expect(check.blocked?.reason).toBe("diverged");
+    expect(check.blocked).toEqual({
+      reason: "diverged",
+      message: expect.stringContaining(
+        "Local main has 1 commit that origin/main does not",
+      ),
+    });
     expect(check.incoming?.commitCount).toBe(1);
   });
 

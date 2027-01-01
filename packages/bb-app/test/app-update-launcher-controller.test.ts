@@ -29,7 +29,13 @@ import {
   formatNpmRevisionPackageRoot,
   NPM_REVISION_REQUIRED_FILES,
 } from "../src/app-update/npm-revision.js";
-import type { RunCommand } from "../src/app-update/run-command.js";
+import { runCommand, type RunCommand } from "../src/app-update/run-command.js";
+import {
+  createGitCheckout,
+  git,
+  publish,
+  writeRepoFile,
+} from "./app-update-git-fixture.js";
 
 const scratchDirs: string[] = [];
 const controllers: LauncherAppUpdateController[] = [];
@@ -178,6 +184,68 @@ async function stageAndRestart(port: FakeServerPort): Promise<void> {
 }
 
 describe("launcher app update controller", () => {
+  it.each([true, false])(
+    "checks the root pin before staging a source update (changed: %s)",
+    async (changed) => {
+      const { checkout, upstream, root } = await createGitCheckout();
+      scratchDirs.push(root);
+      const from = await git(checkout, "rev-parse", "HEAD");
+      writeRepoFile(
+        upstream,
+        "package.json",
+        JSON.stringify({
+          private: true,
+          packageManager: changed ? "pnpm@2.0.0" : "pnpm@1.0.0",
+        }),
+      );
+      const to = await publish(upstream, "1.0.0", "Edit root manifest");
+      const dataDir = scratchDir();
+      const requestShutdown = vi.fn();
+      const controller = createLauncherAppUpdateController({
+        current: { kind: "source", commit: from, version: "1.0.0" },
+        dataDir,
+        log: () => undefined,
+        mode: "source",
+        repoRoot: checkout,
+        requestShutdown,
+        runner: runCommand,
+      });
+      controllers.push(controller);
+      const port = new FakeServerPort();
+      controller.attachServer(port);
+      port.request("apply", {
+        type: "apply",
+        target: { kind: "source", commit: to },
+        targetVersion: "1.0.0",
+      });
+      await vi.waitFor(
+        () => {
+          const status = port.statuses().at(-1);
+          expect(
+            status?.activity.phase === "ready" ||
+              status?.lastResult?.outcome === "failed",
+          ).toBe(true);
+        },
+        { timeout: 5000 },
+      );
+      expect(port.statuses().some((s) => s.activity.phase === "ready")).toBe(
+        !changed,
+      );
+      if (!changed) return;
+      expect(port.statuses().at(-1)?.lastResult).toMatchObject({
+        phase: "prepare",
+        message: expect.stringMatching(
+          /packageManager pin .* changed.*manually/u,
+        ),
+      });
+      expect(requestShutdown).not.toHaveBeenCalled();
+      expect(await controller.finalizeExit()).toBeNull();
+      expect((await readAppUpdateState(dataDir)).pending).toBeNull();
+      expect(await git(checkout, "rev-parse", "HEAD")).toBe(from);
+      expect(await git(checkout, "status", "--porcelain")).toBe("");
+    },
+  );
+
   it("stages, waits for the restart decision, and switches versions only after stopping", async () => {
     const { controller, current, dataDir, port, shutdowns } = setUp();
     const target = {
