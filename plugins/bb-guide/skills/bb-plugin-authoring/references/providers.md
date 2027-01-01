@@ -113,7 +113,7 @@ omits reasoning, tools (including failed and interrupted calls) and the native
 working indicator. Use `completedTurnDisplay: "flat"` so the app can distinguish
 individual rows. Background jobs, workflows, subagents and to-dos are hidden too, in the timeline
 and above the composer, so your agent should say when work is still running.
-Messages, turn failures, notices and requests for input stay visible. This changes presentation, not stored history
+So are bb's own messages to the agent, such as a child thread finishing. Messages from people and other agents, turn failures and requests for input stay visible. This changes presentation, not stored history
 or permissions. The footer receives
 `{ threadId, working, action }`: use `working` for bb's normal in-progress state and
 the provider's own state for remote typing or quiet background turns. `action`
