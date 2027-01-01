@@ -19,7 +19,7 @@
     "@astryxdesign/core": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
     "@bb-box/ui": "workspace:*",
-    "@earendil-works/pi-mcp": "1.8.0",
+    "@earendil-works/pi-mcp": "1.12.0",
     "@hugeicons/core-free-icons": "catalog:",
     "@hugeicons/react": "catalog:",
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -36,6 +36,6 @@
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vitest": "5.1.2",
-    "ws": "8.23.1"
+    "ws": "8.23.4"
   }
 }
