@@ -121,7 +121,7 @@ export function withoutHarnessBlock(
 
 export const AGENT_PROGRESS_ENTRY_KIND = "bb.agent-progress";
 export const AGENT_ONLY_ENTRY_KIND = "bb.agent-only";
-const SYSTEM_MESSAGE_PREFIX = "[bb system]\n";
+const BACKGROUND_PREFIXES = ["[bb system]\n", "[bb message from thread:"];
 
 export function isForAgentOnly(
   input: readonly { type: string; text?: string; visibility?: string }[],
@@ -131,7 +131,8 @@ export function isForAgentOnly(
     input.every(
       (part) =>
         part.visibility === "agent-only" ||
-        (part.type === "text" && part.text?.startsWith(SYSTEM_MESSAGE_PREFIX)),
+        (part.type === "text" &&
+          BACKGROUND_PREFIXES.some((prefix) => part.text?.startsWith(prefix))),
     )
   );
 }
