@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SNIPPET_DIFF_HEADING } from "@bb/text-utils";
 import type {
   ThreadEventItem,
   ThreadEventTokenUsageBreakdown,
@@ -16,12 +17,13 @@ const shellEnvironmentVariableKeySchema = z
   .string()
   .regex(/^[A-Z_][A-Z0-9_]*$/i);
 
-type LineDiffOperation =
-  | { type: "add"; line: string }
-  | { type: "remove"; line: string }
-  | { type: "gap" };
+type ChangedLine = { type: "add" | "remove"; line: string };
+type LineDiffOperation = ChangedLine | { type: "gap"; count: number };
 
 const MAX_EXACT_LINE_DIFF_CELLS = 1_000_000;
+const CONTEXT_LINES = 3;
+const MAX_CONTEXT_LINE_CHARS = 1024;
+const MAX_CONTEXT_CHARS = 8192;
 
 function splitComparableLines(text: string): string[] {
   const normalized = text.replace(/\r\n?/gu, "\n");
@@ -121,9 +123,9 @@ function buildExactLineDiff(
   let newIndex = 0;
   while (oldIndex < oldLines.length && newIndex < newLines.length) {
     if (oldLines[oldIndex] === newLines[newIndex]) {
-      if (operations.at(-1)?.type !== "gap") {
-        operations.push({ type: "gap" });
-      }
+      const last = operations.at(-1);
+      if (last?.type === "gap") last.count += 1;
+      else operations.push({ type: "gap", count: 1 });
       oldIndex += 1;
       newIndex += 1;
       continue;
@@ -150,9 +152,10 @@ function buildExactLineDiff(
 }
 
 function buildChangedLineDiff(
+  path: string,
   oldLines: readonly string[],
   newLines: readonly string[],
-): LineDiffOperation[] {
+): string | undefined {
   const prefixLength = commonPrefixLength(oldLines, newLines);
   const suffixLength = commonSuffixLength({
     oldLines,
@@ -161,22 +164,104 @@ function buildChangedLineDiff(
   });
   const oldEnd = oldLines.length - suffixLength;
   const newEnd = newLines.length - suffixLength;
-  return buildExactLineDiff(
+  const operations = buildExactLineDiff(
     oldLines.slice(prefixLength, oldEnd),
     newLines.slice(prefixLength, newEnd),
   );
+  if (operations.length === 0) return undefined;
+
+  const headers = [`--- a/${path}`, `+++ b/${path}`];
+  if (
+    !prefixLength &&
+    !suffixLength &&
+    operations.every((op) => op.type !== "gap")
+  ) {
+    return formatLineDiff({ headers, operations });
+  }
+
+  const lines = [`diff --git a/${path} b/${path}`, ...headers];
+  let oldIndex = 0;
+  let newIndex = 0;
+  let oldStart = 0;
+  let newStart = 0;
+  let headerIndex = 0;
+  let remaining = MAX_CONTEXT_CHARS;
+
+  function finishHunk() {
+    const oldCount = oldIndex - oldStart;
+    const newCount = newIndex - newStart;
+    const from = oldStart + (oldCount === 0 ? 0 : 1);
+    const to = newStart + (newCount === 0 ? 0 : 1);
+    lines[headerIndex] =
+      `@@ -${from},${oldCount} +${to},${newCount} @@ ${SNIPPET_DIFF_HEADING}`;
+  }
+
+  function takeContext(index: number) {
+    const line = oldLines[index];
+    if (
+      line === undefined ||
+      line.length > MAX_CONTEXT_LINE_CHARS ||
+      line.length + 2 > remaining
+    ) {
+      return false;
+    }
+    remaining -= line.length + 2;
+    return true;
+  }
+
+  function appendContextLine() {
+    lines.push(" " + oldLines[oldIndex]);
+    oldIndex += 1;
+    newIndex += 1;
+  }
+
+  function appendGap(count: number, position: "prefix" | "middle" | "suffix") {
+    const end = oldIndex + count;
+    if (position !== "prefix") {
+      const limit = Math.min(end, oldIndex + CONTEXT_LINES);
+      while (oldIndex < limit && takeContext(oldIndex)) appendContextLine();
+    }
+    if (position === "suffix") return;
+
+    let start = end;
+    const limit = Math.max(oldIndex, end - CONTEXT_LINES);
+    while (start > limit && takeContext(start - 1)) start -= 1;
+    if (position === "prefix" || start > oldIndex) {
+      if (position === "middle") finishHunk();
+      newIndex += start - oldIndex;
+      oldIndex = start;
+      oldStart = oldIndex;
+      newStart = newIndex;
+      headerIndex = lines.length;
+      lines.push("");
+    }
+    while (oldIndex < end) appendContextLine();
+  }
+
+  appendGap(prefixLength, "prefix");
+  for (const operation of operations) {
+    if (operation.type === "gap") {
+      appendGap(operation.count, "middle");
+    } else if (operation.type === "add") {
+      lines.push("+" + operation.line);
+      newIndex += 1;
+    } else {
+      lines.push("-" + operation.line);
+      oldIndex += 1;
+    }
+  }
+  appendGap(suffixLength, "suffix");
+  finishHunk();
+  return lines.join("\n") + "\n";
 }
 
 function formatLineDiff(args: {
   headers: readonly string[];
-  operations: readonly LineDiffOperation[];
+  operations: readonly ChangedLine[];
 }): string {
-  const body = args.operations.map((operation) => {
-    if (operation.type === "gap") return " …";
-    return operation.type === "add"
-      ? `+${operation.line}`
-      : `-${operation.line}`;
-  });
+  const body = args.operations.map((operation) =>
+    operation.type === "add" ? `+${operation.line}` : `-${operation.line}`,
+  );
   return [...args.headers, ...body].join("\n") + "\n";
 }
 
@@ -207,16 +292,11 @@ export function buildEditDiff(
   }
 
   if (oldString !== undefined && newString !== undefined) {
-    const oldLines = splitComparableLines(oldString);
-    const newLines = splitComparableLines(newString);
-    const operations = buildChangedLineDiff(oldLines, newLines);
-    if (operations.length === 0) {
-      return undefined;
-    }
-    return formatLineDiff({
-      headers: [`--- a/${normalizedPath}`, `+++ b/${normalizedPath}`],
-      operations,
-    });
+    return buildChangedLineDiff(
+      normalizedPath,
+      splitComparableLines(oldString),
+      splitComparableLines(newString),
+    );
   }
   return undefined;
 }

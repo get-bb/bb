@@ -25,25 +25,38 @@ function renderedHunk(change: TimelineFileChange): string[] {
 }
 
 describe("renderable-patch", () => {
-  it("counts omitted spans on both sides without assigning snippet line numbers", () => {
+  it("hides snippet-relative ranges without altering the unified patch", () => {
+    const patch =
+      "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -2,2 +2,1 @@ bb snippet (relative lines)\n-remove\n same\n";
     const change: TimelineFileChange = {
-      path: "palette.ts",
+      path: "a",
       kind: "update",
       movePath: null,
-      diff: "--- a/palette.ts\n+++ b/palette.ts\n-remove\n …\n-red\n+blue\n …\n-east\n+west\n",
-      diffStats: { added: 2, removed: 3 },
+      diff: patch,
+      diffStats: { added: 0, removed: 1 },
     };
-    expect(getRenderablePatchText(change)?.disableLineNumbers).toBe(true);
-    expect(renderedHunk(change)).toEqual([
-      "@@ -1,5 +1,4 @@",
-      "-remove",
-      " …",
-      "-red",
-      "+blue",
-      " …",
-      "-east",
-      "+west",
-    ]);
+    expect(getRenderablePatchText(change)).toEqual({
+      patch,
+      disableLineNumbers: true,
+    });
+    const supplied = patch.replace(
+      "bb snippet (relative lines)",
+      "function snippet()",
+    );
+    expect(getRenderablePatchText({ ...change, diff: supplied })).toEqual({
+      patch: supplied,
+      disableLineNumbers: false,
+    });
+    expect(
+      getRenderablePatchText({
+        ...change,
+        diff: "--- a/a\n+++ b/a\n-remove\n+new\n",
+      }),
+    ).toEqual({
+      patch:
+        "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,1 +1,1 @@\n-remove\n+new\n",
+      disableLineNumbers: true,
+    });
   });
 
   it("keeps a supplied patch and its line numbers", () => {

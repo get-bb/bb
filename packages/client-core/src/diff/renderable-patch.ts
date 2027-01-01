@@ -3,6 +3,7 @@ import {
   getFileChangeAction,
   getFileChangeDiffLines,
   isPlainFileContentDiff,
+  SNIPPET_DIFF_HEADING,
   type FileChangeAction,
 } from "@bb/text-utils";
 
@@ -48,13 +49,9 @@ function toSyntheticUpdatePatch(change: TimelineFileChange): string | null {
   }
 
   const normalizedPath = normalizePatchPath(change.movePath ?? change.path);
-  const oldCount = bodyLines.filter(
-    (line) => line.startsWith("-") || line.startsWith(" "),
-  ).length;
-  const newCount = bodyLines.filter(
-    (line) => line.startsWith("+") || line.startsWith(" "),
-  ).length;
-  return `diff --git a/${normalizedPath} b/${normalizedPath}\n--- a/${normalizedPath}\n+++ b/${normalizedPath}\n@@ -1,${Math.max(oldCount, 1)} +1,${Math.max(newCount, 1)} @@\n${bodyLines.join("\n")}\n`;
+  const removedCount = bodyLines.filter((line) => line.startsWith("-")).length;
+  const addedCount = bodyLines.filter((line) => line.startsWith("+")).length;
+  return `diff --git a/${normalizedPath} b/${normalizedPath}\n--- a/${normalizedPath}\n+++ b/${normalizedPath}\n@@ -1,${Math.max(removedCount, 1)} +1,${Math.max(addedCount, 1)} @@\n${bodyLines.join("\n")}\n`;
 }
 
 export function getRenderablePatchText(
@@ -69,9 +66,13 @@ export function getRenderablePatchText(
         trimmedPatch.includes("+++ ") &&
         trimmedPatch.includes("@@"))
     ) {
+      const firstHunk = patch.split("\n", 4)[3];
       return {
         patch,
-        disableLineNumbers: false,
+        disableLineNumbers:
+          patch.startsWith("diff --git ") &&
+          firstHunk?.startsWith("@@ -") === true &&
+          firstHunk.endsWith(` @@ ${SNIPPET_DIFF_HEADING}`),
       };
     }
     if (patch.includes("@@")) {

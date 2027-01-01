@@ -132,20 +132,69 @@ describe("adapter-utils", () => {
     );
     after[40] = "old 20";
     expect(countChangedLines(diff())).toEqual({ added: 79, removed: 79 });
-    expect(diff()).not.toContain("old 20");
+    expect(diff()).toContain("\n old 20\n");
+    expect(diff()).not.toMatch(/^[-+]old 20$/mu);
   });
 
-  it("marks each gap between edits once without retaining unchanged text", () => {
-    const shared = "unchanged".repeat(10_000);
+  it("separates distant edits with three real context lines on each side", () => {
     const diff = buildEditDiff(
-      "palette.ts",
-      ["start", "remove", shared, "same", "red", "", "east", "end"].join("\n"),
-      ["start", shared, "same", "blue", "", "west", "end"].join("\n"),
+      "a",
+      "omit\na\nb\nc\nremove\nd\ne\nf\nomit\nomit\ng\nh\ni\nred\nj\nk\nl\nomit",
+      "omit\na\nb\nc\nd\ne\nf\nomit\nomit\ng\nh\ni\nblue\nj\nk\nl\nomit",
     );
     expect(diff).toBe(
-      "--- a/palette.ts\n+++ b/palette.ts\n-remove\n …\n-red\n+blue\n …\n-east\n+west\n",
+      "diff --git a/a b/a\n--- a/a\n+++ b/a\n" +
+        "@@ -2,7 +2,6 @@ bb snippet (relative lines)\n a\n b\n c\n-remove\n d\n e\n f\n" +
+        "@@ -11,7 +10,7 @@ bb snippet (relative lines)\n g\n h\n i\n-red\n+blue\n j\n k\n l\n",
     );
-    expect(countChangedLines(diff)).toEqual({ added: 2, removed: 3 });
+    expect(countChangedLines(diff)).toEqual({ added: 1, removed: 2 });
+  });
+
+  it("merges touching windows and stops at the snippet edges", () => {
+    const diff = buildEditDiff(
+      "a",
+      "remove\na\nb\n\nc\nd\ne\nred",
+      "a\nb\n\nc\nd\ne\nblue",
+    );
+    expect(diff).toContain(
+      "@@ -1,8 +1,7 @@ bb snippet (relative lines)\n-remove\n a\n b\n \n c\n d\n e\n-red\n+blue\n",
+    );
+  });
+
+  it("does not pull an oversized unchanged line into the event or join across it", () => {
+    const huge = "x".repeat(100_000);
+    const diff = buildEditDiff("a", `remove\n${huge}\nred`, `${huge}\nblue`);
+    expect(diff).toContain(
+      "@@ -1,1 +0,0 @@ bb snippet (relative lines)\n-remove\n",
+    );
+    expect(diff).toContain(
+      "@@ -3,1 +2,1 @@ bb snippet (relative lines)\n-red\n+blue\n",
+    );
+    expect(diff?.length).toBeLessThan(200);
+  });
+
+  it("caps total context without dropping later edits", () => {
+    const text = (value: string) =>
+      Array.from(
+        { length: 12 },
+        (_, i) => `${value} ${i}\n${"x".repeat(1000)}`,
+      ).join("\n");
+    const diff = buildEditDiff("a", text("before"), text("after"));
+    expect(
+      diff?.split("\n").filter((line) => line.startsWith(" ")),
+    ).toHaveLength(8);
+    expect(diff).toContain("-before 11\n+after 11\n");
+    expect(countChangedLines(diff)).toEqual({ added: 12, removed: 12 });
+  });
+
+  it("keeps the replacement fallback above the exact comparison budget", () => {
+    const old = Array.from({ length: 1000 }, (_, i) => String(i));
+    const next = [...old];
+    next[0] = "first";
+    next[999] = "last";
+    const diff = buildEditDiff("a", old.join("\n"), next.join("\n"));
+    expect(diff).not.toContain("@@");
+    expect(countChangedLines(diff)).toEqual({ added: 1000, removed: 1000 });
   });
 
   it("buildEditDiff normalizes CRLF-only differences", () => {
