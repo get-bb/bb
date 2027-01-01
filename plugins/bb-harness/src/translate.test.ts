@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isForAgentOnly,
   DEFAULT_TOOL_PRESENTER,
   RunTranslator,
   type RunView,
@@ -190,6 +191,54 @@ describe("RunTranslator", () => {
     expect(result.filter((d) => d.kind === "item.textClose")).toMatchObject([
       { text: "NO_UPDATE" },
     ]);
+  });
+
+  it("stays quiet when only bb joins a quiet turn", () => {
+    const says = (joined: Record<string, unknown>[]) =>
+      new RunTranslator({
+        clientRequestId: "creq_1",
+        contextWindow: 1000,
+        presenterFor: () => DEFAULT_TOOL_PRESENTER,
+        startEntryId: 8,
+        delivery: { mode: "final", quietResponse: "NO_UPDATE" },
+      })
+        .finish(
+          view([
+            { id: 8, kind: "bb.agent-only" },
+            ...joined,
+            assistant(12, 11, "NO_UPDATE", "stop"),
+          ] as never),
+          { status: "completed", answer: 12 },
+        )
+        .filter((d) => d.kind === "item.textClose").length;
+    const report = {
+      id: 9,
+      kind: "bb.steer",
+      data: { requestId: "creq_2", agentOnly: true },
+    };
+    const job = {
+      id: 10,
+      kind: "bb.notice",
+      data: { requestId: "bb-notice:1" },
+    };
+    const person = { id: 10, kind: "bb.steer", data: { requestId: "creq_3" } };
+    expect(says([report])).toBe(0);
+    expect(says([report, job])).toBe(0);
+    expect(says([report, person])).toBe(1);
+  });
+
+  it("knows bb's own messages from a person's", () => {
+    const text = (text: string, visibility?: string) => ({
+      type: "text",
+      text,
+      visibility,
+    });
+    const report = text("[bb system]\n\n@thread:thr_1 completed:\n\nDone");
+    expect(isForAgentOnly([report])).toBe(true);
+    expect(isForAgentOnly([report, text("context", "agent-only")])).toBe(true);
+    expect(isForAgentOnly([report, text("and check this")])).toBe(false);
+    expect(isForAgentOnly([text("what does [bb system] mean?")])).toBe(false);
+    expect(isForAgentOnly([])).toBe(false);
   });
 
   it("opens the turn once and streams a partial into the item its entry closes", () => {

@@ -53,6 +53,7 @@ import {
 import type { ScriptOutputs } from "./script-outputs.js";
 import {
   AGENT_ONLY_ENTRY_KIND,
+  isForAgentOnly,
   COMPACTION_ENTRY_KIND,
   compactionClosed,
   compactionOpened,
@@ -823,7 +824,10 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
             onAbort: "keep",
             entry: {
               kind: STEER_ENTRY_KIND,
-              data: { requestId: params.clientRequestId },
+              data: {
+                requestId: params.clientRequestId,
+                ...(isForAgentOnly(params.input) && { agentOnly: true }),
+              },
             },
           },
           PI_CONTEXT,
@@ -911,7 +915,13 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       let submission: Submission;
       try {
         submission = await conversation.submit(
-          { type: "input", content: text, requestId, whenBusy: "reject" },
+          {
+            type: "input",
+            content: text,
+            requestId,
+            whenBusy: "reject",
+            ...(args.delivery && { entry: { kind: AGENT_ONLY_ENTRY_KIND } }),
+          },
           PI_CONTEXT,
         );
       } catch (error) {
@@ -1120,9 +1130,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       const submission = await conversation.submit(
         {
           ...message.input,
-          ...(args.delivery &&
-          params.input.length > 0 &&
-          params.input.every((part) => part.visibility === "agent-only")
+          ...(args.delivery && isForAgentOnly(params.input)
             ? { entry: { kind: AGENT_ONLY_ENTRY_KIND } }
             : {}),
           whenBusy: "reject",
