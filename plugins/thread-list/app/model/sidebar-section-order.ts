@@ -3,7 +3,7 @@ import {
   buildNeighborReorderRequest,
 } from "./neighbor-reorder.js";
 import type { SidebarSectionId } from "./sidebar-section-id.js";
-import { reorderStoredOrder } from "./stored-order.js";
+import { haveSameOrder, reorderStoredOrder } from "./stored-order.js";
 
 type SidebarEntitySectionKind = "project" | "section" | "machine";
 export type LegacySidebarEntityAnchor = "projects" | "sections" | "machines";
@@ -158,9 +158,13 @@ export function applyVisibleSidebarSectionOrder({
     hasThreadsSection:
       hasThreadsSection !== false || storedOrder.includes("threads"),
   });
+  const visibleIds = fullOrder.filter((id) => nextIds.has(id));
+  if (haveSameOrder(visibleIds, nextVisibleOrder)) {
+    return haveSameOrder(fullOrder, storedOrder) ? null : fullOrder;
+  }
   return reorderStoredOrder({
     order: fullOrder,
-    visibleIds: fullOrder.filter((id) => nextIds.has(id)),
+    visibleIds,
     nextVisibleIds: nextVisibleOrder,
   });
 }

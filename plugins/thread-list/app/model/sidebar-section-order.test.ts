@@ -147,6 +147,51 @@ describe("insertSidebarSectionAfter", () => {
 });
 
 describe("applyVisibleSidebarSectionOrder", () => {
+  it("saves a new section moved below Threads when deleted sections are still stored", () => {
+    const created = buildSidebarEntitySectionId("section", "created");
+    const storedOrder = ["pinned", "threads", "section:deleted"];
+    const normalize = (order: readonly string[]) =>
+      normalizeSidebarSectionOrder({
+        storedOrder: order,
+        entitySectionIds: [created],
+        legacyEntityAnchor: "sections",
+        hasPinnedSection: true,
+      });
+    expect(normalize(storedOrder)).toEqual(["pinned", created, "threads"]);
+
+    const nextOrder = applyVisibleSidebarSectionOrder({
+      storedOrder,
+      nextVisibleOrder: ["pinned", "threads", created],
+      entitySectionIds: [created],
+      entityKind: "section",
+      legacyEntityAnchor: "sections",
+    });
+
+    expect(nextOrder).toEqual([
+      "pinned",
+      "threads",
+      "section:deleted",
+      created,
+    ]);
+    expect(normalize(nextOrder ?? storedOrder)).toEqual([
+      "pinned",
+      "threads",
+      created,
+    ]);
+  });
+
+  it("returns null when the stored order already matches", () => {
+    expect(
+      applyVisibleSidebarSectionOrder({
+        storedOrder: ["pinned", "threads", "section:a"],
+        nextVisibleOrder: ["pinned", "threads", "section:a"],
+        entitySectionIds: ["section:a"],
+        entityKind: "section",
+        legacyEntityAnchor: "sections",
+      }),
+    ).toBeNull();
+  });
+
   it("retains hidden, pinned, and disconnected slots when visible groups move", () => {
     expect(
       applyVisibleSidebarSectionOrder({
