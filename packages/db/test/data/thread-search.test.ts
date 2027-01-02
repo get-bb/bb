@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   encodeClientTurnRequestIdNumber,
   threadScope,
@@ -945,6 +945,91 @@ describe("thread search data", () => {
       expect(leadMatch?.text.endsWith("…")).toBe(true);
       expect(leadMatch?.text.length).toBeLessThanOrEqual(161);
       expect(leadMatch?.highlightRanges).toEqual([{ start: 0, end: 10 }]);
+    } finally {
+      closeConnection(db);
+    }
+  });
+
+  it("does not normalize an invisible suffix when early highlights fill the snippet", () => {
+    const { db, project } = setup();
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    try {
+      const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        projectId: project.id,
+        providerId: "codex",
+        title: "Notes",
+      });
+      const text = "🧪 Cafe\u0301 café " + "word ".repeat(70) + "雪 final";
+      upsertThreadSearchSegments(db, {
+        segments: [
+          {
+            threadId: thread.id,
+            sourceKind: "assistant_message",
+            sourceKey: "event:1",
+            sourceSeq: 1,
+            text,
+          },
+        ],
+      });
+
+      normalize.mockClear();
+      const results = searchThreadsWithPendingInteractionState(db, {
+        query: "final cafe caf",
+        limitPerGroup: 20,
+      });
+      const match = results.active.results[0]?.matches[0];
+      expect(match?.text).toBe(
+        "🧪 Cafe\u0301 café " + "word ".repeat(29).trimEnd() + "…",
+      );
+      expect(match?.highlightRanges).toEqual([
+        { start: 3, end: 7 },
+        { start: 9, end: 13 },
+      ]);
+      expect(normalize.mock.contexts).not.toContain("雪");
+    } finally {
+      normalize.mockRestore();
+      closeConnection(db);
+    }
+  });
+
+  it("keeps highlights beyond the probe when the snippet starts late", () => {
+    const { db, project } = setup();
+    try {
+      const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        projectId: project.id,
+        providerId: "codex",
+        title: "Notes",
+      });
+      const text =
+        "word ".repeat(54) +
+        "first " +
+        "more ".repeat(10) +
+        "second " +
+        "end ".repeat(60);
+      upsertThreadSearchSegments(db, {
+        segments: [
+          {
+            threadId: thread.id,
+            sourceKind: "assistant_message",
+            sourceKey: "event:1",
+            sourceSeq: 1,
+            text,
+          },
+        ],
+      });
+
+      const results = searchThreadsWithPendingInteractionState(db, {
+        query: "second first",
+        limitPerGroup: 20,
+      });
+      const match = results.active.results[0]?.matches[0];
+      expect(
+        match?.highlightRanges.map(({ start, end }) =>
+          match.text.slice(start, end),
+        ),
+      ).toEqual(["first", "second"]);
     } finally {
       closeConnection(db);
     }

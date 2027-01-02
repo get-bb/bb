@@ -1091,8 +1091,24 @@ function buildThreadSearchSnippet(args: {
   text: string;
   tokens: readonly string[];
 }): ThreadSearchSnippet {
-  const highlightRanges = findHighlightRanges(args);
   const text = args.text;
+  const probeLength = 2 * THREAD_SEARCH_SNIPPET_MAX_CHARS;
+  const prefixEnd =
+    text.length > probeLength ? text.lastIndexOf(" ", probeLength) : -1;
+  const prefixRanges =
+    prefixEnd >= THREAD_SEARCH_SNIPPET_MAX_CHARS
+      ? findHighlightRanges({
+          text: text.slice(0, prefixEnd),
+          tokens: args.tokens,
+        })
+      : [];
+  const firstPrefixMatch = prefixRanges[0];
+  const highlightRanges =
+    firstPrefixMatch &&
+    firstPrefixMatch.start + THREAD_SEARCH_SNIPPET_MAX_CHARS <= prefixEnd
+      ? prefixRanges
+      : findHighlightRanges(args);
+
   if (text.length <= THREAD_SEARCH_SNIPPET_MAX_CHARS) {
     return { highlightRanges, text };
   }
