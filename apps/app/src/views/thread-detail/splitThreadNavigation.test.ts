@@ -15,6 +15,7 @@ import {
   paneContentForPathname,
   paneContentRoute,
   reconcileLayoutForContent,
+  reconcileRestoredLayoutForContent,
 } from "./splitThreadNavigation";
 
 function twoPaneLayout(): SplitLayout {
@@ -107,6 +108,75 @@ describe("mixed page navigation", () => {
     if (content === null) throw new Error("expected plugin panel content");
 
     expect(paneContentRoute(content)).toBe("/plugins/evil/panel/x/settings");
+  });
+});
+
+describe("reconcileRestoredLayoutForContent", () => {
+  it("adds a missing composer to the right edge of the restored panes", () => {
+    const before = twoPaneLayout();
+    const after = reconcileRestoredLayoutForContent(before, {
+      kind: "new-thread",
+    });
+
+    expect(listPanes(after.root).map((pane) => pane.content)).toEqual([
+      { kind: "thread", projectId: "p1", threadId: "thread-1" },
+      { kind: "thread", projectId: "p1", threadId: "thread-2" },
+      { kind: "new-thread" },
+    ]);
+    expect(after.root).toMatchObject({ type: "split", dir: "row" });
+    expect(after.focusedPaneId).toBe(
+      findPaneByContent(after.root, { kind: "new-thread" })?.paneId,
+    );
+  });
+
+  it("focuses an existing composer pane instead of adding a second one", () => {
+    const composer = { kind: "new-thread" } as const;
+    const withComposer = splitPane(
+      twoPaneLayout(),
+      "pane-2",
+      "bottom",
+      composer,
+    );
+    const unfocused = { ...withComposer, focusedPaneId: "pane-1" };
+
+    const after = reconcileRestoredLayoutForContent(unfocused, composer);
+
+    expect(listPanes(after.root)).toHaveLength(3);
+    expect(after.focusedPaneId).toBe(
+      findPaneByContent(after.root, composer)?.paneId,
+    );
+  });
+
+  it("replaces the focused pane when restored panes already reach MAX_PANES", () => {
+    const eight = eightPaneLayout();
+    const focusedPaneId = eight.focusedPaneId;
+
+    const after = reconcileRestoredLayoutForContent(eight, {
+      kind: "new-thread",
+    });
+
+    expect(listPanes(after.root)).toHaveLength(MAX_PANES);
+    expect(after.focusedPaneId).toBe(focusedPaneId);
+    expect(findPaneByThread(after.root, "p1", "thread-8")).toBeNull();
+    expect(findPaneByContent(after.root, { kind: "new-thread" })?.paneId).toBe(
+      focusedPaneId,
+    );
+  });
+
+  it("keeps normal reconciliation for content other than the composer", () => {
+    const before = twoPaneLayout();
+
+    const after = reconcileRestoredLayoutForContent(before, {
+      kind: "thread",
+      projectId: "p1",
+      threadId: "thread-3",
+    });
+
+    expect(listPanes(after.root)).toHaveLength(2);
+    expect(findPaneByThread(after.root, "p1", "thread-2")).toBeNull();
+    expect(findPaneByThread(after.root, "p1", "thread-3")?.paneId).toBe(
+      before.focusedPaneId,
+    );
   });
 });
 

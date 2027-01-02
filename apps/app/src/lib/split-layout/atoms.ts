@@ -33,6 +33,9 @@ export const multiPaneSplitLayoutAtom = atom((get) => {
   return layout !== null && countPanes(layout.root) > 1 ? layout : null;
 });
 
+// Session-scoped so remounts such as Handoff use normal navigation reconciliation.
+export const startupRouteReconciledAtom = atom(false);
+
 export const MAXIMIZED_PANE_STORAGE_KEY = "bb.splitLayout.maximizedPaneId";
 
 export const maximizedPaneIdAtom = atomWithStorage<string | null>(
