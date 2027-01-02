@@ -84,6 +84,9 @@ import {
   listArchivedThreadsPendingTeardown,
   listRuntimeHostThreadIds,
   listThreadsWithPendingInteractionState,
+  searchThreadsWithPendingInteractionState,
+  THREAD_SEARCH_RARE_SEGMENT_MAX,
+  upsertThreadSearchSegmentBatch,
 } from "../src/data/threads.js";
 
 import { getOwnerUserId } from "../src/data/users.js";
@@ -275,6 +278,44 @@ function expectNoThreadOnlyEventSeek(details: string): void {
 describe("slow query index plans", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("filters each search word before probing a thread's segments", () => {
+    const { db, thread } = setup();
+    try {
+      const query = "amber birch coral dune";
+      upsertThreadSearchSegmentBatch(db, {
+        updatedAt: Date.now(),
+        segments: Array.from(
+          { length: THREAD_SEARCH_RARE_SEGMENT_MAX + 1 },
+          (_, i) => ({
+            threadId: thread.id,
+            sourceKey: String(i),
+            sourceSeq: i + 1,
+            sourceKind: "assistant_message" as const,
+            text: query,
+          }),
+        ),
+      });
+
+      const statements = captureStatements(db, () => {
+        searchThreadsWithPendingInteractionState(db, {
+          query,
+          limitPerGroup: 10,
+        });
+      });
+      const search = statements.find(({ sql }) =>
+        sql.includes("WITH query_tokens"),
+      );
+      expect(search).toBeDefined();
+      const plan = queryPlanDetails({ db, ...search! });
+      expect(plan).toMatch(/SCAN query_tokens\nSEARCH segment /);
+      expect(plan).not.toMatch(/SEARCH segment .*\nSCAN query_tokens/);
+      expect(plan.match(/^LIST SUBQUERY /gm)).toHaveLength(1);
+      expect(plan).toContain("REUSE LIST SUBQUERY");
+    } finally {
+      db.$client.close();
+    }
   });
 
   it("checks spawn-agent history without reading unrelated event payloads", () => {

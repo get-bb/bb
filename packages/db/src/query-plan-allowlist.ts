@@ -114,11 +114,4 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
     reason:
       "Thread search walks threads in result order and stops once the page and 101 counted matches are found; each probe stops at the thread's first matching segment, and a probed prefix with at most 1,000 matches restricts the walk to those segments' threads; check:query-costs measures it",
   },
-  {
-    rule: "nested-loop",
-    table: "thread_search_segments",
-    caller: `${THREADS}#listThreadSearchMatchRows`,
-    reason:
-      "query_tokens holds one row per distinct search token, so each segment probe scans only those few rows",
-  },
 ];

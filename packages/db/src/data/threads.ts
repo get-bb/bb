@@ -1361,7 +1361,7 @@ function listThreadSearchMatchRows(
         segment.source_seq AS sourceSeq,
         query_tokens.token AS token
       FROM query_tokens
-      JOIN thread_search_segments AS segment
+      CROSS JOIN thread_search_segments AS segment
       WHERE segment.rowid * ${tokenCount} + query_tokens.token
         IN token_segment_keys
     ),
