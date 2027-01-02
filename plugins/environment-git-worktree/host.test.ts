@@ -1197,6 +1197,39 @@ describe.concurrent("worktree host entry", () => {
     await harness.host.stop();
   });
 
+  it("keeps another thread's clean checkout when restoring a shared branch", async ({
+    onTestFinished,
+  }) => {
+    const { sourcePath, dataDir } =
+      await createSourceRepository(onTestFinished);
+    const harness = createHarness(dataDir);
+    onTestFinished(() => harness.experimental_dispose());
+    const branchName = "bb/shared";
+    await git(sourcePath, "branch", branchName);
+    const restore = (pathKey: string) =>
+      harness.experimental_call("create", {
+        ...createInput({
+          operationId: pathKey,
+          sourcePath,
+          pathKey,
+          branchName,
+        }),
+        branchMode: "reuse-existing",
+      });
+
+    const first = await restore("thr_first-2");
+    if (first.status !== "created") throw new Error(first.message);
+    const holder = await hostGit.findWorktreeForBranch(sourcePath, branchName);
+    expect(holder).not.toBeNull();
+    const second = await restore("thr_second-2");
+
+    expect(existsSync(join(first.path, ".git"))).toBe(true);
+    expect(await hostGit.findWorktreeForBranch(sourcePath, branchName)).toBe(
+      holder,
+    );
+    expect(second.status).toBe("failed");
+  });
+
   it("leaves a dirty earlier attempt alone when it holds the branch", async ({
     onTestFinished,
   }) => {
