@@ -40,9 +40,14 @@ export type AgentRunApi = Changes & {
   actAs?: Client<typeof People>["actAs"];
 };
 export type ReconcileApi = AgentRunApi & {
+  pluginId: string;
   threads: {
     get(threadId: string): Promise<unknown>;
-    queue: { list(options: { threadId: string }): Promise<unknown[]> };
+    queue: {
+      list(options: {
+        threadId: string;
+      }): Promise<{ originPluginId: string | null }[]>;
+    };
   };
 };
 export type ScriptRunApi = AgentRunApi & {
@@ -535,6 +540,31 @@ async function reconcileOutcome(
       }`,
     };
   }
+  if (
+    thread.status === "starting" ||
+    thread.status === "active" ||
+    thread.status === "stopping"
+  ) {
+    return null;
+  }
+
+  const threadId = run.threadId;
+  try {
+    const queued = await bb.threads.queue.list({ threadId });
+    if (
+      queued.some(
+        (entry) =>
+          thread.status === "pending" || entry.originPluginId === bb.pluginId,
+      )
+    ) {
+      return null;
+    }
+  } catch (error) {
+    bb.logger.warn(
+      `Could not list queued messages of thread ${threadId} for running automation run ${run.id}; checking again on the next sweep: ${errorMessage(error)}`,
+    );
+    return "unchecked";
+  }
   switch (thread.status) {
     case "idle":
       return { status: "succeeded" };
@@ -544,33 +574,11 @@ async function reconcileOutcome(
         error: "Turn failed while the automations plugin was not running",
       };
     case "pending":
-      return pendingThreadOutcome(bb, run, run.threadId);
-    case "starting":
-    case "active":
-    case "stopping":
-      return null;
+      return {
+        status: "skipped",
+        skipReason: `cancelled: thread ${threadId} has no message left to run`,
+      };
   }
-}
-
-async function pendingThreadOutcome(
-  bb: ReconcileApi,
-  run: AutomationRunRow,
-  threadId: string,
-): Promise<ReconcileOutcome | "unchecked" | null> {
-  let queued: unknown[];
-  try {
-    queued = await bb.threads.queue.list({ threadId });
-  } catch (error) {
-    bb.logger.warn(
-      `Could not list queued messages of thread ${threadId} for running automation run ${run.id}; checking again on the next sweep: ${errorMessage(error)}`,
-    );
-    return "unchecked";
-  }
-  if (queued.length > 0) return null;
-  return {
-    status: "skipped",
-    skipReason: `cancelled: thread ${threadId} has no message left to run`,
-  };
 }
 
 export function disableAutomationsForDeletedThreadEvent(
