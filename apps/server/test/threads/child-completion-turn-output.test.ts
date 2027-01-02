@@ -134,6 +134,7 @@ async function runChildTurns(
 async function postChildTurn(
   harness: TestAppHarness,
   args: ReturnType<typeof seedParentAndChild> & { turn: ChildTurn },
+  advanceMs = 2_000,
 ): Promise<void> {
   const { child, environment, session, turn } = args;
   seedTurnStarted(harness.deps, {
@@ -151,12 +152,94 @@ async function postChildTurn(
     }),
   });
   expect(response.status, await response.clone().text()).toBe(200);
-  await vi.advanceTimersByTimeAsync(2_000);
+  await vi.advanceTimersByTimeAsync(advanceMs);
 }
 
 afterEach(() => vi.useRealTimers());
 
 describe("child completion output is scoped to the completed root turn", () => {
+  it("points to the child log for earlier root messages in one turn", async () => {
+    await withTestHarness(async (harness) => {
+      const family = seedParentAndChild(harness);
+      vi.useFakeTimers();
+      await postChildTurn(harness, {
+        ...family,
+        turn: {
+          turnId: "turn-multi",
+          messages: [{ text: "Inventory complete." }, { text: "Ready." }],
+        },
+      });
+
+      const [notice] = readParentNotices(harness, family.parent.id);
+      expect(notice?.text).toContain("Ready.");
+      expect(notice?.text).not.toContain("Inventory complete.");
+      expect(notice?.text).toContain(`bb thread log ${family.child.id}`);
+      expect(notice?.text).toMatch(/earlier messages/i);
+    });
+  });
+
+  it("points to the child log when another turn replaces a pending report", async () => {
+    await withTestHarness(async (harness) => {
+      const family = seedParentAndChild(harness);
+      vi.useFakeTimers();
+      await postChildTurn(
+        harness,
+        {
+          ...family,
+          turn: { turnId: "first", messages: [{ text: "First result." }] },
+        },
+        1,
+      );
+      await postChildTurn(
+        harness,
+        {
+          ...family,
+          turn: { turnId: "second", messages: [{ text: "Second result." }] },
+        },
+        1,
+      );
+
+      const notices = readParentNotices(harness, family.parent.id);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]?.text).toContain("Second result.");
+      expect(notices[0]?.text).not.toContain("First result.");
+      expect(notices[0]?.text).toContain(`bb thread log ${family.child.id}`);
+    });
+  });
+
+  it("points to child logs when batching reports from different children", async () => {
+    await withTestHarness(async (harness) => {
+      const family = seedParentAndChild(harness);
+      const sibling = seedThread(harness.deps, {
+        projectId: family.child.projectId,
+        environmentId: family.environment.id,
+        parentThreadId: family.parent.id,
+        parentNotifications: "auto",
+        status: "active",
+        title: "Sibling",
+      });
+      vi.useFakeTimers();
+      for (const child of [family.child, sibling]) {
+        await postChildTurn(
+          harness,
+          {
+            ...family,
+            child,
+            turn: { turnId: child.id, messages: [{ text: "Work done." }] },
+          },
+          1,
+        );
+      }
+
+      const notices = readParentNotices(harness, family.parent.id);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]?.text).toContain(family.child.id);
+      expect(notices[0]?.text).toContain(sibling.id);
+      expect(notices[0]?.text).not.toContain("Work done.");
+      expect(notices[0]?.text).toContain("bb thread log");
+    });
+  });
+
   it("does not repeat a previous result for later turns without output", async () => {
     await withTestHarness(async (harness) => {
       const notices = await runChildTurns(harness, [
@@ -226,6 +309,7 @@ describe("child completion output is scoped to the completed root turn", () => {
       expect(notices).toHaveLength(2);
       expect(notices[0]).toContain("Root result after nested work.");
       expect(notices[0]).not.toContain("Subagent detail.");
+      expect(notices[0]).not.toContain("bb thread log");
       expect(notices[1]).toContain("No final output was recorded.");
       expect(notices[1]).not.toContain("Nested only.");
       expect(notices[1]).not.toContain("Root result after nested work.");
