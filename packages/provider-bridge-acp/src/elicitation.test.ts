@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
+import {
+  OPENCODE_ACP_DIALECT,
+  GENERIC_ACP_DIALECT,
+  OMP_ACP_DIALECT,
+} from "./dialect.js";
 import { planAcpElicitation } from "./elicitation.js";
 
 function planGeneric(params: unknown) {
-  return planAcpElicitation(params, { descriptionIsHeading: false });
+  return planAcpElicitation(params, GENERIC_ACP_DIALECT);
 }
 
 function planOmp(params: unknown) {
-  return planAcpElicitation(params, { descriptionIsHeading: true });
+  return planAcpElicitation(params, OMP_ACP_DIALECT);
 }
 
 function form(
@@ -235,6 +240,109 @@ describe("planAcpElicitation", () => {
     ).toEqual({ action: "decline" });
     expect(plan.toResponse({ kind: "user_answer", answers: {} })).toEqual({
       unmappable: "the answer was neither Accept nor Decline",
+    });
+  });
+
+  describe("OpenCode custom answers", () => {
+    const q0 = {
+      type: "string",
+      title: "Palette",
+      description: "Choose a color.",
+      oneOf: [
+        { const: "Slate", title: "Slate", description: "Cool gray" },
+        { const: "Lime", title: "Lime", description: "Bright green" },
+        { const: "Rose", title: "Rose", description: "Warm pink" },
+      ],
+    };
+    const q0_custom = {
+      type: "string",
+      title: "Palette (other)",
+      description: "Type your own answer",
+    };
+
+    it("asks once and returns the label or the custom key, not both", () => {
+      const params = form({ q0, q0_custom }, "Questions", []);
+      const plan = questions(planAcpElicitation(params, OPENCODE_ACP_DIALECT));
+      expect(plan.payload.questions).toEqual([
+        {
+          id: "q0",
+          prompt: "Questions\n\nPalette\nChoose a color.",
+          shortLabel: "Palette",
+          multiSelect: false,
+          options: q0.oneOf.map(({ const: value, title, description }) => ({
+            value,
+            label: title,
+            description,
+          })),
+          allowFreeText: true,
+          required: false,
+        },
+      ]);
+      expect(
+        plan.toResponse({
+          kind: "user_answer",
+          answers: { q0: { selected: ["Lime"] } },
+        }),
+      ).toEqual({ action: "accept", content: { q0: "Lime" } });
+      expect(
+        plan.toResponse({
+          kind: "user_answer",
+          answers: { q0: { selected: [], freeText: "Gold" } },
+        }),
+      ).toEqual({ action: "accept", content: { q0_custom: "Gold" } });
+      expect(plan.toResponse({ kind: "user_answer", answers: {} })).toEqual({
+        action: "accept",
+        content: {},
+      });
+      expect(questions(planGeneric(params)).payload.questions).toHaveLength(2);
+    });
+
+    it("keeps an actual option named other selectable", () => {
+      const pick = {
+        ...q0,
+        oneOf: [...q0.oneOf, { const: "other", title: "other" }],
+      };
+      const plan = questions(
+        planAcpElicitation(
+          form({ q0: pick, q0_custom }, "Questions", []),
+          OPENCODE_ACP_DIALECT,
+        ),
+      );
+      expect(plan.payload.questions[0]?.options).toHaveLength(4);
+      expect(
+        plan.toResponse({
+          kind: "user_answer",
+          answers: { q0: { selected: ["other"] } },
+        }),
+      ).toEqual({ action: "accept", content: { q0: "other" } });
+    });
+
+    it("keeps required, constrained, unrelated and over-limit fields separate", () => {
+      const large = {
+        ...q0,
+        oneOf: [...q0.oneOf, { const: "Tan" }, { const: "Gold" }],
+      };
+      for (const params of [
+        form({ q0, q0_custom }, "Questions", ["q0"]),
+        form({ q0, q0_custom }, "Questions", ["q0_custom"]),
+        form(
+          { q0, q0_custom: { ...q0_custom, minLength: 5 } },
+          "Questions",
+          [],
+        ),
+        form(
+          { q0, q0_custom: { type: "string", title: "Notes" } },
+          "Questions",
+          [],
+        ),
+        form({ q0: large, q0_custom }, "Questions", []),
+      ]) {
+        expect(
+          questions(
+            planAcpElicitation(params, OPENCODE_ACP_DIALECT),
+          ).payload.questions.map((q) => q.id),
+        ).toEqual(["q0", "q0_custom"]);
+      }
     });
   });
 

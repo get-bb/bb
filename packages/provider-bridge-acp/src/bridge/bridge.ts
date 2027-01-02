@@ -2237,10 +2237,7 @@ function handleElicitationRequest(
     answerWithoutUser(session, responder, COMPACTION_QUESTION_CAUSE);
     return;
   }
-  const plan = planAcpElicitation(params, {
-    descriptionIsHeading:
-      session.dialect.elicitationDescriptionIsHeading === true,
-  });
+  const plan = planAcpElicitation(params, session.dialect);
   if (plan.kind === "unsupported") {
     answerWithoutUser(session, responder, {
       kind: "unshowable-request",

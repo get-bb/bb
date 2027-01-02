@@ -7,6 +7,7 @@ import {
   type UserQuestionPendingInteractionPayload,
   type UserQuestionPendingInteractionResolution,
 } from "@bb/domain";
+import type { AcpDialect } from "./dialect.js";
 import { isJsonObject, readString } from "./session/decode.js";
 import type { AcpJsonObject } from "./session/session-types.js";
 
@@ -46,10 +47,6 @@ interface AcpElicitationChoice {
   value: string;
   label: string;
   description?: string;
-}
-
-export interface AcpElicitationPresentation {
-  descriptionIsHeading: boolean;
 }
 
 type AcpElicitationField =
@@ -160,6 +157,7 @@ function readRequiredNames(schema: unknown): Set<string> {
 function otherCompanionFor(
   entry: FormField,
   fieldsByName: ReadonlyMap<string, FormField>,
+  dialect: AcpDialect,
 ): OtherCompanion | null {
   if (entry.field.kind !== "choice" && entry.field.kind !== "multiChoice") {
     return null;
@@ -180,6 +178,29 @@ function otherCompanionFor(
       companion.schema["format"] === undefined
     ) {
       return { name: companion.name, choice };
+    }
+  }
+  if (
+    dialect.id === "opencode" &&
+    entry.schema["type"] === "string" &&
+    /^q\d+$/.test(entry.name) &&
+    !entry.required &&
+    entry.field.kind === "choice" &&
+    entry.field.choices.length <= USER_QUESTION_MAX_OPTIONS &&
+    typeof entry.schema["title"] === "string" &&
+    Array.isArray(entry.schema["oneOf"])
+  ) {
+    const custom = fieldsByName.get(`${entry.name}_custom`);
+    if (
+      custom?.field.kind === "text" &&
+      !custom.required &&
+      custom.schema["title"] === `${entry.schema["title"]} (other)` &&
+      custom.schema["description"] === "Type your own answer" &&
+      Object.keys(custom.schema).every(
+        (key) => key === "type" || key === "title" || key === "description",
+      )
+    ) {
+      return { name: custom.name, choice: null };
     }
   }
   return null;
@@ -208,12 +229,16 @@ function questionFor(
   required: boolean,
   other: OtherCompanion | null,
   message: string | undefined,
-  presentation: AcpElicitationPresentation,
+  dialect: AcpDialect,
 ): PendingInteractionUserQuestionQuestion {
   const label = readString(schema, "title")?.trim() || name;
   const description = readString(schema, "description")?.trim() || undefined;
-  const heading = presentation.descriptionIsHeading ? description : undefined;
-  const detail = presentation.descriptionIsHeading ? undefined : description;
+  const heading = dialect.elicitationDescriptionIsHeading
+    ? description
+    : undefined;
+  const detail = dialect.elicitationDescriptionIsHeading
+    ? undefined
+    : description;
   const lead = message !== undefined && message !== label ? message : undefined;
   const lines = [
     ...(lead ? [lead, ""] : []),
@@ -398,7 +423,7 @@ function planConfirmation(message: string | undefined): AcpElicitationPlan {
 
 export function planAcpElicitation(
   params: unknown,
-  presentation: AcpElicitationPresentation,
+  dialect: AcpDialect,
 ): AcpElicitationPlan {
   if (!isJsonObject(params)) {
     return { kind: "unsupported", reason: "the request was malformed" };
@@ -443,7 +468,7 @@ export function planAcpElicitation(
     if (foldedNames.has(entry.name)) {
       continue;
     }
-    const other = otherCompanionFor(entry, fieldsByName);
+    const other = otherCompanionFor(entry, fieldsByName, dialect);
     if (other !== null && !foldedNames.has(other.name)) {
       companions.set(entry.name, other);
       foldedNames.add(other.name);
@@ -479,7 +504,7 @@ export function planAcpElicitation(
         entry.required,
         other,
         planned.length === 0 ? message : undefined,
-        presentation,
+        dialect,
       ),
     });
   }
