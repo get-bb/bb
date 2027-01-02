@@ -1,4 +1,5 @@
 import { getThread, threads } from "@bb/db";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { eq } from "drizzle-orm";
 import {
   encodeClientTurnRequestIdNumber,
@@ -11,6 +12,7 @@ import {
   type TurnRequestTarget,
 } from "@bb/domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { listQueuedThreadCommands } from "../helpers/commands.js";
 import { readJson } from "../helpers/json.js";
 import { textInput } from "../helpers/prompt-input.js";
 import {
@@ -19,6 +21,7 @@ import {
   seedProjectWithSource,
   seedStoredEvent,
   seedThread,
+  seedThreadFixture,
 } from "../helpers/seed.js";
 import {
   withTestHarness as withBaseHarness,
@@ -327,6 +330,57 @@ describe("thread title regeneration", () => {
       expect(prompt).not.toContain("Reply number 8 ");
     });
   });
+
+  it.each(["Generated", "Original"])(
+    "keeps a manual rename while regeneration returns %s",
+    async (generated) => {
+      const started = createDeferredPromise<void>();
+      const result = createDeferredPromise<string>();
+      completeTitle.mockImplementation(() => {
+        started.resolve();
+        return result.promise;
+      });
+      await withTitleService(async (harness) => {
+        const { thread } = seedThreadFixture(harness, {
+          thread: { title: "Original" },
+        });
+        seedTurnRequest(harness, {
+          threadId: thread.id,
+          sequence: 1,
+          initiator: "user",
+          target: { kind: "thread-start" },
+          input: textInput("Investigate a flaky upload test"),
+        });
+
+        const pending = regenerate(harness, thread.id);
+        await started.promise;
+        const rename = await harness.app.request(
+          `/api/v1/threads/${thread.id}`,
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ title: "Manual" }),
+          },
+        );
+        expect(rename.status).toBe(200);
+        expect(getThread(harness.db, thread.id)?.title).toBe("Manual");
+
+        const notify = vi.spyOn(harness.hub, "notifyThread");
+        result.resolve(generated);
+        const response = await pending;
+
+        expect(response.status).toBe(200);
+        expect(threadSchema.parse(await readJson(response)).title).toBe(
+          "Manual",
+        );
+        expect(getThread(harness.db, thread.id)?.title).toBe("Manual");
+        expect(notify).not.toHaveBeenCalled();
+        expect(
+          listQueuedThreadCommands(harness, "thread.rename", thread.id),
+        ).toMatchObject([{ title: "Manual" }]);
+      });
+    },
+  );
 
   it("leaves the thread untouched when the generated title matches the current one", async () => {
     completeTitle.mockResolvedValue("Investigate the flaky upload test");

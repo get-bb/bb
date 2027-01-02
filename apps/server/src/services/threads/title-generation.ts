@@ -19,6 +19,7 @@ import {
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import type { AiFailureReason } from "../ai/ai-services.js";
+import { requirePublicThread } from "../lib/entity-lookup.js";
 import { readTextAttachmentPrefix } from "../projects/attachments.js";
 import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
 import { parseStoredTurnRequestEvent } from "./thread-events.js";
@@ -463,8 +464,9 @@ export async function regenerateThreadTitle(
       `${outcome.service.displayName} returned an empty title`,
     );
   }
-  if (title === args.thread.title) {
-    return args.thread;
+  const current = requirePublicThread(deps.db, args.thread.id);
+  if (current.title !== args.thread.title || title === current.title) {
+    return current;
   }
   const thread = updateThread(deps.db, deps.hub, args.thread.id, { title });
   if (thread === null) {
