@@ -606,6 +606,33 @@ describe("MarkdownPreview", () => {
     expect(pathsExist).not.toHaveBeenCalled();
   });
 
+  it("keeps inline code in a link label out of file detection", async () => {
+    const { pathsExist, wrapper } = createMarkdownLocalFileHostTestWrapper(
+      () => true,
+    );
+    const onOpenLink = vi.fn(() => true);
+    const { container } = render(
+      <MarkdownPreview
+        content="[**`notes.md`**](https://docs.invalid/read) and `other.ts`"
+        linkRouting={{ ...inlineCodeLinkRouting, onOpenLink }}
+      />,
+      { wrapper },
+    );
+
+    await screen.findByRole("link", { name: "other.ts" });
+    expect(pathsExist.mock.calls.flatMap(([request]) => request.paths)).toEqual(
+      ["/workspace/other.ts"],
+    );
+    expect(container.querySelector("a a")).toBeNull();
+    const label = screen.getByText("notes.md");
+    expect(label.tagName).toBe("CODE");
+    fireEvent.click(label);
+    expect(onOpenLink).toHaveBeenCalledExactlyOnceWith({
+      href: "https://docs.invalid/read",
+    });
+    expect(inlineCodeLinkRouting.localFile.onOpenLink).not.toHaveBeenCalled();
+  });
+
   it("links only inline-code file references that exist on the host, checked in one batch", async () => {
     const { pathsExist, wrapper } = createMarkdownLocalFileHostTestWrapper(
       (path) => path === "/workspace/src/app.ts",

@@ -682,6 +682,8 @@ function appendMarkdownLinkIcon(
   );
 }
 
+const InsideMarkdownAnchorContext = createContext(false);
+
 function MarkdownAnchor({
   children,
   href,
@@ -753,19 +755,21 @@ function MarkdownAnchor({
           handleAnchorClick(event);
       }}
     >
-      {localFileLink
-        ? appendMarkdownLinkIcon(
-            children,
-            openTarget === undefined ? (
-              MARKDOWN_LOCAL_FILE_LINK_ICON
-            ) : (
-              <WorkspaceOpenTargetIcon
-                target={openTarget}
-                className="ml-1 inline-block size-3.5 align-[-0.2em]"
-              />
-            ),
-          )
-        : children}
+      <InsideMarkdownAnchorContext value={true}>
+        {localFileLink
+          ? appendMarkdownLinkIcon(
+              children,
+              openTarget === undefined ? (
+                MARKDOWN_LOCAL_FILE_LINK_ICON
+              ) : (
+                <WorkspaceOpenTargetIcon
+                  target={openTarget}
+                  className="ml-1 inline-block size-3.5 align-[-0.2em]"
+                />
+              ),
+            )
+          : children}
+      </InsideMarkdownAnchorContext>
     </RouteAnchor>
   );
   if (contextMenuItems === null || contextMenuItems.length === 0) {
@@ -1474,11 +1478,12 @@ function MarkdownLink(props: MarkdownAnchorProps) {
 function MarkdownCodeRenderer(props: MarkdownCodeProps) {
   const { imagePolicy, linkRouting, preferredTheme, rewriteLocalhostLinks } =
     useMarkdownRenderOptions();
+  const insideAnchor = useContext(InsideMarkdownAnchorContext);
   return (
     <MarkdownCode
       {...props}
       imagePolicy={imagePolicy}
-      linkRouting={linkRouting}
+      linkRouting={insideAnchor ? undefined : linkRouting}
       preferredTheme={preferredTheme}
       rewriteLocalhostLinks={rewriteLocalhostLinks}
     />
