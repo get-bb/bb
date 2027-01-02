@@ -214,6 +214,53 @@ describe("workspace path discovery", () => {
     }
   });
 
+  it.each(["EACCES", "EPERM", "EIO"])(
+    "always reports %s at the root and skips only permission errors below it",
+    async (code) => {
+      const root = await fs.realpath(await createRoot());
+      const archive = path.join(root, "archive");
+      await write(root, "archive/widget.ts");
+      await write(root, "src/widget.ts");
+      const error = Object.assign(new Error("scandir failed"), { code });
+      const read = fs.readdir;
+      const spy = vi
+        .spyOn(fs, "readdir")
+        .mockImplementation(async (...args) => {
+          if (args[0] === archive) throw error;
+          return read(...args);
+        });
+      const search = (dir: string) =>
+        listHostPaths(
+          {
+            type: "host.list_paths",
+            rootPaths: [dir],
+            followRootSymlink: false,
+            includeFiles: true,
+            includeDirectories: false,
+            includeHidden: false,
+            respectGitIgnore: false,
+            excludeNames: [],
+            query: "widget",
+            limit: 2,
+          },
+          new AbortController().signal,
+        );
+      try {
+        await expect(search(archive)).rejects.toBe(error);
+        if (code === "EIO") {
+          await expect(search(root)).rejects.toBe(error);
+        } else {
+          const result = await search(root);
+          expect(result.paths.map((entry) => entry.path)).toEqual([
+            "src/widget.ts",
+          ]);
+        }
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
   it("does not retain failed discovery", async () => {
     const root = path.join(await createRoot(), "missing");
     await expect(listWorkspacePaths(listingArgs(root))).rejects.toMatchObject({

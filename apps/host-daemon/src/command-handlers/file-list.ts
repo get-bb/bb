@@ -7,6 +7,7 @@ import type {
   HostPathEntryKind,
 } from "@bb/host-daemon-contract";
 import { ExpectedCommandDispatchError } from "../command-dispatch-support.js";
+import { isFsErrorWithCode } from "../fs-errors.js";
 import { runInSerialLane } from "../serial-lane.js";
 import {
   detectGitRepo,
@@ -425,7 +426,19 @@ async function listPathsRecursively(
 ): Promise<void> {
   throwIfPathSearchCancelled(args.signal);
   if (args.results.length >= args.maxPaths) return;
-  const entries = await fs.readdir(args.dir, { withFileTypes: true });
+  let entries;
+  try {
+    entries = await fs.readdir(args.dir, { withFileTypes: true });
+  } catch (error) {
+    throwIfPathSearchCancelled(args.signal);
+    if (
+      args.relativePrefix &&
+      (isFsErrorWithCode(error, "EACCES") || isFsErrorWithCode(error, "EPERM"))
+    ) {
+      return;
+    }
+    throw error;
+  }
   throwIfPathSearchCancelled(args.signal);
   const results = args.results;
   for (const entry of entries) {
