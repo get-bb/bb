@@ -35,6 +35,7 @@ import {
   dimInactiveSplitsAtom,
   maximizedPaneIdAtom,
   splitLayoutAtom,
+  startupRouteReconciledAtom,
 } from "@/lib/split-layout/atoms";
 import {
   computePaneRects,
@@ -102,6 +103,7 @@ import {
   focusedPaneRoute,
   paneContentRoute,
   reconcileLayoutForContent,
+  reconcileRestoredLayoutForContent,
   replaceOriginPaneContent,
   threadPaneContent,
 } from "./splitThreadNavigation";
@@ -352,6 +354,9 @@ function SplitThreadAreaContent({ routeContent }: SplitThreadAreaProps) {
   const dimsInactiveSplits = useAtomValue(dimInactiveSplitsAtom);
   const [maximizedPaneId, setMaximizedPaneIdAtom] =
     useAtom(maximizedPaneIdAtom);
+  const [startupRouteReconciled, setStartupRouteReconciled] = useAtom(
+    startupRouteReconciledAtom,
+  );
   const secondaryPanelRegistry = useMemo(
     () => createPaneSecondaryPanelRegistry(),
     [],
@@ -370,6 +375,7 @@ function SplitThreadAreaContent({ routeContent }: SplitThreadAreaProps) {
     content: PaneContent;
     from: SplitLayout | null;
     layout: SplitLayout;
+    startup: boolean;
   } | null>(null);
   let layout = storedLayout;
   if (currentContent !== null) {
@@ -377,7 +383,10 @@ function SplitThreadAreaContent({ routeContent }: SplitThreadAreaProps) {
       const next = {
         content: currentContent,
         from: storedLayout,
-        layout: reconcileLayoutForContent(storedLayout, currentContent),
+        layout: startupRouteReconciled
+          ? reconcileLayoutForContent(storedLayout, currentContent)
+          : reconcileRestoredLayoutForContent(storedLayout, currentContent),
+        startup: !startupRouteReconciled,
       };
       setReconciliation(next);
       layout = next.layout;
@@ -391,9 +400,14 @@ function SplitThreadAreaContent({ routeContent }: SplitThreadAreaProps) {
       return;
     }
     setLayout((previous) =>
-      reconcileLayoutForContent(previous, reconciliation.content),
+      reconciliation.startup
+        ? reconcileRestoredLayoutForContent(previous, reconciliation.content)
+        : reconcileLayoutForContent(previous, reconciliation.content),
     );
-  }, [reconciliation, setLayout]);
+    if (reconciliation.startup) {
+      setStartupRouteReconciled(true);
+    }
+  }, [reconciliation, setLayout, setStartupRouteReconciled]);
   const panes = layout === null ? [] : listPanes(layout.root);
   const isSplitActive = splitWorkspaceActive && panes.length > 1;
   const maximizedPane =

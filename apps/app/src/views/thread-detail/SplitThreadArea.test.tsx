@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider, useStore } from "jotai";
 import {
+  StrictMode,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -30,6 +31,7 @@ import {
   dimInactiveSplitsAtom,
   maximizedPaneIdAtom,
   splitLayoutAtom,
+  startupRouteReconciledAtom,
 } from "@/lib/split-layout/atoms";
 import { openThread } from "@/lib/split-layout/openThread";
 import { wsManager } from "@/lib/ws";
@@ -861,6 +863,21 @@ function RouteAwareSplitArea() {
   );
 }
 
+function HandoffWorkspace() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isLegacyProjectCompose = location.pathname.startsWith("/projects/");
+  useEffect(() => {
+    if (isLegacyProjectCompose) {
+      void navigate("/", { replace: true });
+    }
+  }, [isLegacyProjectCompose, navigate]);
+  if (isLegacyProjectCompose) {
+    return null;
+  }
+  return <RouteAwareSplitArea />;
+}
+
 function renderSplitArea(options: {
   path: string;
   layout?: SplitLayout;
@@ -869,8 +886,10 @@ function renderSplitArea(options: {
   routeContent?: PaneContent;
   routeAwareContent?: boolean;
   leavableWorkspace?: boolean;
+  handoffWorkspace?: boolean;
   pluginPanelLifecycle?: boolean;
   maximizedPaneId?: string;
+  strictMode?: boolean;
 }) {
   const store = createStore();
   if (options.layout !== undefined) {
@@ -879,7 +898,7 @@ function renderSplitArea(options: {
   if (options.maximizedPaneId !== undefined) {
     store.set(maximizedPaneIdAtom, options.maximizedPaneId);
   }
-  render(
+  const tree = (
     <TooltipProvider delayDuration={0}>
       <JotaiProvider store={store}>
         <QueryClientProvider client={queryClient}>
@@ -889,6 +908,8 @@ function renderSplitArea(options: {
                 <PluginPanelLifecycleHarness />
               ) : options.leavableWorkspace ? (
                 <LeavableWorkspace />
+              ) : options.handoffWorkspace ? (
+                <HandoffWorkspace />
               ) : options.routeAwareContent ? (
                 <RouteAwareSplitArea />
               ) : (
@@ -904,8 +925,9 @@ function renderSplitArea(options: {
           </MemoryRouter>
         </QueryClientProvider>
       </JotaiProvider>
-    </TooltipProvider>,
+    </TooltipProvider>
   );
+  render(options.strictMode ? <StrictMode>{tree}</StrictMode> : tree);
   return store;
 }
 
@@ -2025,6 +2047,64 @@ describe("SplitThreadArea", () => {
           (pane) => pane.getAttribute("data-window-top-left-owner") === "true",
         ),
     ).toEqual([screen.getByTestId("pane-thr-a")]);
+  });
+
+  it.each([false, true])(
+    "keeps restored thread panes when the root compose route first reconciles (strict mode: %s)",
+    async (strictMode) => {
+      const store = renderSplitArea({
+        path: "/",
+        layout: twoPaneLayout("pane-1"),
+        routeContent: newThreadContent,
+        strictMode,
+      });
+
+      expect(await screen.findByTestId("pane-thr-a")).toBeTruthy();
+      expect(screen.getByTestId("pane-thr-b")).toBeTruthy();
+      expect(screen.getByTestId("root-compose-view")).toBeTruthy();
+      await waitFor(() => {
+        const restored = store.get(splitLayoutAtom);
+        if (restored === null) {
+          throw new Error("Expected a restored split layout");
+        }
+        expect(listPanes(restored.root).map((pane) => pane.content)).toEqual([
+          threadContent("thr-a"),
+          threadContent("thr-b"),
+          newThreadContent,
+        ]);
+        expect(
+          listPanes(restored.root).find(
+            (pane) => pane.paneId === restored.focusedPaneId,
+          )?.content,
+        ).toEqual(newThreadContent);
+        expect(store.get(startupRouteReconciledAtom)).toBe(true);
+      });
+    },
+  );
+
+  it("replaces the focused pane when a handoff remounts the workspace on the root compose route", async () => {
+    const store = renderSplitArea({
+      path: threadPath("thr-b"),
+      layout: twoPaneLayout("pane-2"),
+      handoffWorkspace: true,
+      externalTo: "/projects/proj_1",
+    });
+    await screen.findByTestId("pane-thr-b");
+    await waitFor(() =>
+      expect(store.get(startupRouteReconciledAtom)).toBe(true),
+    );
+
+    fireEvent.click(screen.getByTestId("external-nav"));
+
+    expect(await screen.findByTestId("root-compose-view")).toBeTruthy();
+    expect(screen.getByTestId("pane-thr-a")).toBeTruthy();
+    await waitFor(() => {
+      expect(paneContents(store.get(splitLayoutAtom))).toEqual([
+        threadContent("thr-a"),
+        newThreadContent,
+      ]);
+    });
+    expect(screen.queryByTestId("pane-thr-b")).toBeNull();
   });
 
   it("shows the destination thread in the commit that changes the route", async () => {
