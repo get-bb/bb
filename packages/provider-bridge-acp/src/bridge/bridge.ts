@@ -2990,6 +2990,12 @@ async function startAgentSession(
       resumeProviderThreadId !== undefined &&
       (capabilities.session.resume || supportsLoadSession)
     ) {
+      const restorePromptParams =
+        request.kind === "resume" &&
+        dialect.id === "antigravity" &&
+        params.instructions
+          ? dialect.systemPromptParams?.(params.instructions, capabilities)
+          : undefined;
       const restoreMethod = capabilities.session.resume
         ? "session/resume"
         : "session/load";
@@ -3005,6 +3011,7 @@ async function startAgentSession(
             cwd: params.cwd,
             mcpServers,
             ...additionalSessionDirectories(params, capabilities),
+            ...restorePromptParams,
           },
           resultSchema: z.union([acpConfigStateResultSchema, z.null()]),
           timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
@@ -3018,7 +3025,13 @@ async function startAgentSession(
         rememberGrokContextWindow(session, configState?.models);
         sessionId = resumeProviderThreadId;
       } catch (error) {
-        if (isAcpAuthRequiredResponse(error) || request.kind === "fork") {
+        if (
+          isAcpAuthRequiredResponse(error) ||
+          request.kind === "fork" ||
+          (restorePromptParams !== undefined &&
+            error instanceof AcpAgentResponseError &&
+            error.code === BRIDGE_JSON_RPC_ERRORS.INVALID_PARAMS)
+        ) {
           throw error;
         }
         sessionId = undefined;

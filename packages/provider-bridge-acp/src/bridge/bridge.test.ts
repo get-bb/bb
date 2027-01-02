@@ -7856,6 +7856,89 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
     expect(threadEventsOfType("provider/warning")).toEqual([]);
   });
 
+  it.each(["load", "resume"])(
+    "refreshes Antigravity instructions outside chat on session/%s",
+    async (method) => {
+      const requestLog = join(workspaceDir, "handoff.jsonl");
+      const launch = {
+        dialectId: "antigravity",
+        envVars: {
+          FAKE_ACP_LOAD_SESSION: "1",
+          FAKE_ACP_RESUME_SESSION: method === "resume" ? "1" : "0",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+          FAKE_ACP_AGENT_META: JSON.stringify({
+            antigravity: { systemPrompt: { append: true } },
+          }),
+        },
+      };
+      const { bbThreadId, providerThreadId } = await startThread({
+        ...launch,
+        instructions: "Use short sentences.",
+      });
+      await completeTurnWith(providerThreadId, "alpha", executionOptions({}));
+      await stopThread(providerThreadId);
+
+      const instructions = "Use numbered examples.";
+      const id = sendRequest("thread/resume", {
+        threadId: bbThreadId,
+        cwd: workspaceDir,
+        instructionMode: "append",
+        providerThreadId,
+        providerThreadPrompted: true,
+        options: executionOptions({
+          instructions,
+          providerOptions: launchProviderOptions(launch),
+        }),
+      });
+      expect((await waitForResponse(id)).result).toMatchObject({
+        providerThreadId,
+      });
+      expect(
+        await completeTurnWith(providerThreadId, "beta", executionOptions({})),
+      ).toBe("echo:beta");
+      const requests = loggedAcpRequests(requestLog);
+      expect(requests.filter((r) => r.method === "session/new")).toHaveLength(
+        1,
+      );
+      expect(
+        requests.find((r) => r.method === `session/${method}`)?.params,
+      ).toMatchObject({
+        sessionId: providerThreadId,
+        _meta: { antigravity: { systemPrompt: { append: instructions } } },
+      });
+    },
+  );
+
+  it("does not replace history when Antigravity rejects restore parameters", async () => {
+    const requestLog = join(workspaceDir, "rejected.jsonl");
+    const id = sendRequest("thread/resume", {
+      threadId: "rejected",
+      cwd: workspaceDir,
+      providerThreadId: "existing",
+      providerThreadPrompted: true,
+      instructionMode: "append",
+      options: executionOptions({
+        instructions: "Use examples.",
+        providerOptions: launchProviderOptions({
+          dialectId: "antigravity",
+          envVars: {
+            FAKE_ACP_REQUEST_LOG: requestLog,
+            FAKE_ACP_FAIL_LOAD: "invalid-params",
+            FAKE_ACP_AGENT_META: JSON.stringify({
+              antigravity: { systemPrompt: { append: true } },
+            }),
+          },
+        }),
+      }),
+    });
+    expect((await waitForResponse(id)).error?.message).toContain(
+      "Invalid params",
+    );
+    expect(loggedAcpRequests(requestLog).map((r) => r.method)).not.toContain(
+      "session/new",
+    );
+  });
+
   it("reports a session as restorable when the agent offers only session/resume", async () => {
     const response = await startThreadResponse({
       FAKE_ACP_RESUME_SESSION: "1",
@@ -7975,7 +8058,9 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
 
   it("does not send the instructions to a restored unprompted session that got them as its system prompt", async () => {
     const promptLog = join(workspaceDir, "prompts.log");
+    const requestLog = join(workspaceDir, "fx.jsonl");
     const envVars = {
+      FAKE_ACP_REQUEST_LOG: requestLog,
       FAKE_ACP_RESUME_SESSION: "1",
       FAKE_ACP_SYSTEM_PROMPT: "1",
       FAKE_ACP_PROMPT_LOG: promptLog,
@@ -8008,6 +8093,13 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
       executionOptions({}),
     );
 
+    const restore = loggedAcpRequests(requestLog).find(
+      (r) => r.method === "session/resume",
+    );
+    expect(restore?.params).toMatchObject({
+      sessionId: first.providerThreadId,
+    });
+    expect(restore?.params).not.toHaveProperty("systemPrompt");
     expect(loggedPrompts(promptLog)).toEqual(["first"]);
   });
 

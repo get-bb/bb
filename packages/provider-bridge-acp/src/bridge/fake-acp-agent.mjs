@@ -185,7 +185,8 @@ import {
   writeFileSync,
 } from "node:fs";
 
-const failLoad = process.env.FAKE_ACP_FAIL_LOAD === "1";
+const invalidLoadParams = process.env.FAKE_ACP_FAIL_LOAD === "invalid-params";
+const failLoad = process.env.FAKE_ACP_FAIL_LOAD === "1" || invalidLoadParams;
 const loadSession = process.env.FAKE_ACP_LOAD_SESSION === "1" || failLoad;
 const forkSession = process.env.FAKE_ACP_FORK_SESSION === "1";
 const closeSession = process.env.FAKE_ACP_CLOSE_SESSION === "1";
@@ -1606,7 +1607,9 @@ async function handleMessage(message) {
           send({
             jsonrpc: "2.0",
             id: message.id,
-            error: { code: -32000, message: "session/load failed" },
+            error: invalidLoadParams
+              ? { code: -32602, message: "Invalid params" }
+              : { code: -32000, message: "session/load failed" },
           });
         } else {
           activeSessionId = message.params?.sessionId;
