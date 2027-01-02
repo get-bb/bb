@@ -342,6 +342,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -n "$lifecycle_action" ]; then
+  [ -n "$host_id" ] || usage
   [ -z "$bootstrap_env$requested_host_daemon_port" ] || usage
   [ "$adopt" = no ] || usage
 elif [ "$adopt" = yes ]; then
@@ -350,6 +351,14 @@ elif [ "$adopt" = yes ]; then
 else
   [ -n "$bootstrap_env" ] || usage
   if [ -n "$host_id$server_url" ]; then usage; fi
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  fail_step "bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested), but node is not on PATH."
+  exit 1
+fi
+
+if [ -n "$bootstrap_env" ]; then
   host_id=$(node -e '
     const name = process.argv[1];
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)) process.exit(2);
@@ -371,10 +380,8 @@ else
   recorded_data_dir=$(node -e 'const dir = JSON.parse(process.env[process.argv[1]]).dataDir; process.stdout.write(typeof dir === "string" ? dir : "")' "$bootstrap_env")
   bootstrap_payload=$(node -e 'process.stdout.write(process.env[process.argv[1]])' "$bootstrap_env")
   unset "$bootstrap_env"
-fi
-if [ "$adopt" = no ]; then
   [ -n "$host_id" ] || usage
-  if [ -z "$lifecycle_action" ]; then [ -n "$server_url" ] || usage; fi
+  [ -n "$server_url" ] || usage
 fi
 printf '\n  %s\n\n' "$(bold "bb machine setup")"
 if [ "$adopt" = no ]; then
@@ -390,10 +397,6 @@ case "$(uname -s)" in
     ;;
 esac
 
-if ! command -v node >/dev/null 2>&1; then
-  fail_step "bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested), but node is not on PATH."
-  exit 1
-fi
 node_version=$(node -p 'process.versions.node')
 # Open-ended floor rather than an allow-list of tested majors: Pi only requires
 # >=22.19, and a closed list turns every future release line into a hard
