@@ -763,6 +763,16 @@ export function createAcpDeltaTranslator(
     ];
   }
 
+  function closeCompaction(key: DeltaItemKey): ThreadDelta {
+    return {
+      kind: "item.close",
+      key,
+      status: "completed",
+      item: { type: "compaction" },
+      presentation: COMPACTION_PRESENTATION,
+    };
+  }
+
   function agentCompactionKey(compactionId: string): DeltaItemKey {
     return {
       channel: "compaction",
@@ -828,13 +838,7 @@ export function createAcpDeltaTranslator(
     }
     return [
       ...deltas,
-      {
-        kind: "item.close",
-        key: agentCompactionKey(compactionId),
-        status: "completed",
-        item: { type: "compaction" },
-        presentation: COMPACTION_PRESENTATION,
-      },
+      closeCompaction(agentCompactionKey(compactionId)),
       {
         kind: "context.compacted",
         noTurnFallback: noTurnFallbackFor(rawEvent),
@@ -1273,7 +1277,10 @@ export function createAcpDeltaTranslator(
         return [
           ...flushOpenTurnWork(context, itemStatusForTurnStatus(turnStatus)),
           ...(status === "completed"
-            ? ([{ kind: "context.compacted" }] as ThreadDelta[])
+            ? ([
+                closeCompaction({ channel: "compaction" }),
+                { kind: "context.compacted" },
+              ] satisfies ThreadDelta[])
             : []),
           ...(status === "skipped"
             ? ([
