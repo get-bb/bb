@@ -173,6 +173,13 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
   });
 }
 
+// Lower only this runner's priority before the shell and its children inherit it.
+try {
+  const os = require("node:os");
+  const target = os.constants.priority.PRIORITY_BELOW_NORMAL;
+  if (os.getPriority(0) < target) os.setPriority(0, target);
+} catch {}
+
 try {
   child = start();
 } catch (error) {

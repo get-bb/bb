@@ -1,7 +1,14 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { constants, getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -127,6 +134,59 @@ describe.skipIf(process.platform === "win32")(
         ),
       ).toMatchObject({ state: "unknown", chunk: "" });
     });
+
+    const belowNormal = constants.priority.PRIORITY_BELOW_NORMAL;
+
+    it("lowers CPU priority for the runner, shell and child, not the host", async () => {
+      const parent = getPriority(0);
+      const expected = Math.max(parent, belowNormal);
+      const commands = store();
+      const commandId = id();
+      const probe = `
+        const { getPriority } = require("node:os");
+        const runner = Number(process.argv[1]);
+        console.log(getPriority(runner), getPriority(process.ppid), getPriority(0));
+      `;
+      const command = `"${process.execPath}" -e '${probe}' "$PPID"; exit $?`;
+      await start(commands, commandId, command);
+      expect((await collect(commands, commandId)).output).toBe(
+        `${expected} ${expected} ${expected}\n`,
+      );
+      expect(getPriority(0)).toBe(parent);
+    });
+
+    it.each([
+      [belowNormal - 1, `0:${belowNormal}`],
+      [belowNormal, "unchanged"],
+      [belowNormal + 1, "unchanged"],
+    ])(
+      "only attempts to lower priority and tolerates denial (nice %i)",
+      async (nice, expected) => {
+        const preload = join(directory, "priority.cjs");
+        const source = `
+          const os = require("node:os");
+          os.getPriority = () => ${nice};
+          os.setPriority = (pid, value) => {
+            process.env.ATTEMPT = pid + ":" + value;
+            throw new Error("denied");
+          };
+        `;
+        await writeFile(preload, source);
+        const commands = store(
+          {},
+          {
+            ...process.env,
+            ATTEMPT: "unchanged",
+            NODE_OPTIONS: `--require="${preload}"`,
+          },
+        );
+        const commandId = id();
+        await start(commands, commandId, 'echo "$ATTEMPT"');
+        expect((await collect(commands, commandId)).output).toBe(
+          `${expected}\n`,
+        );
+      },
+    );
 
     it("runs the command with bash, as a script of any number of lines", async () => {
       const commands = store();
