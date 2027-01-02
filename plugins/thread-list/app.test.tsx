@@ -566,24 +566,31 @@ describe("thread-list plugin", () => {
     ).not.toBeNull();
   });
 
-  it("opens the composer on the machine named by its section", async () => {
-    setPreferencesMirrorStorageForTest(null);
-    const { inspection } = renderList({ organizationMode: "machine" });
+  it.each([
+    ["plain click", {}, {}],
+    ["Ctrl-click", { ctrlKey: true }, { split: true }],
+  ])(
+    "targets the machine without overriding the composer project: %s",
+    async (_name, modifiers, split) => {
+      setPreferencesMirrorStorageForTest(null);
+      const { inspection } = renderList({ organizationMode: "machine" });
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "New thread in Laptop" }),
-    );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "New thread in Laptop" }),
+        modifiers,
+      );
 
-    expect(inspection.navigateCalls).toContainEqual({
-      method: "toCompose",
-      options: {
-        projectId: PERSONAL_PROJECT_ID,
-        hostId: "host_laptop",
-        placement: { sectionId: null, pinned: false },
-        focusPrompt: true,
-      },
-    });
-  });
+      expect(inspection.navigateCalls).toContainEqual({
+        method: "toCompose",
+        options: {
+          hostId: "host_laptop",
+          placement: { sectionId: null, pinned: false },
+          focusPrompt: true,
+          ...split,
+        },
+      });
+    },
+  );
 
   it("shows a machine section before it has any threads", async () => {
     setPreferencesMirrorStorageForTest(null);

@@ -1551,7 +1551,7 @@ function ProjectListComponent({
         onNewThread={(split) =>
           openRootComposeForProject(
             hostId
-              ? { projectId: personalProjectId, hostId, split }
+              ? { projectId: null, hostId, split }
               : {
                   projectId: sectionId === "pinned" ? null : personalProjectId,
                   pinned: sectionId === "pinned",
