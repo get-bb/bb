@@ -1475,6 +1475,7 @@ export function createAcpDeltaTranslator(
   }
 
   return {
+    closeAssistantStream,
     configureInjectedTools,
     getInjectedToolBinding,
     hasSteerBlockingToolCalls,
