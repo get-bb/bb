@@ -34,6 +34,7 @@ import { clearQueuedMessageWait } from "./queue-waits.js";
 import { defineItemSweep, type ItemSweep } from "../system/item-sweep.js";
 import {
   createAutomaticQueuedMessageGroupEligibility,
+  isCoalescedChildOutcome,
   releaseStaleQueuedMessageDispatchClaims,
   sendNextQueuedMessageIfPresent,
   sendQueuedMessage,
@@ -46,6 +47,7 @@ export interface QueueWaitPluginDirectory {
 export type QueuedMessageDispatchWake =
   | { kind: "thread-ready"; threadId: string }
   | { kind: "turn-started"; threadId: string }
+  | { kind: "child-input-accepted"; threadId: string }
   | { kind: "workspace-ready"; threadId: string }
   | { kind: "provisioning-ended"; threadId: string }
   | { kind: "interaction-settled"; threadId: string }
@@ -123,6 +125,7 @@ function dispatchWakeContext(
     case "workspace-ready":
     case "thread-ready":
     case "turn-started":
+    case "child-input-accepted":
     case "interaction-settled":
       return { threadId: wake.threadId, wake: wake.kind };
     case "edit-released":
@@ -286,6 +289,16 @@ async function executePreparedQueuedMessageDispatch(
     case "thread-ready":
       releaseProvisioningWaitsOnIdleThread(deps, wake.threadId);
       await runThreadReadyDispatch(deps, wake.threadId);
+      return;
+    case "child-input-accepted":
+      for (const row of listQueuedThreadMessagesWaitingOnKind(deps.db, {
+        threadId: wake.threadId,
+        kind: "time",
+      })) {
+        if (isCoalescedChildOutcome(row)) {
+          await attemptQueuedMessageNow(deps, row);
+        }
+      }
       return;
     case "turn-started":
       await runTurnStartedDispatch(deps, wake.threadId);

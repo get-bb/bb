@@ -20,6 +20,7 @@ import {
   STEER_UNCONFIRMED_ERROR_CODE,
   TURN_START_UNCONFIRMED_ERROR_CODE,
 } from "@bb/host-daemon-contract";
+import { isPendingChildOutcomeSteer } from "../system-message-kind.js";
 
 export interface ThreadLifecycleState extends StoredThreadRunState {
   activeTurnId: string | null;
@@ -184,7 +185,10 @@ export type ThreadLifecycleEffect =
     }
   | { kind: "send-stop" }
   | { kind: "redeliver-steer"; requestId: string }
-  | { kind: "drain-queue"; wake: "thread-ready" | "turn-started" }
+  | {
+      kind: "drain-queue";
+      wake: "thread-ready" | "turn-started" | "child-input-accepted";
+    }
   | {
       kind: "turn-ended";
       turnId: string;
@@ -995,6 +999,9 @@ export function transitionThreadLifecycle(
     case "request.accepted": {
       const request = draft.find(input.requestId);
       if (request === undefined) break;
+      if (isPendingChildOutcomeSteer(request)) {
+        draft.effect({ kind: "drain-queue", wake: "child-input-accepted" });
+      }
       if (request.phase === "unconfirmed" || request.phase === "unread") {
         draft.remove(request.requestId);
       } else {
