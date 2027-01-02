@@ -7,6 +7,7 @@ export type FetchImplementation = typeof fetch;
 
 export interface RequestTimeoutFetchOptions {
   timeoutMs: number;
+  fetch?: FetchImplementation;
 }
 
 interface RequestTimeoutContext {
@@ -120,7 +121,7 @@ export function createRequestTimeoutFetch(
       init?.signal,
     );
     try {
-      const response = await fetch(input, {
+      const response = await (options.fetch ?? fetch)(input, {
         ...init,
         signal: context.requestSignal,
       });

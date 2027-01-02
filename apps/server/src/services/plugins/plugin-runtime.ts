@@ -60,7 +60,7 @@ import {
   isMutableArtifactStale,
   isMutablePluginHostReusable,
 } from "./mutable-plugin-artifacts.js";
-import { createNodeBbSdk, type BbSdk } from "@bb/sdk";
+import { createNodeBbSdk, type BbSdk, type FetchImplementation } from "@bb/sdk";
 import {
   getInstalledPlugin,
   listPluginAudiences,
@@ -648,6 +648,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const handlerStats = new Map<string, PluginHandlerStats>();
   let boundSdk: BbSdk | undefined;
   let boundLoopbackBaseUrl: string | undefined;
+  let boundLoopbackFetch: FetchImplementation | undefined;
   const rpcCallers = createPluginRpcCallerRegistry();
   let loadHold: PluginLoadHold | null = null;
 
@@ -2239,6 +2240,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         deps.tunnelAccounts ??
         (() => ({ accountIds: [], acceptsJoins: false })),
       getLoopbackBaseUrl: () => boundLoopbackBaseUrl,
+      getLoopbackFetch: () => boundLoopbackFetch,
       rpcCaller: rpcCallers.issue(row.id),
       invalidateRpc: (tags) => {
         if (!preview) return notifyTags(row.id, tags);
@@ -3043,9 +3045,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     return { outcome: "found", value, owner: plugin };
   }
 
-  function bindSdk(args: { baseUrl: string }): void {
+  function bindSdk(args: {
+    baseUrl: string;
+    fetch?: FetchImplementation;
+  }): void {
     boundSdk = createNodeBbSdk({ baseUrl: args.baseUrl });
     boundLoopbackBaseUrl = args.baseUrl;
+    boundLoopbackFetch = args.fetch;
   }
 
   return {
