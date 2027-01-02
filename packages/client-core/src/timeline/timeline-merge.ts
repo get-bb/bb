@@ -134,22 +134,42 @@ function appendTimelineRowsPreservingOrder(
   }
 }
 
-function timelineRowIdentitySignature(row: TimelineRow): string {
-  const turnRequest =
-    row.kind === "conversation" && row.role === "user" ? row.turnRequest : null;
-  return [
-    row.kind,
-    row.id,
-    row.threadId,
-    row.turnId ?? "<null>",
-    row.sourceSeqStart,
-    row.sourceSeqEnd,
-    row.startedAt,
-    row.createdAt,
-    turnRequest?.isGrouped,
-    turnRequest?.kind,
-    turnRequest?.status,
-  ].join("\u001f");
+function timelineValuesEqual(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left === "number" && !Number.isFinite(left)) left = null;
+  if (typeof right === "number" && !Number.isFinite(right)) right = null;
+  if (left === null || right === null) return left === right;
+
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      if (!timelineValuesEqual(left[i] ?? null, right[i] ?? null)) return false;
+    }
+    return true;
+  }
+  if (!isTimelineRecord(left) || !isTimelineRecord(right)) return false;
+
+  for (const key in left) {
+    if (!Object.hasOwn(left, key)) continue;
+    const other = Object.prototype.propertyIsEnumerable.call(right, key)
+      ? right[key]
+      : undefined;
+    if (!timelineValuesEqual(left[key], other)) return false;
+  }
+  for (const key in right) {
+    if (
+      Object.hasOwn(right, key) &&
+      !Object.prototype.propertyIsEnumerable.call(left, key) &&
+      right[key] !== undefined
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isTimelineRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 const equivalentRowCopies = new WeakMap<TimelineRow, WeakSet<TimelineRow>>();
@@ -163,13 +183,7 @@ function preserveTimelineRowIdentity({
     if (previous === undefined || previous === row) return row;
     const copies = equivalentRowCopies.get(previous);
     if (copies?.has(row)) return previous;
-    if (
-      timelineRowIdentitySignature(previous) !==
-        timelineRowIdentitySignature(row) ||
-      JSON.stringify(previous) !== JSON.stringify(row)
-    ) {
-      return row;
-    }
+    if (!timelineValuesEqual(previous, row)) return row;
     if (copies) copies.add(row);
     else equivalentRowCopies.set(previous, new WeakSet([row]));
     return previous;
