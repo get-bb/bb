@@ -3,11 +3,11 @@ import type {
   RenderProcessGoneDetails,
   WebContentsView,
 } from "electron";
-import { clipboard, Menu, shell } from "electron";
+import { app, clipboard, Menu, shell } from "electron";
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { runInNewContext } from "node:vm";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
@@ -985,6 +985,7 @@ const electronMock = vi.hoisted(() => {
 });
 
 vi.mock("electron", () => ({
+  app: { getPath: vi.fn() },
   clipboard: { writeText: vi.fn() },
   shell: { openExternal: vi.fn() },
   Menu: {
@@ -1391,6 +1392,86 @@ function createCdpAdapterFixture() {
 }
 
 describe("DesktopBrowserCdpAdapter", () => {
+  it("selects distinct download paths only during active desktop automation", async () => {
+    const { manager, page, view, scope } = createCdpAdapterFixture();
+    const root = await mkdtemp(join(tmpdir(), "bb-download-"));
+    vi.mocked(app.getPath).mockReturnValue(root);
+    const download = () => {
+      const item = {
+        once: vi.fn(),
+        getFilename: () => "notes.csv",
+        setSavePath: vi.fn<(path: string) => void>(),
+      };
+      const preventDefault = vi.fn();
+      electronMock.fakeSessions[0]!.willDownloadListeners[0]!(
+        { preventDefault },
+        item,
+        view.webContents,
+      );
+      expect(preventDefault).not.toHaveBeenCalled();
+      return item.setSavePath.mock.calls.map(([path]) => path);
+    };
+    try {
+      expect(download()).toEqual([]);
+      page.attach();
+      const first = download();
+      const second = download();
+      expect(first).toHaveLength(1);
+      expect(second).toHaveLength(1);
+      expect(second).not.toEqual(first);
+      for (const path of [...first, ...second]) {
+        expect(path.startsWith(join(root, "bb-automation") + sep)).toBe(true);
+        expect(basename(path)).toBe("notes.csv");
+      }
+      page.detach();
+      expect(download()).toEqual([]);
+
+      const [tab] = manager.listTabs(scope);
+      const ref = { ...scope, ...tab! };
+      manager.setTabLeased(ref, true);
+      expect(download()).toHaveLength(1);
+      manager.setTabLeased(ref, false);
+      expect(download()).toEqual([]);
+    } finally {
+      page.detach();
+      manager.destroyAll();
+      vi.mocked(app.getPath).mockReset();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["../escape", "..\\escape", "..", "unavailable"])(
+    "cancels rather than prompting for an invalid automation destination: %s",
+    (filename) => {
+      const { manager, page, view } = createCdpAdapterFixture();
+      const preventDefault = vi.fn();
+      const item = {
+        once: vi.fn(),
+        getFilename: () => filename,
+        setSavePath: vi.fn(),
+      };
+      vi.mocked(app.getPath).mockImplementation(() => {
+        if (filename === "unavailable") throw new Error("No downloads folder");
+        return tmpdir();
+      });
+      try {
+        page.attach();
+        electronMock.fakeSessions[0]!.willDownloadListeners[0]!(
+          { preventDefault },
+          item,
+          view.webContents,
+        );
+        expect(preventDefault).toHaveBeenCalledOnce();
+        expect(item.setSavePath).not.toHaveBeenCalled();
+        expect(item.once).not.toHaveBeenCalled();
+      } finally {
+        page.detach();
+        manager.destroyAll();
+        vi.mocked(app.getPath).mockReset();
+      }
+    },
+  );
+
   it.each(["complete", "timeout"])(
     "requests frames only while a native screenshot is pending: %s",
     async (outcome) => {
