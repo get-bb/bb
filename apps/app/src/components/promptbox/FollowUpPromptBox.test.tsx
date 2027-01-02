@@ -25,6 +25,10 @@ import { composerDraftStore } from "@/test/fixtures/composer-draft";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { createInertScrollPositionKeeper } from "@/test/scroll-position-keeper";
 import { testTypeaheadConfig } from "@/test/fixtures/composer-search";
+import {
+  PaneContext,
+  type PaneContextValue,
+} from "@/views/thread-detail/PaneContext";
 
 const mocks = vi.hoisted(() => {
   const values = {
@@ -1466,4 +1470,219 @@ describe("FollowUpPromptBox", () => {
 
     expect(screen.getByTestId("prompt-box")).toBe(initialPromptBox);
   });
+
+  it("collapses an unfocused split-pane composer and expands it when the pane becomes active", () => {
+    const createPane = (
+      overrides: Partial<PaneContextValue> = {},
+    ): PaneContextValue => ({
+      paneId: "pane-a",
+      isFocused: false,
+      isSplitPane: true,
+      secondaryPanelHost: null,
+      reservesWindowPanelToggle: false,
+      onRequestClose: null,
+      isMaximized: false,
+      onToggleMaximize: null,
+      isBoundedPane: true,
+      isTopRow: true,
+      ownsWindowTopLeft: true,
+      navigateInPane: vi.fn(),
+      ...overrides,
+    });
+    const props = createFollowUpPromptBoxProps({ kind: "ready" });
+    props.environmentSummary = <span>Local environment</span>;
+
+    const { rerender } = render(
+      <PaneContext.Provider value={createPane({ isFocused: false })}>
+        <FollowUpPromptBox {...props} />
+      </PaneContext.Provider>,
+    );
+
+    expect(screen.getByTestId("prompt-box").getAttribute("data-compact")).toBe(
+      "true",
+    );
+    expect(screen.queryByText("Local environment")).toBeNull();
+
+    rerender(
+      <PaneContext.Provider value={createPane({ isFocused: true })}>
+        <FollowUpPromptBox {...props} />
+      </PaneContext.Provider>,
+    );
+    act(() =>
+      screen.getByRole("textbox", { name: "Follow-up prompt" }).focus(),
+    );
+
+    expect(screen.getByTestId("prompt-box").getAttribute("data-compact")).toBe(
+      "false",
+    );
+    expect(screen.getByText("Local environment")).toBeTruthy();
+
+    rerender(
+      <PaneContext.Provider value={createPane({ isFocused: false })}>
+        <FollowUpPromptBox {...props} />
+      </PaneContext.Provider>,
+    );
+
+    expect(screen.getByTestId("prompt-box").getAttribute("data-compact")).toBe(
+      "true",
+    );
+    expect(screen.queryByText("Local environment")).toBeNull();
+  });
+
+  it("keeps standalone panes and inline edit composers expanded when unfocused", () => {
+    const basePane: PaneContextValue = {
+      paneId: "pane-a",
+      isFocused: false,
+      isSplitPane: false,
+      secondaryPanelHost: null,
+      reservesWindowPanelToggle: false,
+      onRequestClose: null,
+      isMaximized: false,
+      onToggleMaximize: null,
+      isBoundedPane: true,
+      isTopRow: true,
+      ownsWindowTopLeft: true,
+      navigateInPane: vi.fn(),
+    };
+    const props = createFollowUpPromptBoxProps({ kind: "ready" });
+
+    const { rerender } = render(
+      <PaneContext.Provider value={basePane}>
+        <FollowUpPromptBox {...props} />
+      </PaneContext.Provider>,
+    );
+    expect(screen.getByTestId("prompt-box").getAttribute("data-compact")).toBe(
+      "false",
+    );
+
+    rerender(
+      <PaneContext.Provider value={{ ...basePane, isSplitPane: true }}>
+        <FollowUpPromptBox {...props} preferExpanded />
+      </PaneContext.Provider>,
+    );
+    expect(screen.getByTestId("prompt-box").getAttribute("data-compact")).toBe(
+      "false",
+    );
+  });
+
+  it("preserves manual collapse when returning to a split pane without focusing the composer", () => {
+    const createPane = (isFocused: boolean): PaneContextValue => ({
+      paneId: "pane-a",
+      isFocused,
+      isSplitPane: true,
+      secondaryPanelHost: null,
+      reservesWindowPanelToggle: false,
+      onRequestClose: null,
+      isMaximized: false,
+      onToggleMaximize: null,
+      isBoundedPane: true,
+      isTopRow: true,
+      ownsWindowTopLeft: true,
+      navigateInPane: vi.fn(),
+    });
+    const props = createFollowUpPromptBoxProps({ kind: "ready" });
+
+    const { rerender } = render(
+      <PaneContext.Provider value={createPane(true)}>
+        <FollowUpPromptBox {...props} />
+      </PaneContext.Provider>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse prompt box" }),
+    );
+    expect(screen.getByTestId("prompt-box").getAttribute("data-compact")).toBe(
+      "true",
+    );
+
+    rerender(
+      <PaneContext.Provider value={createPane(false)}>
+        <FollowUpPromptBox {...props} />
+      </PaneContext.Provider>,
+    );
+    rerender(
+      <PaneContext.Provider value={createPane(true)}>
+        <FollowUpPromptBox {...props} />
+      </PaneContext.Provider>,
+    );
+
+    expect(screen.getByTestId("prompt-box").getAttribute("data-compact")).toBe(
+      "true",
+    );
+  });
+
+  it.each([
+    ["timeline-link", "pointerUp"],
+    ["timeline-button", "pointerCancel"],
+    ["changed-files", "pointerUp"],
+  ] as const)(
+    "holds inactive split-pane collapse during a %s press until %s",
+    (targetKind, release) => {
+      vi.useFakeTimers();
+      try {
+        const createPane = (isFocused: boolean): PaneContextValue => ({
+          paneId: "pane-a",
+          isFocused,
+          isSplitPane: true,
+          secondaryPanelHost: null,
+          reservesWindowPanelToggle: false,
+          onRequestClose: null,
+          isMaximized: false,
+          onToggleMaximize: null,
+          isBoundedPane: true,
+          isTopRow: true,
+          ownsWindowTopLeft: true,
+          navigateInPane: vi.fn(),
+        });
+        const props = createFollowUpPromptBoxProps({ kind: "ready" });
+        const renderTree = (isFocused: boolean) => (
+          <PaneContext.Provider value={createPane(isFocused)}>
+            <div data-page-scroll-viewport="">
+              <div data-timeline-row-list="top-level">
+                <div data-message-column="assistant">
+                  <a href="file:///workspace/src/config.ts">src/config.ts</a>
+                </div>
+                <button type="button">
+                  <span>Copy code</span>
+                </button>
+              </div>
+              <FollowUpPromptBox
+                {...props}
+                stack={<button type="button">Changed files</button>}
+              />
+            </div>
+          </PaneContext.Provider>
+        );
+
+        const { rerender } = render(renderTree(false));
+        const box = screen.getByTestId("prompt-box");
+        const control =
+          targetKind === "timeline-link"
+            ? screen.getByRole("link")
+            : targetKind === "timeline-button"
+              ? screen.getByRole("button", { name: "Copy code" })
+              : screen.getByRole("button", { name: "Changed files" });
+
+        expect(box.getAttribute("data-compact")).toBe("true");
+
+        fireEvent.pointerDown(control.firstElementChild ?? control, {
+          button: 0,
+          pointerType: "mouse",
+        });
+        rerender(renderTree(true));
+        act(() => {
+          vi.advanceTimersByTime(80);
+        });
+        expect(box.getAttribute("data-compact")).toBe("true");
+
+        fireEvent[release](control);
+        act(() => {
+          vi.advanceTimersByTime(40);
+        });
+        expect(box.getAttribute("data-compact")).toBe("false");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

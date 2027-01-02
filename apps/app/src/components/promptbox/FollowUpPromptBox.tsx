@@ -68,6 +68,7 @@ import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { ThreadTimelineScrollToBottomButton } from "@/views/thread-detail/ThreadTimelineScrollToBottomButton";
+import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
 import { formatModelLabel } from "@/hooks/thread-creation-options/selection-state";
 import { ThreadContextWindowIndicator } from "@/components/thread/timeline";
 import { formatCompactTokenCount } from "@/components/thread/timeline/thread-context-window-usage";
@@ -331,6 +332,12 @@ function FollowUpPromptBoxWithComposer({
   );
   const isCompactViewport = useIsCompactViewport();
   const isPointerCoarse = usePointerCoarse();
+  const paneContext = useOptionalPaneContext();
+  const isInactiveSplitPane =
+    !preferExpanded &&
+    paneContext !== null &&
+    paneContext.isSplitPane &&
+    !paneContext.isFocused;
   const composerInteractionRef = useRef<HTMLDivElement>(null);
   const focusesEditorOnMount = !isPointerCoarse;
   const interactionExpandedRef = useRef(focusesEditorOnMount);
@@ -341,15 +348,22 @@ function FollowUpPromptBoxWithComposer({
   const pressedComposerControlCleanupRef = useRef<(() => void) | null>(null);
   const [isInteractionExpanded, setIsInteractionExpanded] =
     useState(focusesEditorOnMount);
+  const [heldInactiveSplitCollapse, setHeldInactiveSplitCollapse] =
+    useState(false);
   const [widePromptBoxCollapsedFor, setWidePromptBoxCollapsedFor] = useState<
     string | number | null
   >(null);
   const isWidePromptBoxCollapsed =
     widePromptBoxCollapsedFor === collapseResetKey;
+  const isInactiveSplitCollapsed =
+    isInactiveSplitPane || heldInactiveSplitCollapse;
   const isEditorExpanded =
-    isInteractionExpanded || (preferExpanded && !isWidePromptBoxCollapsed);
+    !isInactiveSplitCollapsed &&
+    (isInteractionExpanded || (preferExpanded && !isWidePromptBoxCollapsed));
   const isPromptBoxCompact =
-    isWidePromptBoxCollapsed || (isCompactViewport && !isEditorExpanded);
+    isWidePromptBoxCollapsed ||
+    isInactiveSplitCollapsed ||
+    (isCompactViewport && !isEditorExpanded);
   const compactWhen: "always" | "narrow" | null = isPromptBoxCompact
     ? "always"
     : isEditorExpanded
@@ -390,6 +404,10 @@ function FollowUpPromptBoxWithComposer({
       cancelPendingFocusLoss();
       cancelPressedComposerControl();
       pressedComposerControlRef.current = true;
+      const holdInactiveCollapse = isInactiveSplitPane;
+      if (holdInactiveCollapse) {
+        setHeldInactiveSplitCollapse(true);
+      }
       let releaseTimeout: number | null = null;
       const removeReleaseListeners = () => {
         window.removeEventListener("pointerup", finishRelease, true);
@@ -401,6 +419,9 @@ function FollowUpPromptBoxWithComposer({
           releaseTimeout = null;
           pressedComposerControlRef.current = false;
           pressedComposerControlCleanupRef.current = null;
+          if (holdInactiveCollapse) {
+            setHeldInactiveSplitCollapse(false);
+          }
           const resumeFocusLoss = deferredControlFocusLossRef.current;
           deferredControlFocusLossRef.current = null;
           resumeFocusLoss?.();
@@ -412,6 +433,9 @@ function FollowUpPromptBoxWithComposer({
           window.clearTimeout(releaseTimeout);
         }
         pressedComposerControlRef.current = false;
+        if (holdInactiveCollapse) {
+          setHeldInactiveSplitCollapse(false);
+        }
       };
 
       window.addEventListener("pointerup", finishRelease, {
@@ -428,6 +452,7 @@ function FollowUpPromptBoxWithComposer({
       cancelPendingFocusExpansion,
       cancelPendingFocusLoss,
       cancelPressedComposerControl,
+      isInactiveSplitPane,
     ],
   );
   const handleComposerPointerDown = useCallback(
@@ -445,7 +470,8 @@ function FollowUpPromptBoxWithComposer({
       if (
         event.pointerType === "mouse" &&
         event.button === 0 &&
-        composerInteractionRef.current?.contains(document.activeElement) &&
+        (isInactiveSplitPane ||
+          composerInteractionRef.current?.contains(document.activeElement)) &&
         target instanceof Element &&
         target.closest("[data-page-scroll-viewport]") === viewport &&
         !target.closest("[data-promptbox-shell], [data-scroll-footer]")
@@ -456,7 +482,7 @@ function FollowUpPromptBoxWithComposer({
     viewport.addEventListener("pointerdown", handleTimelinePress, true);
     return () =>
       viewport.removeEventListener("pointerdown", handleTimelinePress, true);
-  }, [getScrollElement, holdLayoutDuringPress]);
+  }, [getScrollElement, holdLayoutDuringPress, isInactiveSplitPane]);
   const handleComposerFocus = useCallback(
     (event: ReactFocusEvent) => {
       cancelPendingFocusLoss();
