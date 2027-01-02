@@ -905,7 +905,7 @@ it("learns a direct quote, rejects scheduled learning and keeps a no-news check 
   }
 }, 72000);
 
-it("stays silent about child reports nobody is waiting for, but never to a person", async () => {
+it("stays silent about child reports and other agents' messages, but never to a person", async () => {
   const harness = await createTestAppHarness({
     seedFirstPartyProviders: false,
   });
@@ -973,8 +973,20 @@ it("stays silent about child reports nobody is waiting for, but never to a perso
     await turns(3);
     expect(latestIdleReply(harness.db, id)).toEqual(quiet);
     expect(await timelineText(harness, id)).not.toContain("NO_UPDATE");
-    await send(harness, id, "Anything new?");
+    const helper = await createServerPlacedThread(harness, "bb--bots", "hello");
+    await waitForStatus(harness, helper.id, "idle", 12000);
+    await api(harness, "POST", "/threads/" + id + "/send", {
+      mode: "auto",
+      senderThreadId: helper.id,
+      input: [{ type: "text", text: "Files received.", mentions: [] }],
+    });
     await turns(4);
+    expect(
+      requestOf(storedRows(harness, id), "Files received.").data,
+    ).toMatchObject({ initiator: "agent" });
+    expect(latestIdleReply(harness.db, id)).toEqual(quiet);
+    await send(harness, id, "Anything new?");
+    await turns(5);
     expect(latestIdleReply(harness.db, id)).toEqual({
       lastAssistantText: "NO_UPDATE",
     });

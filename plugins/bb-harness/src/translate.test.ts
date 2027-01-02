@@ -227,14 +227,17 @@ describe("RunTranslator", () => {
     expect(says([report, person])).toBe(1);
   });
 
-  it("knows bb's own messages from a person's", () => {
+  it("knows bb's and other agents' messages from a person's", () => {
     const text = (text: string, visibility?: string) => ({
       type: "text",
       text,
       visibility,
     });
     const report = text("[bb system]\n\n@thread:thr_1 completed:\n\nDone");
+    const agent = text("[bb message from thread:thr_2]\n\nFiles received.");
     expect(isForAgentOnly([report])).toBe(true);
+    expect(isForAgentOnly([agent])).toBe(true);
+    expect(isForAgentOnly([agent, text("and check this")])).toBe(false);
     expect(isForAgentOnly([report, text("context", "agent-only")])).toBe(true);
     expect(isForAgentOnly([report, text("and check this")])).toBe(false);
     expect(isForAgentOnly([text("what does [bb system] mean?")])).toBe(false);

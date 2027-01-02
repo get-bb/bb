@@ -217,7 +217,7 @@ export function latestIdleReply(
     parseStoredEventPayload(row),
   );
   return request.success &&
-    (request.data.initiator === "system" ||
+    (request.data.initiator !== "user" ||
       (request.data.input.length > 0 &&
         request.data.input.every((part) => part.visibility === "agent-only")))
     ? { lastAssistantText, quiet: true }
