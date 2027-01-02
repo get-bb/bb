@@ -234,7 +234,7 @@ it("shows only the footer during hidden work and no trace after completion", () 
   expect(screen.queryByText("Typing")).toBeNull();
 });
 
-it("leaves bb's notices to the agent out of a hidden timeline", () => {
+it("leaves bb's notices and other agents' messages out of a hidden timeline", () => {
   const ask = conversationRow({ id: "ask", seq: 1, role: "user", text: "Go" });
   const from = (
     id: string,
@@ -261,8 +261,8 @@ it("leaves bb's notices to the agent out of a hidden timeline", () => {
       agent,
       unlabeled,
     ]).rows,
-  ).toEqual([ask, reply, agent, unlabeled]);
-  expect(group([ask, done]).rows).toEqual([ask, done]);
+  ).toEqual([ask, reply, unlabeled]);
+  expect(group([ask, done, agent]).rows).toEqual([ask, done, agent]);
 });
 
 it("tells the footer what the agent says it is doing, and nothing it didn't write", () => {

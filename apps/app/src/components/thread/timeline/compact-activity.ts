@@ -75,12 +75,12 @@ function staysInConversation(
   );
 }
 
-function isNoticeForAgent(row: TimelineRow) {
+function isForAgent(row: TimelineRow) {
   return (
     row.kind === "conversation" &&
     row.role === "user" &&
-    row.initiator === "system" &&
-    row.systemMessageKind !== "unlabeled"
+    (row.initiator === "agent" ||
+      (row.initiator === "system" && row.systemMessageKind !== "unlabeled"))
   );
 }
 
@@ -90,7 +90,7 @@ export function hiddenTimeline(rows: TimelineRow[]) {
     const result: TimelineRow[] = [];
     for (const row of items) {
       if (row.kind === "conversation") {
-        if (!nested && !isNoticeForAgent(row)) result.push(row);
+        if (!nested && !isForAgent(row)) result.push(row);
         continue;
       }
       const children = timelineRowChildren(row);
