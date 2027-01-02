@@ -1,0 +1,31 @@
+name: Core size
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  core-size:
+    name: Core size
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check that core only grows for a reason
+        env:
+          PR_DESCRIPTION: ${{ github.event.pull_request.body }}
+        run: node scripts/check-core-size.mjs --base HEAD^1
