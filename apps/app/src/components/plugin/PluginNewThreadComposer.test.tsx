@@ -1888,6 +1888,78 @@ describe("PluginNewThreadComposer seeding", () => {
     ).toBe(true);
   });
 
+  async function openMachineDraft() {
+    const store = createStore();
+    const router = createMemoryRouter([
+      { path: "/", element: <PanedRootComposeView /> },
+    ]);
+    openNewThread({
+      store,
+      navigate: router.navigate,
+      isCompact: false,
+      projectId: PERSONAL_PROJECT_ID,
+      hostId: "host_2",
+    });
+    render(
+      <Provider store={store}>
+        <RouterProvider router={router} />
+      </Provider>,
+    );
+    const environment = () => latestPromptBoxProps().modeConfig.environment;
+    await waitFor(() => {
+      expect(router.state.location.state).toBeNull();
+      expect(latestPromptBoxProps().project.value).toBeNull();
+      expect(environment().selectedProviderHostId).toBe("host_2");
+    });
+    const chooseProject = async (projectId: string) => {
+      await act(async () => {
+        await latestPromptBoxProps().project.onChange(projectId);
+      });
+      expect(latestPromptBoxProps().project.value).toBe(projectId);
+    };
+    return { environment, chooseProject };
+  }
+
+  it.each([null, "host_1", "host_2"])(
+    "retains the routed machine when choosing a compatible project (stored: %s)",
+    async (stored) => {
+      const key = "bb.promptbox.machine-proj_1-1";
+      if (stored !== null) window.localStorage.setItem(key, stored);
+      const { environment, chooseProject } = await openMachineDraft();
+      await chooseProject("proj_1");
+      expect(environment().value).toBe("provider:project-checkout");
+      expect(window.localStorage.getItem(key)).toBe(stored);
+      expect(environment().selectedProviderHostId).toBe("host_2");
+    },
+  );
+
+  it("falls back without a checkout and releases the routed machine on a manual pick", async () => {
+    const { environment, chooseProject } = await openMachineDraft();
+    await chooseProject("proj_2");
+    expect(environment().selectedProviderHostId).toBe("host_1");
+    await chooseProject("proj_1");
+    expect(environment().selectedProviderHostId).toBe("host_2");
+    act(() => environment().onSelectHost("host_1"));
+    await chooseProject("proj_2");
+    await chooseProject("proj_1");
+    expect(environment().selectedProviderHostId).toBe("host_1");
+  });
+
+  it("sends to the routed machine without carrying it into the next draft", async () => {
+    const spawn = vi.mocked(sdk.threads.spawn).mockReset();
+    spawn.mockResolvedValue(makeThreadResponse({ projectId: "proj_1" }));
+    const { environment, chooseProject } = await openMachineDraft();
+    await chooseProject("proj_1");
+    act(() => typeInPromptBox("Hello"));
+    await waitFor(() => expect(latestPromptBoxProps().disabled).toBe(false));
+    await submit();
+    expect(spawn.mock.calls[0]?.[0]).toMatchObject({
+      projectId: "proj_1",
+      environment: { machine: { type: "existing", hostId: "host_2" } },
+    });
+    expect(environment().selectedProviderHostId).toBe("host_1");
+  });
+
   it("applies a plugin machine target after the root composer loads", async () => {
     mocks.sidebarNavigationSettled = false;
     window.localStorage.setItem("bb.root-compose.project-id", "proj_1");

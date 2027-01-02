@@ -987,6 +987,7 @@ export function NewThreadComposer({
     usePromptBoxMachinePreference(projectId);
   const [activeSeedSignature, setActiveSeedSignature] = useState(seedSignature);
   const [seedOverridden, setBranchSeedOverridden] = useState(false);
+  const [routedHostId, setRoutedHostId] = useState<string | null>(null);
   const [pickedProviderMachine, setPickedProviderMachine] = useState<{
     selectionValue: string;
     machine: EnvironmentMachineSelection;
@@ -1033,6 +1034,12 @@ export function NewThreadComposer({
         environmentSeed.selectionValue === effectiveValue
           ? environmentSeed.providerMachine
           : null;
+      if (seeded === null && routedHostId !== null && usable(routedHostId)) {
+        return {
+          provider,
+          machine: { type: "existing", hostId: routedHostId },
+        };
+      }
       const remembered: EnvironmentMachineSelection | null =
         selectionScope === "new-thread" && storedMachineId !== ""
           ? { type: "existing", hostId: storedMachineId }
@@ -1057,6 +1064,7 @@ export function NewThreadComposer({
       environmentProvidersByHostId,
       knownHostIds,
       pickedProviderMachine,
+      routedHostId,
       selectionScope,
       storedMachineId,
       primaryHostId,
@@ -1266,6 +1274,14 @@ export function NewThreadComposer({
     if (restoredDraft !== null) promptDraft.setDraft(restoredDraft);
   });
 
+  const seedEnvironmentSelectionValue = useCallback(
+    (value: string) => {
+      setRoutedHostId(null);
+      setCreationEnvironmentSelectionValue(value);
+    },
+    [setCreationEnvironmentSelectionValue],
+  );
+
   const changeEnvironment = useCallback(
     (
       value: string,
@@ -1301,12 +1317,12 @@ export function NewThreadComposer({
           providerMachine?.type === "existing" ? providerMachine.hostId : "",
         );
       }
-      setCreationEnvironmentSelectionValue(value);
+      seedEnvironmentSelectionValue(value);
     },
     [
       environmentSelectionValue,
       pickedProviderMachine,
-      setCreationEnvironmentSelectionValue,
+      seedEnvironmentSelectionValue,
       selectionScope,
       setStoredMachineId,
       snapshotDraftBeforeOptionChange,
@@ -1414,6 +1430,7 @@ export function NewThreadComposer({
       });
       if (provider === null) return;
       changeEnvironment(encodeProviderValue(provider.id), hostId);
+      setRoutedHostId(hostId);
     },
     [
       changeEnvironment,
@@ -1977,6 +1994,7 @@ export function NewThreadComposer({
         setIsSubmitting,
         setAttachmentError,
       });
+      setRoutedHostId(null);
     },
     [
       clearReuseEnvironment,
@@ -2491,7 +2509,7 @@ export function NewThreadComposer({
         pluginComposerHost,
         textEffects,
         isSubmitting,
-        seedEnvironmentSelectionValue: setCreationEnvironmentSelectionValue,
+        seedEnvironmentSelectionValue,
         hostSelectionReady:
           sidebarNavigationSettled &&
           !hostsQuery.isPending &&
