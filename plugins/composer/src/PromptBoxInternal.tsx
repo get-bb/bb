@@ -2884,6 +2884,11 @@ export function PromptBoxInternal({
       popups,
     ],
   );
+  const hasMenuModifier = showModifierInMenu && onModifierSubmit !== undefined;
+  const reserveSplitButton =
+    !showCompactLayout &&
+    !isPointerCoarse &&
+    (hasMenuModifier || contributions.sendMenuItems.length > 0);
   const showStop = Boolean(
     isRunning && onStop && !canSubmit && !isAttaching && !showVoiceActionGroup,
   );
@@ -3596,7 +3601,10 @@ export function PromptBoxInternal({
                   ) : null}
                   <div
                     data-promptbox-submit-group=""
-                    className="flex shrink-0 flex-row items-center"
+                    className={cn(
+                      "flex shrink-0 flex-row items-center",
+                      reserveSplitButton && "min-w-15 justify-end",
+                    )}
                   >
                     {showStop ? (
                       <Button
@@ -3646,9 +3654,7 @@ export function PromptBoxInternal({
                         hasInput={hasSubmittableInput}
                         canSubmit={canSubmit}
                         onSubmit={
-                          showModifierInMenu && onModifierSubmit
-                            ? submitModifierPrompt
-                            : undefined
+                          hasMenuModifier ? submitModifierPrompt : undefined
                         }
                       >
                         <PromptSubmitButton
